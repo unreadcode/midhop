@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -43,6 +44,17 @@ class Summary {
 
   /// Waits at a breakpoint.
   final bool held;
+
+  late final _all = (
+    (id, kind, method, url, status, type, size, firstByte, duration, done),
+    (error, app, changed, marked, held),
+  );
+
+  @override
+  bool operator ==(Object other) => other is Summary && other._all == _all;
+
+  @override
+  int get hashCode => id;
 }
 
 /// What was kept of a request or response body.
@@ -282,7 +294,8 @@ class Detail {
 
 class EngineStatus {
   EngineStatus.fromJson(Map<String, dynamic> j)
-    : protocol = j['protocol'] as int,
+    : _all = '$j',
+      protocol = j['protocol'] as int,
       managed = j['managed'] as bool,
       address = j['addr'] as String,
       upstream = j['upstream'] as String,
@@ -313,6 +326,14 @@ class EngineStatus {
 
   /// "off", "on" or "lost".
   final String systemProxy;
+
+  final String _all;
+
+  @override
+  bool operator ==(Object other) => other is EngineStatus && other._all == _all;
+
+  @override
+  int get hashCode => _all.hashCode;
 }
 
 /// A message that waits at a breakpoint.
@@ -359,6 +380,12 @@ class Group {
   Group(this.name, this.count);
   final String name;
   final int count;
+
+  @override
+  bool operator ==(Object other) => other is Group && other.name == name && other.count == count;
+
+  @override
+  int get hashCode => Object.hash(name, count);
 }
 
 class Groups {
@@ -366,6 +393,17 @@ class Groups {
   final int total, marked;
   final List<Group> hosts;
   final List<Group> apps;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Groups &&
+      other.total == total &&
+      other.marked == marked &&
+      listEquals(other.hosts, hosts) &&
+      listEquals(other.apps, apps);
+
+  @override
+  int get hashCode => Object.hash(total, marked, hosts.length, apps.length);
 }
 
 class Filter {

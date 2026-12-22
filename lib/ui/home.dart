@@ -10,6 +10,7 @@ import 'breakpoint.dart';
 import 'commands.dart';
 import 'compose.dart';
 import 'detail.dart';
+import 'memo.dart';
 import 'palette.dart';
 import 'record_list.dart';
 import 'rules.dart';
@@ -122,7 +123,10 @@ class _HomeState extends State<Home> {
     final s = widget.session, p = Palette.of(context), t = AppLocalizations.of(context);
     final main = Column(
       children: [
-        Toolbar(session: s, query: _query, onQueryDone: _list.requestFocus),
+        Memo(
+          on: [s.filter, s.status, s.total == 0, s.count <= s.filter.after],
+          builder: () => Toolbar(session: s, query: _query, onQueryDone: _list.requestFocus),
+        ),
         if (s.status?.systemProxy == 'lost') _Notice(t.lost),
         if (s.held.isNotEmpty)
           _Notice(t.heldNow(s.held.length), action: t.reviewHeld, onAction: () => unawaited(showHeld(context, s))),
@@ -183,7 +187,10 @@ class _HomeState extends State<Home> {
           children: [
             SizedBox(
               width: sidebar,
-              child: Sidebar(session: s),
+              child: Memo(
+                on: [s.filter, s.status, s.groups],
+                builder: () => Sidebar(session: s),
+              ),
             ),
             Container(width: 1, color: p.line),
             Expanded(child: main),

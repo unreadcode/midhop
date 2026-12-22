@@ -13,6 +13,7 @@ import '../l10n/app_localizations.dart';
 import 'actions.dart';
 import 'commands.dart';
 import 'context_menu.dart';
+import 'memo.dart';
 import 'palette.dart';
 import 'track.dart';
 import 'window.dart';
@@ -246,15 +247,18 @@ class _RecordListState extends State<RecordList> {
                   final r = s.row(i);
                   return r == null
                       ? const SizedBox()
-                      : _Row(
+                      : Memo(
                           key: ValueKey(r.id),
-                          record: r,
-                          wide: wide,
-                          showHost: s.filter.host.isEmpty,
-                          selected: s.picked.contains(r.id),
-                          clicked: r.id == _clicked,
-                          onTap: () => _tap(i, r),
-                          onMenu: (at) => _openMenu(i, r, at),
+                          on: [i, r, wide, s.filter.host.isEmpty, s.picked.contains(r.id), r.id == _clicked],
+                          builder: () => _Row(
+                            record: r,
+                            wide: wide,
+                            showHost: s.filter.host.isEmpty,
+                            selected: s.picked.contains(r.id),
+                            clicked: r.id == _clicked,
+                            onTap: () => _tap(i, r),
+                            onMenu: (at) => _openMenu(i, r, at),
+                          ),
                         );
                 },
               ),
@@ -440,7 +444,6 @@ class _Header extends StatelessWidget {
 
 class _Row extends StatefulWidget {
   const _Row({
-    super.key,
     required this.record,
     required this.wide,
     required this.showHost,

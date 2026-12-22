@@ -118,10 +118,11 @@ class EngineSession extends ChangeNotifier {
     phase = Phase.ready;
     _events = client.events().listen(
       (e) {
+        final news = e.status != this.status;
         this.status = e.status;
         count = e.count;
         tick++;
-        _notify();
+        if (news) _notify(); // the rows tell on their own
         unawaited(refresh());
         unawaited(_loadHeld());
       },
@@ -284,7 +285,7 @@ class EngineSession extends ChangeNotifier {
       if (at != _groupsAt) {
         final counts = await client.groups(wanted);
         if (client != _client || wanted != filter) return;
-        groups = counts;
+        if (counts != groups) groups = counts;
         _groupsAt = at;
       }
       if (wanted != _shown) {
