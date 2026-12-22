@@ -22,7 +22,8 @@ type takeover struct {
 	auto     bool // follow the system's own proxy as the upstream
 	guardian func(dir, id string) (*guard, error)
 
-	op sync.Mutex // held for a whole switch
+	op     sync.Mutex // held for a whole switch
+	before *url.URL   // the system's own proxy at the last takeover
 
 	mu    sync.Mutex // guards the fields below
 	state string     // "off", "on" or "lost"
@@ -77,8 +78,8 @@ func (t *takeover) on() error {
 	} else if j != nil {
 		return fmt.Errorf("another engine at %s already manages the system proxy", j.Addr)
 	}
+	up, err := t.upstream(stale)
 	if t.auto {
-		up, err := t.upstream(stale)
 		if err != nil {
 			return err
 		}
@@ -86,6 +87,7 @@ func (t *takeover) on() error {
 			return err
 		}
 	}
+	t.before = up
 	g, err := t.guardian(t.dir, t.e.ID)
 	if err != nil {
 		return fmt.Errorf("start guardian: %w", err)
@@ -100,6 +102,30 @@ func (t *takeover) on() error {
 	t.mu.Unlock()
 	fmt.Fprintln(os.Stderr, "shunt: system proxy taken over")
 	go t.watch(g, quit)
+	return nil
+}
+
+// SetUpstream follows a setting: "auto", "direct" or an address.
+func (t *takeover) SetUpstream(setting string) error {
+	t.op.Lock()
+	defer t.op.Unlock()
+	up, err := dial.Parse(setting)
+	auto := setting == "auto"
+	if auto {
+		if up, err = t.before, nil; t.State() != "on" {
+			up, err = nil, nil
+			if t.backend != nil {
+				up, err = t.upstream("")
+			}
+		}
+	}
+	if err != nil {
+		return err
+	}
+	if err := t.e.SetUpstream(context.Background(), up); err != nil {
+		return err
+	}
+	t.auto = auto
 	return nil
 }
 

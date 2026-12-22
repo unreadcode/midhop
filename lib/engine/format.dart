@@ -51,52 +51,61 @@ List<(String, String)> parseHeaders(String block) => [
 ];
 
 /// Indents JSON without touching its values: long numbers, repeated keys and
-/// escapes stay as they were sent. Returns null if [text] is not JSON.
+/// escapes stay as they were sent. Returns null if [text] is not JSON, or so
+/// deeply nested that the indentation would dwarf it.
 String? indentJson(String text) {
   try {
     jsonDecode(text);
   } on FormatException {
     return null;
   }
-  final out = StringBuffer();
+  final out = StringBuffer(), most = min(40 * text.length + 1000000, 200000000);
   var depth = 0, i = 0;
-  void newline() => out.write('\n${'  ' * depth}');
+  void newline() {
+    out.write('\n');
+    for (var n = 0; n < depth; n++) {
+      out.write('  ');
+    }
+  }
+
+  bool blank(int c) => c == 0x20 || c == 0x0a || c == 0x0d || c == 0x09;
   while (i < text.length) {
-    final c = text[i];
-    switch (c) {
-      case '"':
+    if (out.length > most) return null;
+    switch (text.codeUnitAt(i)) {
+      case 0x22: // a string
         var end = i + 1;
-        while (text[end] != '"') {
-          end += text[end] == r'\' ? 2 : 1;
+        for (var c = text.codeUnitAt(end); c != 0x22; c = text.codeUnitAt(end)) {
+          end += c == 0x5c ? 2 : 1;
         }
         out.write(text.substring(i, end + 1));
         i = end;
-      case '{' || '[':
+      case final c when c == 0x7b || c == 0x5b:
         var next = i + 1;
-        while (' \t\r\n'.contains(text[next])) {
+        while (blank(text.codeUnitAt(next))) {
           next++;
         }
-        out.write(c);
-        if (text[next] == '}' || text[next] == ']') {
-          out.write(text[next]);
+        out.writeCharCode(c);
+        final close = text.codeUnitAt(next);
+        if (close == 0x7d || close == 0x5d) {
+          out.writeCharCode(close);
           i = next;
         } else {
           depth++;
           newline();
         }
-      case '}' || ']':
+      case final c when c == 0x7d || c == 0x5d:
         depth--;
         newline();
-        out.write(c);
-      case ',':
-        out.write(c);
+        out.writeCharCode(c);
+      case 0x2c:
+        out.write(',');
         newline();
-      case ':':
+      case 0x3a:
         out.write(': ');
-      case ' ' || '\t' || '\r' || '\n':
+      case final c when blank(c):
         break;
-      default:
-        out.write(c);
+      case final c:
+        out.writeCharCode(c);
     }
     i++;
   }
@@ -145,14 +154,138 @@ String hexLine(Uint8List b, int line) {
   return '${from.toRadixString(16).padLeft(8, '0')}  $hex $text';
 }
 
-/// Cuts text into pieces short enough to lay out one at a time.
-List<String> splitLines(String text) {
-  const longest = 1000;
-  return [
-    for (final line in const LineSplitter().convert(text))
-      if (line.length <= longest)
-        line
-      else
-        for (var i = 0; i < line.length; i += longest) line.substring(i, min(i + longest, line.length)),
-  ];
+/// Text cut into lines short enough to lay out one at a time. It holds offsets
+/// only, so that a body of many megabytes stays cheap.
+class Lines {
+  Lines._(this.text, this._starts, this._ends, this.folds);
+
+  /// [json] must come from [indentJson]; its lines can be folded.
+  factory Lines(String text, {bool json = false}) {
+    const longest = 1000;
+    final starts = <int>[], ends = <int>[], folds = <int, int>{}, open = <int>[];
+    for (var at = 0; at < text.length;) {
+      var end = text.indexOf('\n', at);
+      final next = end < 0 ? text.length : end + 1;
+      if (end < 0) end = text.length;
+      if (end > at && text.codeUnitAt(end - 1) == 0x0d) end--;
+      final first = starts.length;
+      do {
+        starts.add(at);
+        var stop = min(at + longest, end);
+        if (stop < end && text.codeUnitAt(stop - 1) & 0xfc00 == 0xd800) stop++; // keep both halves of a character
+        ends.add(stop);
+        at = stop;
+      } while (at < end);
+      if (json) {
+        var mark = starts[first];
+        while (mark < end && text.codeUnitAt(mark) == 0x20) {
+          mark++;
+        }
+        if (mark < end && '}]'.contains(text[mark]) && open.isNotEmpty) folds[open.removeLast()] = first;
+        // A string that ends in a bracket still has its quote behind it.
+        if (end > mark && '{['.contains(text[end - 1])) open.add(starts.length - 1);
+      }
+      at = next;
+    }
+    return Lines._(text, Int32List.fromList(starts), Int32List.fromList(ends), folds);
+  }
+
+  final String text;
+  final Int32List _starts, _ends;
+
+  /// The line of the closing bracket for each line with an opening one.
+  final Map<int, int> folds;
+
+  int get length => _starts.length;
+  String operator [](int i) => text.substring(_starts[i], _ends[i]);
+  int start(int i) => _starts[i];
+
+  /// The line that holds the character at [offset].
+  int at(int offset) {
+    var low = 0, high = length - 1;
+    while (low < high) {
+      final middle = (low + high + 1) ~/ 2;
+      if (_starts[middle] <= offset) {
+        low = middle;
+      } else {
+        high = middle - 1;
+      }
+    }
+    return low;
+  }
+}
+
+/// Where [query] occurs in [text], whatever the case.
+List<int> findAll(String text, String query, {int most = 10000}) => query.isEmpty
+    ? const []
+    : [for (final m in RegExp(RegExp.escape(query), caseSensitive: false).allMatches(text).take(most)) m.start];
+
+/// A body as text, and indented if it is JSON.
+class TextBody {
+  TextBody(Uint8List bytes) : plain = Lines(utf8.decode(bytes, allowMalformed: true)) {
+    final start = plain.text.trimLeft();
+    if (!start.startsWith('{') && !start.startsWith('[')) return;
+    if (indentJson(plain.text) case final text?) json = Lines(text, json: true);
+  }
+
+  final Lines plain;
+  Lines? json;
+}
+
+/// How much of a body the app loads: once it is complete, while it still
+/// grows, and at most for editing.
+const shownLimit = 16000000, liveLimit = 1000000, editLimit = 1000000;
+
+/// One field of a submitted form. A file has its name in [file] and its size
+/// instead of a value.
+class FormPart {
+  FormPart(this.name, this.value, {this.file, this.size = 0});
+  final String name, value;
+  final String? file;
+  final int size;
+}
+
+/// Reads a form by its content type. Returns null if it is none.
+List<FormPart>? parseForm(String contentType, Uint8List body) {
+  final type = contentType.toLowerCase();
+  if (type.startsWith('application/x-www-form-urlencoded')) {
+    String decode(String s) {
+      try {
+        return Uri.decodeQueryComponent(s);
+      } on Object {
+        return s; // a stray percent sign
+      }
+    }
+
+    return [
+      for (final part in utf8.decode(body, allowMalformed: true).trim().split('&'))
+        if (part.isNotEmpty)
+          if (part.indexOf('=') case final at when at >= 0)
+            FormPart(decode(part.substring(0, at)), decode(part.substring(at + 1)))
+          else
+            FormPart(decode(part), ''),
+    ];
+  }
+  if (!type.startsWith('multipart/form-data')) return null;
+  final found = RegExp(r'boundary=(?:"([^"]+)"|([^;\s]+))', caseSensitive: false).firstMatch(contentType);
+  final boundary = found?[1] ?? found?[2];
+  if (boundary == null) return null;
+  final text = latin1.decode(body); // one character for every byte
+  final out = <FormPart>[];
+  for (final part in '\r\n$text'.split('\r\n--$boundary').skip(1)) {
+    final head = part.indexOf('\r\n\r\n');
+    if (part.startsWith('--') || head < 0) continue;
+    final header = utf8.decode(latin1.encode(part.substring(0, head)), allowMalformed: true);
+    String? parameter(String name) => RegExp('[;\\s]$name="([^"]*)"', caseSensitive: false).firstMatch(header)?[1];
+    final value = part.substring(head + 4), file = parameter('filename');
+    out.add(
+      FormPart(
+        parameter('name') ?? '',
+        file == null ? utf8.decode(latin1.encode(value), allowMalformed: true) : '',
+        file: file,
+        size: value.length,
+      ),
+    );
+  }
+  return out;
 }

@@ -1,6 +1,12 @@
 package capture
 
-import "testing"
+import (
+	"fmt"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
 
 // Transactions that end right before the store closes, as they do when the
 // engine shuts down, must still reach the index with their bodies.
@@ -31,5 +37,47 @@ func TestCloseKeepsEndedTransactions(t *testing.T) {
 				t.Fatalf("record %d stored %d of 5 body bytes", r.ID, r.Resp.Stored)
 			}
 		}
+	}
+}
+
+// The list keeps a summary of every record in memory, and nothing more: a
+// string cut out of a header would keep all of the header.
+func TestSummariesAreSmall(t *testing.T) {
+	s, err := Open(t.TempDir(), DefaultLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	heap := func() uint64 {
+		var m runtime.MemStats
+		runtime.GC()
+		runtime.GC()
+		runtime.ReadMemStats(&m)
+		return m.HeapAlloc
+	}
+	const n = 5000
+	before := heap()
+	for i := range n {
+		url := fmt.Sprintf("https://api.example.com/v1/items/%d", i)
+		tx := s.Begin("http", "127.0.0.1:1", "GET", url)
+		tx.Edit(func(r *Record) {
+			r.Status, r.Proto = 200, "HTTP/1.1"
+			r.RespHeader = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-Long: " + strings.Repeat("x", 4000) + "\r\n\r\n"
+		})
+		tx.End(nil)
+	}
+	for i := 0; ; i++ {
+		if st := s.all()[n-1].state.Load(); st.tx == nil {
+			break
+		} else if i == 500 {
+			t.Fatal("not written")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if each := (heap() - before) / n; each > 600 {
+		t.Errorf("%d bytes for each record", each)
+	}
+	if page, _ := s.List(Filter{Only: "json"}, 0, 1); len(page) != 1 || page[0].Type != "application/json" {
+		t.Errorf("%+v", page)
 	}
 }

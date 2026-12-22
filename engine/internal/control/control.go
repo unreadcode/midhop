@@ -4,6 +4,7 @@ package control
 
 import (
 	"bufio"
+	"bytes"
 	"compress/flate"
 	"compress/gzip"
 	"compress/zlib"
@@ -18,11 +19,16 @@ import (
 	"strings"
 	"time"
 
+	"github.com/andybalholm/brotli"
+	"github.com/klauspost/compress/zstd"
+
 	"shunt/internal/capture"
+	"shunt/internal/engine"
+	"shunt/internal/rules"
 )
 
 // Protocol is raised when a change would confuse an older UI.
-const Protocol = 3
+const Protocol = 5
 
 // Path returns the socket file.
 func Path(dir string) string { return filepath.Join(dir, "control.sock") }
@@ -33,8 +39,10 @@ type Status struct {
 	ID          string `json:"id"`
 	Managed     bool   `json:"managed"` // started by the UI, which also stops it
 	Addr        string `json:"addr"`
-	Upstream    string `json:"upstream"`     // "direct" or a URL without its password
-	SystemProxy string `json:"system_proxy"` // "off", "on" or "lost" to another program
+	Upstream    string `json:"upstream"`      // "direct" or a URL without its password
+	Down        bool   `json:"upstream_down"` // the upstream itself does not answer
+	SystemProxy string `json:"system_proxy"`  // "off", "on" or "lost" to another program
+	Restored    int    `json:"restored"`      // requests taken over from a crashed engine
 }
 
 // Engine is what the UI can see and do.
@@ -45,6 +53,27 @@ type Engine struct {
 	Trusted        func() bool  // whether HTTPS can be read without errors in other programs
 	Trust          func() error // asks the user to trust the certificate
 	Shutdown       func()
+	Rules          *rules.Set
+	Replay         func(engine.Replay) (int64, error)
+	Settings       func() Settings
+	SetSettings    func(Settings) error
+	Direct         func() // leaves out an upstream that is down, until the next change
+	Certificate    func() Certificate
+	Untrust        func() error
+}
+
+// Settings are kept between runs.
+type Settings struct {
+	Upstream    string   `json:"upstream"`    // "auto", "direct" or a URL
+	Passthrough []string `json:"passthrough"` // hosts that are not decrypted
+}
+
+// Certificate describes the root that signs for every captured host.
+type Certificate struct {
+	Path        string    `json:"path"`
+	Fingerprint string    `json:"fingerprint"` // SHA-256
+	Expires     time.Time `json:"expires"`
+	Trusted     bool      `json:"trusted"`
 }
 
 const (
@@ -58,9 +87,28 @@ func (e *Engine) Handler() http.Handler {
 	m.HandleFunc("GET /status", func(w http.ResponseWriter, r *http.Request) { send(w, e.status()) })
 	m.HandleFunc("GET /records", e.records)
 	m.HandleFunc("GET /records/{id}", e.record)
-	m.HandleFunc("GET /hosts", e.hosts)
+	m.HandleFunc("GET /groups", e.groups)
 	m.HandleFunc("GET /records/{id}/request", func(w http.ResponseWriter, r *http.Request) { e.body(w, r, false) })
 	m.HandleFunc("GET /records/{id}/response", func(w http.ResponseWriter, r *http.Request) { e.body(w, r, true) })
+	m.HandleFunc("GET /records/{id}/messages", e.messages)
+	m.HandleFunc("GET /har", e.har)
+	m.HandleFunc("GET /rules", func(w http.ResponseWriter, r *http.Request) { e.sendRules(w) })
+	m.HandleFunc("PUT /rules", e.putRules)
+	m.HandleFunc("POST /replay", e.replay)
+	m.HandleFunc("GET /settings", func(w http.ResponseWriter, r *http.Request) { send(w, e.Settings()) })
+	m.HandleFunc("PUT /settings", e.putSettings)
+	m.HandleFunc("POST /upstream/direct", func(w http.ResponseWriter, r *http.Request) {
+		e.Direct()
+		send(w, e.status())
+	})
+	m.HandleFunc("GET /certificate", func(w http.ResponseWriter, r *http.Request) { send(w, e.Certificate()) })
+	m.HandleFunc("DELETE /certificate/trust", func(w http.ResponseWriter, r *http.Request) {
+		if err := e.Untrust(); err != nil {
+			fail(w, http.StatusConflict, err)
+			return
+		}
+		send(w, e.Certificate())
+	})
 	m.HandleFunc("GET /events", e.events)
 	m.HandleFunc("PUT /system-proxy", e.systemProxy)
 	m.HandleFunc("POST /certificate/trust", func(w http.ResponseWriter, r *http.Request) {
@@ -75,6 +123,63 @@ func (e *Engine) Handler() http.Handler {
 		e.Shutdown()
 	})
 	return m
+}
+
+// read decodes a request into v.
+func read(w http.ResponseWriter, r *http.Request, v any) bool {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<20))
+	if err := d.Decode(v); err != nil {
+		fail(w, http.StatusBadRequest, err)
+		return false
+	}
+	return true
+}
+
+func (e *Engine) sendRules(w http.ResponseWriter) {
+	list := e.Rules.All()
+	if list == nil {
+		list = []rules.Rule{}
+	}
+	send(w, map[string]any{"rules": list})
+}
+
+func (e *Engine) putRules(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Rules []rules.Rule `json:"rules"`
+	}
+	if !read(w, r, &in) {
+		return
+	}
+	if err := e.Rules.Replace(in.Rules); err != nil {
+		fail(w, http.StatusBadRequest, err)
+		return
+	}
+	e.sendRules(w)
+}
+
+func (e *Engine) replay(w http.ResponseWriter, r *http.Request) {
+	var in engine.Replay
+	if !read(w, r, &in) {
+		return
+	}
+	id, err := e.Replay(in)
+	if err != nil {
+		fail(w, http.StatusBadRequest, err)
+		return
+	}
+	send(w, map[string]int64{"id": id})
+}
+
+func (e *Engine) putSettings(w http.ResponseWriter, r *http.Request) {
+	in := e.Settings() // fields left out keep their value
+	if !read(w, r, &in) {
+		return
+	}
+	if err := e.SetSettings(in); err != nil {
+		fail(w, http.StatusConflict, err)
+		return
+	}
+	send(w, e.Settings())
 }
 
 func (e *Engine) status() Status {
@@ -122,18 +227,18 @@ func (e *Engine) records(w http.ResponseWriter, r *http.Request) {
 func filter(r *http.Request, after int64) capture.Filter {
 	q := r.URL.Query()
 	return capture.Filter{
-		After: after, Words: strings.Fields(strings.ToLower(q.Get("q"))), Only: q.Get("only"), Host: q.Get("host"),
+		After: after, Words: strings.Fields(strings.ToLower(q.Get("q"))), Only: q.Get("only"), Host: q.Get("host"), App: q.Get("app"),
 	}
 }
 
-func (e *Engine) hosts(w http.ResponseWriter, r *http.Request) {
+func (e *Engine) groups(w http.ResponseWriter, r *http.Request) {
 	after, err := number(r, "after", 0)
 	if err != nil {
 		fail(w, http.StatusBadRequest, err)
 		return
 	}
-	hosts, total := e.Store.Hosts(filter(r, after))
-	send(w, map[string]any{"total": total, "hosts": hosts})
+	hosts, apps, total := e.Store.Groups(filter(r, after))
+	send(w, map[string]any{"total": total, "hosts": hosts, "apps": apps})
 }
 
 func (e *Engine) find(w http.ResponseWriter, r *http.Request) (rec capture.Record, done, ok bool) {
@@ -152,7 +257,8 @@ func (e *Engine) record(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rec.Req.Extents, rec.Resp.Extents = nil, nil
+	// The pieces and frames can be many; /messages has them in a useful form.
+	rec.Req.Extents, rec.Resp.Extents, rec.Frames = nil, nil, nil
 	send(w, struct {
 		capture.Record
 		Done bool `json:"done"`
@@ -176,20 +282,17 @@ func (e *Engine) body(w http.ResponseWriter, r *http.Request, resp bool) {
 	if resp {
 		b, header = &rec.Resp, rec.RespHeader
 	}
-	rc := b.Open(e.Store.Dir)
-	defer rc.Close()
-	src, enc := io.Reader(rc), strings.ToLower(capture.HeaderValue(header, "Content-Encoding"))
-	if enc == "identity" || b.Stored == 0 {
-		enc = ""
-	}
+	raw := b.Open(e.Store.Dir)
+	defer raw.Close()
+	src, enc := io.Reader(raw), encoding(b, header)
 	if r.URL.Query().Get("decode") == "1" && enc != "" {
-		if d := decoder(enc, rc); d != nil {
+		if d := decoder(enc, raw); d != nil {
 			src, enc = d, ""
 		} else {
 			// Whatever the attempt consumed must be sent as well.
-			rc.Close()
-			rc = b.Open(e.Store.Dir)
-			src = rc
+			again := b.Open(e.Store.Dir)
+			defer again.Close()
+			src = again
 		}
 	}
 	// The first read tells a missing segment from an empty body.
@@ -209,11 +312,55 @@ func (e *Engine) body(w http.ResponseWriter, r *http.Request, resp bool) {
 	_, _ = io.Copy(w, io.LimitReader(br, limit))
 }
 
+// encoding names what was done to a body, or returns "".
+func encoding(b *capture.Body, header string) string {
+	enc := strings.ToLower(capture.HeaderValue(header, "Content-Encoding"))
+	if enc == "identity" || b.Stored == 0 {
+		return ""
+	}
+	return enc
+}
+
+// decoded reads up to limit bytes of a body and names the encoding that is
+// left, if any.
+func (e *Engine) decoded(b *capture.Body, header string, limit int64) ([]byte, string, error) {
+	data, err := e.load(b)
+	if err != nil {
+		return nil, "", err
+	}
+	enc := encoding(b, header)
+	if enc == "" {
+		return data, "", nil
+	}
+	d := decoder(enc, bytes.NewReader(data))
+	if d == nil {
+		return data, enc, nil
+	}
+	data, _ = io.ReadAll(io.LimitReader(d, limit)) // a cut body still has its start
+	return data, "", nil
+}
+
 // decoder returns nil if the encoding is unknown or the data does not match.
 func decoder(enc string, r io.Reader) io.Reader {
 	switch enc {
 	case "gzip", "x-gzip":
 		if z, err := gzip.NewReader(r); err == nil {
+			return z
+		}
+	case "br":
+		// The format has no signature, so try it.
+		br := bufio.NewReader(brotli.NewReader(r))
+		if _, err := br.Peek(1); err == nil || errors.Is(err, io.EOF) {
+			return br
+		}
+	case "zstd":
+		br := bufio.NewReader(r)
+		if h, err := br.Peek(4); err != nil || !bytes.Equal(h, []byte{0x28, 0xb5, 0x2f, 0xfd}) {
+			return nil
+		}
+		// One goroutine less to end, and a bound for what a header may claim.
+		z, err := zstd.NewReader(br, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxWindow(128<<20), zstd.WithDecoderLowmem(true))
+		if err == nil {
 			return z
 		}
 	case "deflate": // zlib by the standard, raw from some servers

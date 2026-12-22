@@ -24,29 +24,36 @@ class EngineEvent {
 }
 
 class BodyData {
-  BodyData(this.bytes, this.encoding);
+  BodyData(this.bytes, this.encoding, {this.problem = ''});
   final Uint8List bytes;
 
   /// The content encoding that is still applied, or empty.
   final String encoding;
+
+  /// Why there are no bytes, although there were some.
+  final String problem;
 }
 
 /// Talks HTTP to the engine through its local socket.
 class EngineClient {
-  EngineClient(String socketPath) {
-    final address = InternetAddress(socketPath, type: InternetAddressType.unix);
-    _http = HttpClient()
-      ..connectionFactory = ((_, _, _) => Socket.startConnect(address, 0))
-      ..findProxy = ((_) => 'DIRECT');
-  }
+  EngineClient(this._socketPath);
 
-  late final HttpClient _http;
+  final String _socketPath;
+  late final HttpClient _http = HttpClient()
+    ..connectionFactory = ((_, _, _) =>
+        Socket.startConnect(InternetAddress(_socketPath, type: InternetAddressType.unix), 0))
+    ..findProxy = ((_) => 'DIRECT');
 
   Uri _uri(String path, [Map<String, String>? query]) =>
       Uri(scheme: 'http', host: 'engine', path: path, queryParameters: query);
 
   Future<HttpClientResponse> _send(String method, Uri uri, [Object? body]) async {
-    final request = await _http.openUrl(method, uri);
+    final HttpClientRequest request;
+    try {
+      request = await _http.openUrl(method, uri);
+    } on StateError {
+      throw const SocketException('the engine is gone'); // closed by the session
+    }
     if (body != null) {
       final bytes = utf8.encode(jsonEncode(body));
       request
@@ -70,42 +77,80 @@ class EngineClient {
 
   Future<EngineStatus> status() async => EngineStatus.fromJson(await _json('GET', _uri('/status')));
 
+  Map<String, String> _query(Filter filter) => {
+    if (filter.query.trim().isNotEmpty) 'q': filter.query,
+    if (filter.only.isNotEmpty) 'only': filter.only,
+    if (filter.host.isNotEmpty) 'host': filter.host,
+    if (filter.app.isNotEmpty) 'app': filter.app,
+    'after': '${filter.after}',
+  };
+
   Future<Page> records(Filter filter, {required int offset, required int limit}) async {
-    final j = await _json(
-      'GET',
-      _uri('/records', {
-        if (filter.query.trim().isNotEmpty) 'q': filter.query,
-        if (filter.only.isNotEmpty) 'only': filter.only,
-        if (filter.host.isNotEmpty) 'host': filter.host,
-        'after': '${filter.after}',
-        'offset': '$offset',
-        'limit': '$limit',
-      }),
-    );
+    final j = await _json('GET', _uri('/records', {..._query(filter), 'offset': '$offset', 'limit': '$limit'}));
     return Page(j['total'] as int, [for (final r in j['records'] as List) Summary.fromJson(r as Map<String, dynamic>)]);
   }
 
-  /// The hosts of the matching requests, whatever host the filter names, and how
-  /// many requests that are.
-  Future<(int, List<HostCount>)> hosts(Filter filter) async {
-    final j = await _json(
-      'GET',
-      _uri('/hosts', {
-        if (filter.query.trim().isNotEmpty) 'q': filter.query,
-        if (filter.only.isNotEmpty) 'only': filter.only,
-        'after': '${filter.after}',
-      }),
-    );
-    return (
-      j['total'] as int,
-      [
-        for (final h in (j['hosts'] as List).cast<Map<String, dynamic>>())
-          HostCount(h['host'] as String, h['count'] as int),
-      ],
-    );
+  /// The matching requests by host and by program. Each list disregards the
+  /// filter's own choice in it, and the total disregards both.
+  Future<Groups> groups(Filter filter) async {
+    final j = await _json('GET', _uri('/groups', _query(filter)));
+    List<Group> read(String list, String name) => [
+      for (final g in (j[list] as List).cast<Map<String, dynamic>>()) Group(g[name] as String, g['count'] as int),
+    ];
+    return Groups(total: j['total'] as int, hosts: read('hosts', 'host'), apps: read('apps', 'app'));
   }
 
   Future<Detail> record(int id) async => Detail.fromJson(await _json('GET', _uri('/records/$id')));
+
+  /// The events of a stream or the messages of a WebSocket, and how many there
+  /// are in all.
+  Future<(int, List<Message>)> messages(int id, {required int offset, required int limit}) async {
+    final j = await _json('GET', _uri('/records/$id/messages', {'offset': '$offset', 'limit': '$limit'}));
+    return (j['total'] as int, [for (final m in j['messages'] as List) Message.fromJson(m as Map<String, dynamic>)]);
+  }
+
+  /// Sends a request again and returns the new record.
+  Future<int> replay({
+    required String method,
+    required String url,
+    required String headers,
+    String body = '',
+    int bodyFrom = 0,
+    bool http1 = false,
+  }) async =>
+      (await _json('POST', _uri('/replay'), {
+            'method': method,
+            'url': url,
+            'header': headers,
+            'body': body,
+            'body_from': bodyFrom,
+            'http1': http1,
+          }))['id']
+          as int;
+
+  Future<List<Rule>> rules() async => _rules(await _json('GET', _uri('/rules')));
+
+  Future<List<Rule>> saveRules(List<Rule> rules) async => _rules(await _json('PUT', _uri('/rules'), {'rules': rules}));
+
+  List<Rule> _rules(Map<String, dynamic> j) => [
+    for (final r in j['rules'] as List) Rule.fromJson(r as Map<String, dynamic>),
+  ];
+
+  Future<Settings> settings() async => Settings.fromJson(await _json('GET', _uri('/settings')));
+
+  Future<Settings> saveSettings(Settings s) async => Settings.fromJson(await _json('PUT', _uri('/settings'), s));
+
+  Future<void> goDirect() => _json('POST', _uri('/upstream/direct'));
+
+  Future<Certificate> certificate() async => Certificate.fromJson(await _json('GET', _uri('/certificate')));
+
+  Future<void> untrustCertificate() => _json('DELETE', _uri('/certificate/trust'));
+
+  /// Writes the matching requests to a file.
+  Future<void> export(Filter filter, File to) async {
+    final r = await _send('GET', _uri('/har', _query(filter)));
+    await r.pipe(to.openWrite());
+  }
 
   Future<BodyData> body(int id, {required bool response, required int limit}) async {
     final r = await _send(

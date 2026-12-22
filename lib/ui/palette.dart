@@ -20,6 +20,7 @@ class Palette extends ThemeExtension<Palette> {
     required this.codeName,
     required this.codeText,
     required this.codeValue,
+    required this.found,
   });
 
   // Every text colour reaches a contrast of 4.5 on chrome, sheet and selection.
@@ -40,6 +41,7 @@ class Palette extends ThemeExtension<Palette> {
     codeName: Color(0xFF7A3E9D),
     codeText: Color(0xFF0B6E75),
     codeValue: Color(0xFF0A60D0),
+    found: Color(0xFFFFE9A3),
   );
 
   static const dark = Palette(
@@ -59,6 +61,7 @@ class Palette extends ThemeExtension<Palette> {
     codeName: Color(0xFFCBA9F2),
     codeText: Color(0xFF7FD1C9),
     codeValue: Color(0xFF8DBEFF),
+    found: Color(0xFF574500),
   );
 
   /// The surface of the sidebar and the toolbar.
@@ -75,6 +78,9 @@ class Palette extends ThemeExtension<Palette> {
 
   /// Names, strings and other values in JSON.
   final Color codeName, codeText, codeValue;
+
+  /// Behind the places a search found.
+  final Color found;
   final Color ink, faint, line, accent, onAccent, selection, success, warning, danger;
 
   static Palette of(BuildContext context) => Theme.of(context).extension<Palette>()!;

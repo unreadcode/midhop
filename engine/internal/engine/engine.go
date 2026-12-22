@@ -16,13 +16,17 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"shunt/internal/ca"
 	"shunt/internal/capture"
 	"shunt/internal/dial"
+	"shunt/internal/proc"
+	"shunt/internal/rules"
 )
 
 // PingPath answers with the instance ID, so other processes can tell whether
@@ -37,7 +41,8 @@ type Engine struct {
 	CA          *ca.CA
 	Dialer      *dial.Dialer
 	Store       *capture.Store
-	Passthrough []string       // hosts tunnelled without decryption
+	Passthrough []string       // hosts tunnelled without decryption; once in use, change it with SetPassthrough
+	Rules       *rules.Set     // may be nil
 	Roots       *x509.CertPool // nil means the system roots
 	Log         *log.Logger
 
@@ -49,7 +54,10 @@ type Engine struct {
 	conns map[net.Conn]struct{}
 	down  bool
 
-	loop loopGuard
+	loop  loopGuard
+	procs proc.Finder
+
+	pass atomic.Pointer[[]string] // replaces Passthrough
 
 	probeMu sync.Mutex
 	probe   string
@@ -128,6 +136,19 @@ func (e *Engine) SetUpstream(ctx context.Context, up *url.URL) error {
 	return nil
 }
 
+// SetPassthrough applies to new connections.
+func (e *Engine) SetPassthrough(hosts []string) {
+	hosts = slices.Clone(hosts)
+	e.pass.Store(&hosts)
+}
+
+func (e *Engine) passthrough() []string {
+	if p := e.pass.Load(); p != nil {
+		return *p
+	}
+	return e.Passthrough
+}
+
 func port(addr string) string { _, p, _ := net.SplitHostPort(addr); return p }
 
 // Addr returns the listening address.
@@ -188,6 +209,10 @@ func (e *Engine) Close() {
 	e.wg.Wait()
 }
 
+// ErrUpstreamLoop means that the upstream must not be used at all, as opposed
+// to one that is down.
+var ErrUpstreamLoop = errors.New("proxy loop: the upstream proxy sends traffic back to this engine")
+
 // CheckLoop asks the upstream for a random name. If that request arrives at
 // this engine, the upstream sends traffic back here.
 func (e *Engine) CheckLoop(ctx context.Context) error {
@@ -214,14 +239,13 @@ func (e *Engine) CheckLoop(ctx context.Context) error {
 		}
 		failed <- err
 	}()
-	loop := errors.New("proxy loop: the upstream proxy sends traffic back to this engine")
 	select {
 	case <-hit:
-		return loop
+		return ErrUpstreamLoop
 	case err := <-failed:
 		select {
 		case <-hit:
-			return loop
+			return ErrUpstreamLoop
 		default:
 		}
 		var op *net.OpError
@@ -250,6 +274,9 @@ func (e *Engine) isProbe(host string) bool {
 
 func (e *Engine) serve(c net.Conn) {
 	s := &session{e: e, conn: c, br: bufio.NewReaderSize(c, maxHeader), client: c.RemoteAddr().String()}
+	if from, ok := c.RemoteAddr().(*net.TCPAddr); ok {
+		s.origin = e.procs.Find(from.AddrPort(), c.LocalAddr().(*net.TCPAddr).AddrPort())
+	}
 	defer s.closeUp()
 	s.serveH1()
 }
@@ -295,18 +322,20 @@ func (s *session) connect(req *http.Request) {
 		defer spoke()
 		up, err = s.e.Dialer.Dial(context.Background(), addr)
 	}
-	if err != nil {
-		tx := s.e.Store.Begin("tunnel", s.client, "CONNECT", addr)
-		tx.Edit(func(r *capture.Record) { r.Status = dialCode(err) })
-		tx.End(err)
-		reply(s.conn, dialCode(err), err.Error())
+	// A rule may answer for a server that does not exist, so go on without it.
+	passed := dial.Match(s.e.passthrough(), host) || serverFirst[prt]
+	upErr := err
+	if err != nil && (passed || errors.Is(err, ErrLoop) || !s.e.Rules.MayMap(host)) {
+		s.refuse(addr, err)
 		return
 	}
-	if !s.e.track(up) {
-		up.Close()
-		return
+	if up != nil {
+		if !s.e.track(up) {
+			up.Close()
+			return
+		}
+		defer s.e.untrack(up)
 	}
-	defer s.e.untrack(up)
 	if _, err := io.WriteString(s.conn, "HTTP/1.1 200 Connection Established\r\n\r\n"); err != nil {
 		return
 	}
@@ -321,26 +350,39 @@ func (s *session) connect(req *http.Request) {
 	}
 	if first[0] == 0x16 && s.e.loop.returned(s.br) {
 		s.e.loop.refuse(addr)
-		tx := s.e.Store.Begin("event", s.client, "TLS", "https://"+addr+"/")
+		tx := s.begin("event", "TLS", "https://"+addr+"/")
 		tx.End(ErrLoop)
 		return
 	}
-	if dial.Match(s.e.Passthrough, host) {
+	if passed {
 		s.e.loop.noteTunnel(s.br)
 		s.tunnel(up, addr)
 		return
 	}
 	switch {
 	case first[0] == 0x16:
-		s.intercept(up, host, addr)
+		s.intercept(up, upErr, host, addr)
 	case first[0] >= 'A' && first[0] <= 'Z' && looksHTTP(s.br):
-		n := &session{e: s.e, conn: s.conn, br: s.br, client: s.client, scheme: "http", addr: addr}
-		n.setUp(up, addr)
+		n := &session{e: s.e, conn: s.conn, br: s.br, client: s.client, origin: s.origin, scheme: "http", addr: addr}
+		if up != nil {
+			n.setUp(up, addr)
+		}
 		defer n.closeUp()
 		n.serveH1()
+	case up == nil:
+		tx := s.begin("tunnel", "CONNECT", addr)
+		tx.End(upErr)
 	default:
 		s.tunnel(up, addr)
 	}
+}
+
+// refuse tells the client that the server cannot be reached.
+func (s *session) refuse(addr string, err error) {
+	tx := s.begin("tunnel", "CONNECT", addr)
+	tx.Edit(func(r *capture.Record) { r.Status = dialCode(err) })
+	tx.End(err)
+	reply(s.conn, dialCode(err), err.Error())
 }
 
 func looksHTTP(br *bufio.Reader) bool {
@@ -362,11 +404,11 @@ func looksHTTP(br *bufio.Reader) bool {
 
 // intercept terminates TLS on both sides. The upstream handshake runs first,
 // inside the client's, so the client is offered exactly the protocol the
-// server chose.
-func (s *session) intercept(up net.Conn, host, addr string) {
+// server chose. up is nil if the server could not be reached, with the reason
+// in upErr.
+func (s *session) intercept(up net.Conn, upErr error, host, addr string) {
 	var (
 		upTLS *tls.Conn
-		upErr error
 		alpn  []string
 		name  = host
 	)
@@ -379,7 +421,9 @@ func (s *session) intercept(up net.Conn, host, addr string) {
 				alpn = append(alpn, p)
 			}
 		}
-		upTLS, upErr = s.e.handshake(up, name, alpn)
+		if up != nil {
+			upTLS, upErr = s.e.handshake(up, name, alpn)
+		}
 		leaf, err := s.e.CA.Leaf(name)
 		if err != nil {
 			return nil, err
@@ -400,15 +444,25 @@ func (s *session) intercept(up net.Conn, host, addr string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	err := down.HandshakeContext(ctx)
 	cancel()
+	if errors.Is(err, net.ErrClosed) {
+		return // the engine is stopping
+	}
 	if err != nil {
-		tx := s.e.Store.Begin("event", s.client, "TLS", "https://"+addr+"/")
+		tx := s.begin("event", "TLS", "https://"+addr+"/")
 		// A client that pins certificates or lacks the CA ends up here.
 		tx.End(fmt.Errorf("client rejected the TLS handshake for %s (certificate pinning or CA not trusted; consider --passthrough %s): %w", name, name, err))
 		return
 	}
+	if upErr != nil && !errors.Is(upErr, ErrLoop) && s.e.Rules.MayMap(name) {
+		n := &session{e: s.e, conn: down, br: bufio.NewReaderSize(down, maxHeader), client: s.client, origin: s.origin, scheme: "https", addr: addr, sni: name, alpn: alpn}
+		defer n.closeUp()
+		defer down.Close()
+		n.serveH1()
+		return
+	}
 	if upErr != nil {
 		br := bufio.NewReader(down)
-		tx := s.e.Store.Begin("http", s.client, "TLS", "https://"+addr+"/")
+		tx := s.begin("http", "TLS", "https://"+addr+"/")
 		tx.Edit(func(r *capture.Record) { r.Status = dialCode(upErr) })
 		tx.End(upErr)
 		if _, err := http.ReadRequest(br); err == nil {
@@ -421,7 +475,7 @@ func (s *session) intercept(up net.Conn, host, addr string) {
 		s.serveH2(down, upTLS, name, addr, alpn)
 		return
 	}
-	n := &session{e: s.e, conn: down, br: bufio.NewReaderSize(down, maxHeader), client: s.client, scheme: "https", addr: addr, sni: name, alpn: alpn}
+	n := &session{e: s.e, conn: down, br: bufio.NewReaderSize(down, maxHeader), client: s.client, origin: s.origin, scheme: "https", addr: addr, sni: name, alpn: alpn}
 	n.setUp(upTLS, addr)
 	defer n.closeUp()
 	defer down.Close()
@@ -452,7 +506,7 @@ func (p *prefixConn) Read(b []byte) (int, error) { return p.br.Read(b) }
 
 // tunnel relays bytes untouched.
 func (s *session) tunnel(up net.Conn, addr string) {
-	tx := s.e.Store.Begin("tunnel", s.client, "CONNECT", addr)
+	tx := s.begin("tunnel", "CONNECT", addr)
 	var a, b int64
 	pipe(s.conn, s.br, up, up, &a, &b, nil, nil)
 	tx.Edit(func(r *capture.Record) { r.Status, r.Req.Size, r.Resp.Size = 200, a, b })

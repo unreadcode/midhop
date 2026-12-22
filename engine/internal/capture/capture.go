@@ -16,6 +16,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"shunt/internal/proc"
 )
 
 // Limits bounds what is kept.
@@ -61,6 +63,9 @@ type Record struct {
 	Start      time.Time `json:"start"`
 	Kind       string    `json:"kind"` // http, websocket, tunnel, event
 	Client     string    `json:"client,omitempty"`
+	App        string    `json:"app,omitempty"` // the program that asked, if it runs on this machine
+	AppPath    string    `json:"app_path,omitempty"`
+	PID        int       `json:"pid,omitempty"`
 	Method     string    `json:"method,omitempty"`
 	URL        string    `json:"url"`
 	Proto      string    `json:"proto,omitempty"`
@@ -73,6 +78,7 @@ type Record struct {
 	Error      string    `json:"error,omitempty"`
 	Req        Body      `json:"req"`
 	Resp       Body      `json:"resp"`
+	Rules      []string  `json:"rules,omitempty"` // names of the rules that changed it
 	Frames     []Frame   `json:"frames,omitempty"`
 	FramesLost int64     `json:"frames_lost,omitempty"`
 }
@@ -131,6 +137,68 @@ func Open(root string, lim Limits) (*Store, error) {
 	return s, nil
 }
 
+// Reopen continues a session that an earlier engine left behind. Requests
+// that were still running then are lost.
+func Reopen(dir string, lim Limits) (*Store, error) {
+	idx, err := os.OpenFile(filepath.Join(dir, "index.jsonl"), os.O_RDWR|os.O_APPEND, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	s := &Store{Dir: dir, lim: lim, ch: make(chan item, 4096), closed: make(chan struct{}), index: idx, sizes: map[int]int64{}}
+	if err := s.reload(idx); err != nil {
+		idx.Close()
+		return nil, err
+	}
+	if err := s.rotate(); err != nil {
+		idx.Close()
+		return nil, err
+	}
+	go s.loop()
+	return s, nil
+}
+
+func (s *Store) reload(idx *os.File) error {
+	br := bufio.NewReaderSize(idx, 1<<20)
+	for {
+		line, err := br.ReadBytes('\n')
+		if err != nil && !errors.Is(err, io.EOF) {
+			return err
+		}
+		var r Record
+		// A crash can leave a partial last line, which the next one would join.
+		if err != nil || json.Unmarshal(line, &r) != nil || r.ID < 1 {
+			if err := idx.Truncate(s.idxOff); err != nil {
+				return err
+			}
+			break
+		}
+		for int64(len(s.slots)) < r.ID {
+			sl := new(slot)
+			sl.state.Store(&state{gone: true})
+			s.slots = append(s.slots, sl)
+		}
+		s.slots[r.ID-1].state.Store(&state{sum: r.summary(true).pack(), off: s.idxOff, n: len(line) - 1})
+		s.idxOff += int64(len(line))
+	}
+	es, err := os.ReadDir(s.Dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range es {
+		var n int
+		if _, err := fmt.Sscanf(e.Name(), "segment-%d.blob", &n); err != nil {
+			continue
+		}
+		fi, err := e.Info()
+		if err != nil {
+			return err
+		}
+		s.sizes[n], s.segNo = fi.Size(), max(s.segNo, n)
+		s.total += fi.Size()
+	}
+	return nil
+}
+
 // Close flushes everything queued, including every transaction that has ended.
 func (s *Store) Close() error {
 	s.mu.Lock()
@@ -153,6 +221,7 @@ type Tx struct {
 	mu    sync.Mutex
 	r     Record
 	ended bool
+	from  *proc.Origin
 	acct  [2]struct {
 		sent int64
 		cut  string
@@ -173,6 +242,32 @@ func (s *Store) Begin(kind, client, method, url string) *Tx {
 	s.recMu.Unlock()
 	s.version.Add(1)
 	return t
+}
+
+// From names the program behind the transaction, perhaps before it is known.
+func (t *Tx) From(o *proc.Origin) *Tx {
+	if o == nil {
+		return t
+	}
+	t.mu.Lock()
+	t.from = o
+	t.mu.Unlock()
+	select {
+	case <-o.Done():
+	default:
+		go func() { <-o.Done(); t.s.version.Add(1) }()
+	}
+	return t
+}
+
+// fill copies the program into a record; mu is held.
+func (t *Tx) fill(r *Record) {
+	if t.from == nil {
+		return
+	}
+	if a := t.from.App(); a != nil {
+		r.App, r.AppPath, r.PID = a.Name, a.Path, a.PID
+	}
 }
 
 // Edit changes the record under its lock.
@@ -326,6 +421,7 @@ func (s *Store) loop() {
 			s.queued.Add(-int64(len(it.data)))
 			continue
 		}
+		it.tx.settle()
 		r := it.tx.snapshot()
 		line, err := json.Marshal(r)
 		if err == nil {
@@ -335,7 +431,7 @@ func (s *Store) loop() {
 			s.recMu.Lock()
 			sl := s.slots[r.ID-1]
 			s.recMu.Unlock()
-			written = append(written, indexed{sl, &state{sum: r.summary(true), off: s.idxOff, n: len(line)}})
+			written = append(written, indexed{sl, &state{sum: r.summary(true).pack(), off: s.idxOff, n: len(line)}})
 			s.idxOff += int64(len(line)) + 1
 		}
 		if len(s.ch) == 0 || len(written) >= 256 {
@@ -345,6 +441,18 @@ func (s *Store) loop() {
 	flush()
 	s.note(s.index.Close())
 	s.note(s.seg.Close())
+}
+
+// settle gives the search for the program a moment to end. Only the writer
+// waits here, never the traffic.
+func (t *Tx) settle() {
+	if t.from == nil {
+		return
+	}
+	select {
+	case <-t.from.Done():
+	case <-time.After(100 * time.Millisecond):
+	}
 }
 
 func (s *Store) note(err error) {
