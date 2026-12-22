@@ -29,6 +29,7 @@ class _BodyViewState extends State<BodyView> {
   late bool _binary;
   late String _text;
   String? _json;
+  List<FormPart>? _form;
   List<String> _lines = const [];
 
   @override
@@ -47,6 +48,7 @@ class _BodyViewState extends State<BodyView> {
     final bytes = widget.data.bytes;
     _binary = widget.data.encoding.isNotEmpty || looksBinary(bytes);
     _text = _binary ? '' : utf8.decode(bytes, allowMalformed: true);
+    _form = widget.data.encoding.isNotEmpty || bytes.isEmpty ? null : parseForm(_contentType, bytes);
     final start = _text.trimLeft();
     _json = start.startsWith('{') || start.startsWith('[') ? indentJson(_text) : null;
     _split();
@@ -54,11 +56,14 @@ class _BodyViewState extends State<BodyView> {
 
   void _split() => _lines = splitLines(_mode == _Mode.formatted ? _json ?? _text : _text);
 
-  bool get _image => RegExp(
-    r'^content-type:\s*image/(png|jpe?g|gif|webp|bmp)',
-    multiLine: true,
-    caseSensitive: false,
-  ).hasMatch(widget.header);
+  String get _contentType {
+    for (final (name, value) in parseHeaders(widget.header)) {
+      if (name.toLowerCase() == 'content-type') return value;
+    }
+    return '';
+  }
+
+  bool get _image => RegExp('^image/(png|jpe?g|gif|webp|bmp)', caseSensitive: false).hasMatch(_contentType);
 
   _Mode get _mode {
     final options = _options;
@@ -66,7 +71,7 @@ class _BodyViewState extends State<BodyView> {
   }
 
   List<_Mode> get _options => [
-    if (_json != null || (_image && widget.data.encoding.isEmpty)) _Mode.formatted,
+    if (_json != null || _form != null || (_image && widget.data.encoding.isEmpty)) _Mode.formatted,
     if (!_binary) _Mode.text,
     _Mode.hex,
   ];
@@ -74,6 +79,7 @@ class _BodyViewState extends State<BodyView> {
   String _shown() {
     final bytes = widget.data.bytes;
     return switch (_mode) {
+      _Mode.formatted when _form != null => [for (final f in _form!) '${f.name}: ${f.file ?? f.value}'].join('\n'),
       _Mode.formatted => _json ?? _text,
       _Mode.text => _text,
       _Mode.hex => [for (var i = 0; i * 16 < bytes.length; i++) hexLine(bytes, i)].join('\n'),
@@ -117,7 +123,7 @@ class _BodyViewState extends State<BodyView> {
       if (widget.data.encoding.isNotEmpty) t.encoded(widget.data.encoding),
       if (info.truncated == 'limit') t.cutLimit(formatSize(info.stored), formatSize(info.size)),
       if (info.truncated == 'queue') t.cutQueue,
-      if (bytes.length >= 1000000) t.partShown(formatSize(bytes.length)),
+      if (bytes.length >= shownLimit) t.partShown(formatSize(bytes.length)),
     ];
     final mode = _mode;
     return Column(
@@ -152,7 +158,7 @@ class _BodyViewState extends State<BodyView> {
                 ),
               ),
               // An image has no text to copy.
-              if (mode != _Mode.formatted || _json != null) CopyButton(_shown),
+              if (mode != _Mode.formatted || _json != null || _form != null) CopyButton(_shown),
             ],
           ),
         ),
@@ -162,7 +168,11 @@ class _BodyViewState extends State<BodyView> {
             child: Text(n, style: Type.small.copyWith(color: p.warning)),
           ),
         Expanded(
-          child: mode == _Mode.formatted && _json == null
+          child: mode == _Mode.formatted && _form != null
+              ? FieldTable([
+                  for (final f in _form!) (f.name, f.file == null ? f.value : t.fileField(f.file!, formatSize(f.size))),
+                ])
+              : mode == _Mode.formatted && _json == null
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(12),
@@ -183,6 +193,47 @@ class _BodyViewState extends State<BodyView> {
                 ),
         ),
       ],
+    );
+  }
+}
+
+/// Names and values side by side, such as headers or the fields of a form.
+class FieldTable extends StatelessWidget {
+  const FieldTable(this.rows, {super.key, this.clear = 0});
+
+  /// A row without a name is a line of its own.
+  final List<(String, String)> rows;
+
+  /// Kept free at the end of the first line, for a button.
+  final double clear;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return SelectionArea(
+      child: ListView.builder(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+        itemCount: rows.length,
+        itemBuilder: (context, i) {
+          final (name, value) = rows[i];
+          return Padding(
+            padding: EdgeInsets.only(bottom: 6, right: i == 0 ? clear : 0),
+            child: name.isEmpty
+                ? Text(value, style: Type.mono.copyWith(color: p.faint))
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: 150,
+                        child: Text(name, style: Type.mono.copyWith(color: p.codeName)),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(child: Text(value, style: Type.mono)),
+                    ],
+                  ),
+          );
+        },
+      ),
     );
   }
 }

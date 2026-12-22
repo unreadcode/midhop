@@ -82,4 +82,25 @@ void main() {
     expect(splitLines('a\n$long'), hasLength(4));
     expect(splitLines(long).join(), long);
   });
+
+  test('forms', () {
+    String show(String type, List<int> body) => [
+      for (final f in parseForm(type, Uint8List.fromList(body))!) '${f.name}=${f.file ?? f.value}:${f.size}',
+    ].join('|');
+    expect(
+      show('application/x-www-form-urlencoded', 'a=1+2&b=%C3%A9&c&d=100%'.codeUnits),
+      'a=1 2:0|b=é:0|c=:0|d=100%:0',
+    );
+    final multipart = [
+      ...'--xx\r\nContent-Disposition: form-data; name="t"\r\n\r\n'.codeUnits,
+      ...utf8.encode('é\r\n2'),
+      ...'\r\n--xx\r\nContent-Disposition: form-data; name="f"; filename="a.bin"\r\n\r\n'.codeUnits,
+      0,
+      255,
+      13,
+      ...'\r\n--xx--\r\n'.codeUnits,
+    ];
+    expect(show('multipart/form-data; boundary=xx', multipart), 't=é\r\n2:5|f=a.bin:3');
+    expect(parseForm('application/json', Uint8List(0)), isNull);
+  });
 }

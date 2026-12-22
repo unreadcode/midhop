@@ -1,71 +1,13 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart' hide Summary;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shunt/engine/launcher.dart';
 import 'package:shunt/engine/models.dart';
 import 'package:shunt/engine/session.dart';
-import 'package:shunt/l10n/app_localizations.dart';
-import 'package:shunt/ui/home.dart';
 import 'package:shunt/ui/palette.dart';
 
-class FakeSession extends EngineSession {
-  FakeSession(this.rows) : super(EngineLauncher(environment: const {'HOME': '/none'})) {
-    phase = Phase.ready;
-    total = rows.length;
-    groups = Groups(
-      total: rows.length,
-      hosts: [if (rows.isNotEmpty) Group('api.example.com', rows.length)],
-      apps: [if (rows.isNotEmpty) Group('Safari', rows.length)],
-    );
-    status = EngineStatus.fromJson(const {
-      'protocol': 5,
-      'managed': true,
-      'addr': '127.0.0.1:9080',
-      'upstream': 'http://127.0.0.1:7890',
-      'system_proxy': 'lost',
-    });
-  }
-
-  final List<Summary> rows;
-
-  @override
-  Summary? row(int index) => index < rows.length ? rows[index] : null;
-
-  @override
-  Future<void> refresh() async {}
-}
-
-Summary record(int id, int status, {bool done = true, String error = ''}) => Summary.fromJson({
-  'id': id,
-  'kind': 'http',
-  'method': 'GET',
-  'url': 'https://api.example.com/v1/items/$id?with=a-rather-long-query-string',
-  'status': status,
-  'type': 'application/json',
-  'resp_size': 123456,
-  'first_byte_us': 80000,
-  'duration_us': 250000,
-  'done': done,
-  'error': error,
-});
-
-Future<void> pump(WidgetTester tester, EngineSession s, Locale locale, Brightness b, Size size) async {
-  tester.view
-    ..devicePixelRatio = 1
-    ..physicalSize = size;
-  addTearDown(tester.view.reset);
-  await tester.pumpWidget(
-    MaterialApp(
-      locale: locale,
-      theme: buildTheme(b),
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: Home(session: s),
-    ),
-  );
-  await tester.pump();
-}
+import 'fakes.dart';
 
 void main() {
   const locales = [Locale('en'), Locale('zh'), Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant')];
@@ -136,7 +78,7 @@ void main() {
     await tester.tap(find.byTooltip('Clear list'));
     await tester.pump();
     expect(s.filter.after, 5);
-    expect(tester.widget<IconButton>(find.byType(IconButton)).onPressed, isNull);
+    expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, CupertinoIcons.trash)).onPressed, isNull);
   });
 
   testWidgets('a host in the sidebar narrows the list', (tester) async {

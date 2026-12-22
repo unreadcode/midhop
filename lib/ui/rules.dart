@@ -1,0 +1,341 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/material.dart';
+
+import '../engine/client.dart';
+import '../engine/models.dart';
+import '../engine/session.dart';
+import '../l10n/app_localizations.dart';
+import 'palette.dart';
+import 'segments.dart';
+import 'sheet.dart';
+import 'window.dart';
+
+/// Opens the list of rules, with [add] as a new one at its end.
+Future<void> showRules(BuildContext context, EngineSession session, {Rule? add}) async {
+  final client = session.client;
+  if (client == null) return;
+  try {
+    final rules = await client.rules();
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) =>
+          RulesSheet(rules: [...rules, ?add], start: add == null ? 0 : rules.length, save: client.saveRules),
+    );
+  } on IOException {
+    // The session reports a lost engine.
+  }
+}
+
+class RulesSheet extends StatefulWidget {
+  const RulesSheet({super.key, required this.rules, required this.save, this.start = 0});
+
+  final List<Rule> rules;
+  final int start;
+  final Future<void> Function(List<Rule>) save;
+
+  @override
+  State<RulesSheet> createState() => _RulesSheetState();
+}
+
+class _RulesSheetState extends State<RulesSheet> {
+  late final List<Rule> _rules = widget.rules;
+  late int _at = widget.start;
+  String _error = '';
+
+  Future<void> _save() async {
+    try {
+      await widget.save(_rules);
+      if (mounted) Navigator.pop(context);
+    } on EngineError catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } on IOException {
+      if (mounted) Navigator.pop(context);
+    }
+  }
+
+  void _add(Rule r) => setState(() {
+    _rules.add(r);
+    _at = _rules.length - 1;
+  });
+
+  void _move(int by) => setState(() {
+    final r = _rules.removeAt(_at);
+    _rules.insert(_at += by, r);
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context), p = Palette.of(context);
+    final rule = _at < _rules.length ? _rules[_at] : null;
+    Widget tool(String tip, IconData icon, VoidCallback? run) =>
+        IconButton(tooltip: tip, icon: Icon(icon, size: 15), onPressed: run);
+    return Sheet(
+      title: t.rules,
+      width: 860,
+      height: 560,
+      error: _error,
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(t.cancel)),
+        FilledButton(onPressed: () => unawaited(_save()), child: Text(t.save)),
+      ],
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            width: 268,
+            decoration: BoxDecoration(
+              border: Border(right: BorderSide(color: p.line)),
+            ),
+            child: Column(
+              children: [
+                Expanded(
+                  child: ListView.builder(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    itemCount: _rules.length,
+                    itemBuilder: (_, i) => _entry(p, i),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+                  child: Row(
+                    children: [
+                      tool(t.addLocal, CupertinoIcons.doc_on_clipboard, () => _add(Rule())),
+                      tool(t.addHeader, CupertinoIcons.text_badge_plus, () => _add(Rule(local: false))),
+                      const Spacer(),
+                      tool(t.moveUp, CupertinoIcons.arrow_up, _at > 0 && rule != null ? () => _move(-1) : null),
+                      tool(t.moveDown, CupertinoIcons.arrow_down, _at + 1 < _rules.length ? () => _move(1) : null),
+                      tool(
+                        t.delete,
+                        CupertinoIcons.trash,
+                        rule == null
+                            ? null
+                            : () => setState(() {
+                                _rules.removeAt(_at);
+                                if (_at > 0 && _at >= _rules.length) _at--;
+                              }),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: rule == null
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            t.rulesEmpty,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: p.faint),
+                          ),
+                          const SizedBox(height: 12),
+                          TextButton(onPressed: () => _add(Rule()), child: Text(t.addLocal)),
+                          TextButton(onPressed: () => _add(Rule(local: false)), child: Text(t.addHeader)),
+                        ],
+                      ),
+                    ),
+                  )
+                : _RuleForm(key: ObjectKey(rule), rule: rule, changed: () => setState(() => _error = '')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _entry(Palette p, int i) {
+    final t = AppLocalizations.of(context), r = _rules[i], selected = i == _at;
+    final title = r.name.isNotEmpty ? r.name : r.url;
+    return Material(
+      color: selected ? p.selection : Colors.transparent,
+      borderRadius: Sizes.radius,
+      child: InkWell(
+        borderRadius: Sizes.radius,
+        hoverColor: p.hover,
+        onTap: () => setState(() => _at = i),
+        child: SizedBox(
+          height: 44,
+          child: Row(
+            children: [
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title.isEmpty ? '…' : title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: r.on ? p.ink : p.faint),
+                    ),
+                    Text(
+                      r.local ? t.addLocal : t.addHeader,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Type.caption.copyWith(color: p.faint),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(
+                width: 34,
+                child: FittedBox(
+                  child: Semantics(
+                    label: title,
+                    child: Switch.adaptive(
+                      value: r.on,
+                      activeTrackColor: p.accent,
+                      onChanged: (v) => setState(() => r.on = v),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RuleForm extends StatefulWidget {
+  const _RuleForm({super.key, required this.rule, required this.changed});
+
+  final Rule rule;
+  final VoidCallback changed;
+
+  @override
+  State<_RuleForm> createState() => _RuleFormState();
+}
+
+class _RuleFormState extends State<_RuleForm> {
+  late final Rule r = widget.rule;
+  late final _name = TextEditingController(text: r.name);
+  late final _method = TextEditingController(text: r.method);
+  late final _url = TextEditingController(text: r.url);
+  late final _file = TextEditingController(text: r.file);
+  late final _status = TextEditingController(text: r.status == 0 ? '' : '${r.status}');
+  late final _type = TextEditingController(text: r.type);
+  late final _field = TextEditingController(text: r.field);
+  late final _value = TextEditingController(text: r.value);
+
+  @override
+  void dispose() {
+    for (final c in [_name, _method, _url, _file, _status, _type, _field, _value]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _pick() async {
+    final path = await pickFile();
+    if (path == null || !mounted) return;
+    _file.text = r.file = path;
+    widget.changed();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    Widget field(
+      String label,
+      TextEditingController c,
+      void Function(String) set, {
+      String hint = '',
+      bool mono = false,
+    }) => Field(
+      label: label,
+      controller: c,
+      hint: hint,
+      mono: mono,
+      onChanged: (v) {
+        set(v.trim());
+        widget.changed();
+      },
+    );
+    void choose(VoidCallback f) {
+      setState(f);
+      widget.changed();
+    }
+
+    const gap = SizedBox(height: 12), space = SizedBox(width: 10);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+      children: [
+        field(t.ruleName, _name, (v) => r.name = v),
+        gap,
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            SizedBox(
+              width: 120,
+              child: field(t.method, _method, (v) => r.method = v.toUpperCase(), hint: t.ruleMethod),
+            ),
+            space,
+            Expanded(
+              child: field(t.ruleUrl, _url, (v) => r.url = v, hint: 'https://api.example.com/users*', mono: true),
+            ),
+          ],
+        ),
+        gap,
+        if (r.local) ...[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(child: field(hasFileDialogs ? t.file : t.openFile, _file, (v) => r.file = v, mono: true)),
+              if (hasFileDialogs) ...[space, TextButton(onPressed: () => unawaited(_pick()), child: Text(t.choose))],
+            ],
+          ),
+          gap,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              SizedBox(
+                width: 120,
+                child: field(
+                  t.statusCode,
+                  _status,
+                  (v) => r.status = v.isEmpty ? 0 : int.tryParse(v) ?? -1,
+                  hint: '200',
+                ),
+              ),
+              space,
+              Expanded(child: field(t.contentType, _type, (v) => r.type = v, hint: t.byFile)),
+            ],
+          ),
+        ] else ...[
+          Wrap(
+            spacing: 16,
+            runSpacing: 12,
+            children: [
+              Segments(
+                options: [(false, t.request), (true, t.response)],
+                selected: r.response,
+                onSelect: (v) => choose(() => r.response = v),
+              ),
+              Segments(
+                options: [('set', t.opSet), ('add', t.opAdd), ('remove', t.opRemove)],
+                selected: r.op,
+                onSelect: (v) => choose(() => r.op = v),
+              ),
+            ],
+          ),
+          gap,
+          field(t.fieldName, _field, (v) => r.field = v, hint: 'Authorization', mono: true),
+          if (r.op != 'remove') ...[gap, field(t.fieldValue, _value, (v) => r.value = v, mono: true)],
+        ],
+      ],
+    );
+  }
+}

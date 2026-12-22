@@ -110,13 +110,164 @@
   "captureAnyway": "Capture without HTTPS",
   "cancel": "Cancel",
   "lost": "Another program changed the system proxy, so capture stopped. Turn off that program’s proxy guard, then turn capture on again.",
-  "sent": "Sent",
-  "received": "Received",
   "engineCrashed": "The engine stopped unexpectedly. If it was capturing all apps, the system proxy is given back automatically.",
   "waited": "Waiting",
   "receivedIn": "Receiving",
   "protocol": "Protocol",
   "clearFilter": "Clear filter",
   "apps": "Apps",
-  "app": "App"
+  "app": "App",
+  "compose": "New request",
+  "resend": "Send again",
+  "editResend": "Edit and send again",
+  "copyCurl": "Copy as curl",
+  "send": "Send",
+  "headers": "Headers",
+  "body": "Body",
+  "pasteCurl": "Paste curl command",
+  "notCurl": "The clipboard holds no curl command",
+  "curlPart": "Cannot use this part of the command: {part}",
+  "@curlPart": {
+    "placeholders": {
+      "part": {
+        "type": "String"
+      }
+    }
+  },
+  "bodyKept": "The original body ({size}) is sent unchanged",
+  "@bodyKept": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "bodyReplace": "Write a new one",
+  "bodyCut": "The original body was not kept completely. Enter it here if the server needs it.",
+  "rules": "Rules",
+  "rulesEmpty": "Rules answer requests from a local file, or change their headers.",
+  "addLocal": "Answer from a file",
+  "addHeader": "Change a header",
+  "mapThis": "Answer from a file…",
+  "ruleName": "Name",
+  "ruleUrl": "Address, * stands for any text",
+  "ruleMethod": "Any method",
+  "file": "File",
+  "choose": "Choose…",
+  "statusCode": "Status code",
+  "contentType": "Content type",
+  "byFile": "By the file’s name",
+  "applyTo": "Change",
+  "opSet": "Set",
+  "opAdd": "Add",
+  "opRemove": "Remove",
+  "fieldName": "Header name",
+  "fieldValue": "Value",
+  "delete": "Delete",
+  "moveUp": "Move up",
+  "moveDown": "Move down",
+  "save": "Save",
+  "changedBy": "Changed by {rules}",
+  "@changedBy": {
+    "placeholders": {
+      "rules": {
+        "type": "String"
+      }
+    }
+  },
+  "settings": "Settings",
+  "upstream": "Upstream proxy",
+  "upstreamHelp": "Where shunt sends requests, for example to Clash.",
+  "upstreamAuto": "Follow the system proxy",
+  "upstreamDirect": "None",
+  "upstreamCustom": "Address",
+  "passthrough": "Hosts that are not decrypted",
+  "passthroughHelp": "For apps that refuse the shunt certificate. One per line; subdomains are included.",
+  "dontDecrypt": "Stop decrypting {host}",
+  "@dontDecrypt": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "willNotDecrypt": "{host} is no longer decrypted. Try again in the app.",
+  "@willNotDecrypt": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "certificate": "Certificate",
+  "trusted": "This computer trusts it",
+  "notTrusted": "This computer does not trust it yet",
+  "expires": "Valid until {date}",
+  "@expires": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "untrust": "Remove trust",
+  "fingerprint": "SHA-256 fingerprint",
+  "exportHar": "Export as HAR",
+  "exported": "Saved to {path}",
+  "@exported": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "exportFailed": "Could not save the file: {reason}",
+  "@exportFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "upstreamDown": "The upstream proxy {proxy} does not answer, so requests fail.",
+  "@upstreamDown": {
+    "placeholders": {
+      "proxy": {
+        "type": "String"
+      }
+    }
+  },
+  "goDirect": "Connect directly",
+  "restored": "The last session ended unexpectedly. Its {count} requests are still here.",
+  "@restored": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "events": "Events",
+  "noMessages": "No messages yet",
+  "partKB": "Showing the first 64 KB of {size}",
+  "@partKB": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "fileField": "File {name}, {size}",
+  "@fileField": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "openFile": "Local file path",
+  "sent": "Sent",
+  "received": "Received"
 }

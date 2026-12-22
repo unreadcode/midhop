@@ -30,12 +30,26 @@ class MainFlutterWindow: NSWindow {
       case "doubleClick":
         self?.titleBarDoubleClicked()
         result(nil)
+      case "pickFile":
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        self?.ask(panel, result)
+      case "pickSave":
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = call.arguments as? String ?? ""
+        self?.ask(panel, result)
       default:
         result(FlutterMethodNotImplemented)
       }
     }
 
     super.awakeFromNib()
+  }
+
+  private func ask(_ panel: NSSavePanel, _ result: @escaping FlutterResult) {
+    panel.beginSheetModal(for: self) { answer in
+      result(answer == .OK ? panel.url?.path : nil)
+    }
   }
 
   // AppKit puts the buttons back whenever it lays out the title bar.

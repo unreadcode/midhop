@@ -1,0 +1,174 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shunt/engine/client.dart';
+import 'package:shunt/engine/launcher.dart';
+import 'package:shunt/engine/models.dart';
+import 'package:shunt/engine/session.dart';
+import 'package:shunt/l10n/app_localizations.dart';
+import 'package:shunt/ui/home.dart';
+import 'package:shunt/ui/palette.dart';
+
+/// Answers like an engine that holds one request of every sort: 1 is JSON, 2 a
+/// form, 3 an event stream, 4 a WebSocket and 5 an app that pins certificates.
+class FakeClient extends EngineClient {
+  FakeClient() : super('/none');
+
+  final sent = <Map<String, Object>>[];
+  List<Rule> kept = [];
+  Settings settingsNow = Settings(upstream: 'auto', passthrough: ['bank.example.com']);
+
+  static const _json = '{"user":{"name":"Ada","tags":["admin","beta"],"active":true},"count":42}';
+
+  @override
+  Future<Detail> record(int id) async {
+    final (kind, method, type) = switch (id) {
+      2 => ('http', 'POST', 'application/json'),
+      3 => ('http', 'GET', 'text/event-stream'),
+      4 => ('websocket', 'GET', ''),
+      5 => ('event', 'TLS', ''),
+      _ => ('http', 'GET', 'application/json; charset=utf-8'),
+    };
+    return Detail.fromJson({
+      'id': id,
+      'kind': kind,
+      'method': method,
+      'url': id == 5
+          ? 'https://pinned.example.com:443/'
+          : 'https://api.example.com/v1/items/$id?with=a-rather-long-query-string',
+      'proto': 'HTTP/2.0',
+      'app': 'Safari',
+      'app_path': '/Applications/Safari.app',
+      'status': id == 5 ? 0 : 200,
+      'req_header':
+          ':method: $method\r\n:authority: api.example.com\r\naccept: */*\r\nauthorization: Bearer abc\r\n'
+          '${id == 2 ? 'content-type: application/x-www-form-urlencoded\r\n' : ''}',
+      'resp_header': ':status: 200\r\ncontent-type: $type\r\n',
+      'error': id == 5 ? 'client rejected the TLS handshake (consider --passthrough pinned.example.com)' : '',
+      'done': id != 3,
+      'first_byte_us': 80000,
+      'duration_us': 250000,
+      'rules': id == 1 ? ['Test header'] : null,
+      'req': {'size': id == 2 ? 27 : 0, 'stored': id == 2 ? 27 : 0},
+      'resp': {'size': _json.length, 'stored': _json.length},
+    });
+  }
+
+  @override
+  Future<BodyData> body(int id, {required bool response, required int limit}) async =>
+      BodyData(utf8.encode(response ? _json : (id == 2 ? 'name=Ada+L&city=Z%C3%BCrich&x' : '')), '');
+
+  @override
+  Future<(int, List<Message>)> messages(int id, {required int offset, required int limit}) async => (
+    200,
+    [
+      for (var i = offset; i < 200 && i < offset + limit; i++)
+        Message.fromJson({
+          'at_us': i * 120000,
+          'op': id == 4 ? 1 : 0,
+          'client': id == 4 && i.isEven,
+          'event': id == 4 ? '' : 'delta',
+          'size': 30,
+          'data': base64.encode(utf8.encode('{"index":$i,"text":"message $i"}')),
+        }),
+    ],
+  );
+
+  @override
+  Future<int> replay({
+    required String method,
+    required String url,
+    required String headers,
+    String body = '',
+    int bodyFrom = 0,
+    bool http1 = false,
+  }) async {
+    if (url.contains('refused')) throw EngineError(400, 'refused');
+    sent.add({'method': method, 'url': url, 'headers': headers, 'body': body, 'from': bodyFrom});
+    return 1;
+  }
+
+  @override
+  Future<List<Rule>> rules() async => [for (final r in kept) Rule.fromJson(r.toJson())];
+
+  @override
+  Future<List<Rule>> saveRules(List<Rule> rules) async => kept = rules;
+
+  @override
+  Future<Settings> settings() async => settingsNow;
+
+  @override
+  Future<Settings> saveSettings(Settings s) async => settingsNow = s;
+
+  @override
+  Future<Certificate> certificate() async => Certificate.fromJson(const {
+    'path': '/Users/me/Library/Application Support/shunt/ca.pem',
+    'fingerprint': '67:93:41:68:7E:06:B5:BD:C3:B5:2E:B8:35:11:A0:F3:3D:92:B5:F7:7D:6C:98:9A:AC:BA:7D:8F:9C:88:B7:0D',
+    'expires': '2036-12-22T14:05:56Z',
+    'trusted': false,
+  });
+}
+
+class FakeSession extends EngineSession {
+  FakeSession(this.rows) : super(EngineLauncher(environment: const {'HOME': '/none'})) {
+    phase = Phase.ready;
+    total = rows.length;
+    groups = Groups(
+      total: rows.length,
+      hosts: [if (rows.isNotEmpty) Group('api.example.com', rows.length)],
+      apps: [if (rows.isNotEmpty) Group('Safari', rows.length)],
+    );
+    status = EngineStatus.fromJson(const {
+      'protocol': 5,
+      'managed': true,
+      'addr': '127.0.0.1:9080',
+      'upstream': 'http://127.0.0.1:7890',
+      'system_proxy': 'lost',
+    });
+  }
+
+  final List<Summary> rows;
+
+  final fake = FakeClient();
+
+  @override
+  EngineClient? get client => fake;
+
+  @override
+  Summary? row(int index) => index < rows.length ? rows[index] : null;
+
+  @override
+  Future<void> refresh() async {}
+}
+
+Summary record(int id, int status, {bool done = true, String error = ''}) => Summary.fromJson({
+  'id': id,
+  'kind': 'http',
+  'method': 'GET',
+  'url': 'https://api.example.com/v1/items/$id?with=a-rather-long-query-string',
+  'status': status,
+  'type': 'application/json',
+  'resp_size': 123456,
+  'first_byte_us': 80000,
+  'duration_us': 250000,
+  'done': done,
+  'error': error,
+});
+
+Future<void> pump(WidgetTester tester, EngineSession s, Locale locale, Brightness b, Size size) async {
+  tester.view
+    ..devicePixelRatio = 1
+    ..physicalSize = size;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    MaterialApp(
+      locale: locale,
+      theme: buildTheme(b),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Home(session: s),
+    ),
+  );
+  await tester.pump();
+}

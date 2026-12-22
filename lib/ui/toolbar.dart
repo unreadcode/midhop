@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart';
@@ -7,8 +8,11 @@ import 'package:flutter/services.dart';
 
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
+import 'compose.dart';
 import 'palette.dart';
+import 'rules.dart';
 import 'segments.dart';
+import 'settings.dart';
 import 'window.dart';
 
 class Toolbar extends StatefulWidget {
@@ -34,10 +38,39 @@ class _ToolbarState extends State<Toolbar> {
   bool _key(KeyEvent e) {
     final keys = HardwareKeyboard.instance;
     final command = defaultTargetPlatform == TargetPlatform.macOS ? keys.isMetaPressed : keys.isControlPressed;
-    if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.keyF || !command) return false;
-    _focus.requestFocus();
-    _query.selection = TextSelection(baseOffset: 0, extentOffset: _query.text.length);
+    // A dialog on top has the keyboard to itself.
+    if (e is! KeyDownEvent || !command || !(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    switch (e.logicalKey) {
+      case LogicalKeyboardKey.keyF:
+        _focus.requestFocus();
+        _query.selection = TextSelection(baseOffset: 0, extentOffset: _query.text.length);
+      case LogicalKeyboardKey.keyN:
+        unawaited(compose(context, widget.session));
+      case LogicalKeyboardKey.keyK:
+        widget.session.clear();
+      case LogicalKeyboardKey.comma:
+        unawaited(showSettings(context, widget.session));
+      default:
+        return false;
+    }
     return true;
+  }
+
+  Future<void> _export() async {
+    final s = widget.session, client = s.client;
+    final t = AppLocalizations.of(context), messenger = ScaffoldMessenger.of(context);
+    if (client == null) return;
+    final now = DateTime.now().toIso8601String().substring(0, 19).replaceAll(':', '-');
+    final path = await pickSave('shunt $now.har');
+    if (path == null) return;
+    String said;
+    try {
+      await client.export(s.filter, File(path));
+      said = t.exported(path);
+    } on Exception catch (e) {
+      said = t.exportFailed('$e');
+    }
+    messenger.showSnackBar(SnackBar(content: Text(said)));
   }
 
   @override
@@ -68,6 +101,8 @@ class _ToolbarState extends State<Toolbar> {
   @override
   Widget build(BuildContext context) {
     final s = widget.session, t = AppLocalizations.of(context), p = Palette.of(context);
+    Widget tool(String tip, IconData icon, VoidCallback? run) =>
+        IconButton(tooltip: tip, icon: Icon(icon, size: 16), onPressed: run);
     OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
       borderRadius: Sizes.radius,
       borderSide: BorderSide(color: color, width: width),
@@ -126,11 +161,12 @@ class _ToolbarState extends State<Toolbar> {
                 ),
               ),
               const SizedBox(width: 8),
-              IconButton(
-                tooltip: t.clear,
-                icon: const Icon(CupertinoIcons.trash, size: 16),
-                onPressed: s.count <= s.filter.after ? null : s.clear,
-              ),
+              tool(t.compose, CupertinoIcons.plus, () => unawaited(compose(context, s))),
+              tool(t.rules, CupertinoIcons.slider_horizontal_3, () => unawaited(showRules(context, s))),
+              if (hasFileDialogs)
+                tool(t.exportHar, CupertinoIcons.square_arrow_up, s.total == 0 ? null : () => unawaited(_export())),
+              tool(t.clear, CupertinoIcons.trash, s.count <= s.filter.after ? null : s.clear),
+              tool(t.settings, CupertinoIcons.gear_alt, () => unawaited(showSettings(context, s))),
             ],
           ),
         ),

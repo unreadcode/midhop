@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../engine/session.dart';
@@ -20,6 +22,7 @@ class Home extends StatefulWidget {
 
 class _HomeState extends State<Home> {
   double _share = .42; // of the width, for the detail
+  bool _restoredSeen = false;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -41,11 +44,19 @@ class _HomeState extends State<Home> {
   );
 
   Widget _ready(BuildContext context) {
-    final s = widget.session, p = Palette.of(context);
+    final s = widget.session, p = Palette.of(context), t = AppLocalizations.of(context);
     final main = Column(
       children: [
         Toolbar(session: s),
-        if (s.status?.systemProxy == 'lost') _Notice(AppLocalizations.of(context).lost),
+        if (s.status?.systemProxy == 'lost') _Notice(t.lost),
+        if (s.status case final status? when status.upstreamDown)
+          _Notice(
+            t.upstreamDown(status.upstream.replaceFirst('http://', '')),
+            action: t.goDirect,
+            onAction: () => unawaited(s.client?.goDirect().catchError((Object _) {})),
+          ),
+        if (s.status case final status? when status.restored > 0 && !_restoredSeen)
+          _Notice(t.restored(status.restored), action: t.close, onAction: () => setState(() => _restoredSeen = true)),
         Expanded(
           child: LayoutBuilder(
             builder: (context, box) {
@@ -93,8 +104,9 @@ class _HomeState extends State<Home> {
 }
 
 class _Notice extends StatelessWidget {
-  const _Notice(this.text);
-  final String text;
+  const _Notice(this.text, {this.action = '', this.onAction});
+  final String text, action;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -109,7 +121,12 @@ class _Notice extends StatelessWidget {
           bottom: BorderSide(color: p.line),
         ),
       ),
-      child: Text(text),
+      child: Row(
+        children: [
+          Expanded(child: Text(text)),
+          if (action.isNotEmpty) TextButton(onPressed: onAction, child: Text(action)),
+        ],
+      ),
     );
   }
 }

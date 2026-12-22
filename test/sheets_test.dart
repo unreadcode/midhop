@@ -1,0 +1,165 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shunt/engine/models.dart';
+
+import 'fakes.dart';
+
+void main() {
+  const locales = [Locale('en'), Locale('zh'), Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant')];
+  const wide = Size(1280, 800);
+
+  Future<FakeSession> open(WidgetTester tester, int id, [Locale locale = const Locale('en'), Size size = wide]) async {
+    final s = FakeSession([for (var i = 1; i <= 5; i++) record(i, 200)]);
+    await pump(tester, s, locale, Brightness.light, size);
+    s.select(id);
+    await tester.pumpAndSettle();
+    return s;
+  }
+
+  for (final locale in locales) {
+    testWidgets('details and dialogs fit the smallest window in $locale', (tester) async {
+      final s = await open(tester, 1, locale, const Size(960, 480));
+      for (final id in [2, 3, 4, 5, 1]) {
+        s.select(id);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'record $id');
+      }
+      s.fake.kept = [Rule(name: 'a'), Rule(url: '*', local: false)];
+      for (final icon in [CupertinoIcons.plus, CupertinoIcons.slider_horizontal_3, CupertinoIcons.gear_alt]) {
+        await tester.tap(find.byIcon(icon));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'dialog $icon');
+        expect(find.byType(Dialog), findsOneWidget);
+        Navigator.of(tester.element(find.byType(Dialog))).pop();
+        await tester.pumpAndSettle();
+      }
+    });
+  }
+
+  testWidgets('a captured request is sent again as it was', (tester) async {
+    final s = await open(tester, 2);
+    await tester.tap(find.byTooltip('Send again'));
+    await tester.pumpAndSettle();
+    expect(s.fake.sent.single, {
+      'method': 'POST',
+      'url': 'https://api.example.com/v1/items/2?with=a-rather-long-query-string',
+      'headers': 'accept: */*\nauthorization: Bearer abc\ncontent-type: application/x-www-form-urlencoded',
+      'body': '',
+      'from': 2,
+    });
+    expect(s.selected, 1, reason: 'the new record is selected');
+  });
+
+  testWidgets('a request can be changed before it is sent', (tester) async {
+    final s = await open(tester, 2);
+    await tester.tap(find.byTooltip('Edit and send again'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(2), 'https://api.example.com/refused');
+    await tester.tap(find.text('Send'));
+    await tester.pumpAndSettle();
+    expect(find.text('refused'), findsOneWidget, reason: 'the dialog stays open with the reason');
+    await tester.enterText(find.byType(TextField).at(2), 'https://api.example.com/x');
+    await tester.enterText(find.byType(TextField).last, 'name=Bob');
+    await tester.tap(find.text('Send'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    expect(
+      (s.fake.sent.single['url'], s.fake.sent.single['body'], s.fake.sent.single['from']),
+      ('https://api.example.com/x', 'name=Bob', 0),
+    );
+  });
+
+  testWidgets('a curl command fills the form', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      return call.method == 'Clipboard.getData' ? {'text': "curl https://a.test/p -H 'X: 1' -d hello"} : null;
+    });
+    final s = await open(tester, 1);
+    await tester.tap(find.byTooltip('New request'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Paste curl command'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Send'));
+    await tester.pumpAndSettle();
+    expect(s.fake.sent.single, {
+      'method': 'POST',
+      'url': 'https://a.test/p',
+      'headers': 'X: 1\nContent-Type: application/x-www-form-urlencoded',
+      'body': 'hello',
+      'from': 0,
+    });
+  });
+
+  testWidgets('a rule starts from a captured request', (tester) async {
+    final s = await open(tester, 1);
+    await tester.tap(find.byTooltip('Answer from a file…'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(of: find.byType(Dialog), matching: find.byType(TextField)).at(3),
+      '/tmp/a.json',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    final r = s.fake.kept.single;
+    expect((r.url, r.method, r.file, r.on), ('https://api.example.com/v1/items/1', 'GET', '/tmp/a.json', true));
+  });
+
+  testWidgets('rules can be reordered and removed', (tester) async {
+    final s = await open(tester, 1);
+    s.fake.kept = [Rule(name: 'one'), Rule(name: 'two', local: false), Rule(name: 'three')];
+    await tester.tap(find.byTooltip('Rules'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('two'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Move up'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('three'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Delete'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect([for (final r in s.fake.kept) r.name], ['two', 'one']);
+  });
+
+  testWidgets('streams open with their messages', (tester) async {
+    final s = await open(tester, 3);
+    expect(find.textContaining('message 0'), findsOneWidget);
+    await tester.tap(find.textContaining('message 1"'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('"index": 1', findRichText: true),
+      findsOneWidget,
+      reason: 'the chosen one is formatted',
+    );
+    await tester.tap(find.text('Response'));
+    s.select(4);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('message 0'), findsNothing, reason: 'the choice of the raw response is kept');
+    await tester.tap(find.text('Messages'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('message 0'), findsOneWidget);
+  });
+
+  testWidgets('a host that refuses the certificate can be left alone', (tester) async {
+    final s = await open(tester, 5);
+    await tester.tap(find.text('Stop decrypting pinned.example.com'));
+    await tester.pumpAndSettle();
+    expect(s.fake.settingsNow.passthrough, ['bank.example.com', 'pinned.example.com']);
+  });
+
+  testWidgets('settings keep what was not changed', (tester) async {
+    final s = await open(tester, 1);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Address').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'http://127.0.0.1:7890'), 'socks5://127.0.0.1:1');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(s.fake.settingsNow.upstream, 'socks5://127.0.0.1:1');
+    expect(s.fake.settingsNow.passthrough, ['bank.example.com']);
+  });
+}

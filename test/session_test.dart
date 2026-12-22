@@ -100,6 +100,38 @@ void main() {
       await until(() => session.row(0)!.done);
       expect(await body(), 'data: 1\n\ndata: 2\n\n');
 
+      final client = session.client!;
+      final (events, messages) = await client.messages(id, offset: 1, limit: 10);
+      expect((events, utf8.decode(messages.single.data)), (2, '2'));
+
+      // Every other thing the app can ask for, against the real answers.
+      final file = File('${home.path}/mock.json')..writeAsStringSync('{"mock":1}');
+      final base = 'http://127.0.0.1:${server.port}';
+      await client.saveRules([
+        Rule(name: 'mock', url: '$base/mock', file: file.path, status: 201),
+        Rule(name: 'head', local: false, url: '*', response: true, field: 'X-Added', value: 'yes'),
+      ]);
+      expect([for (final r in await client.rules()) r.name], ['mock', 'head']);
+      await expectLater(client.saveRules([Rule(url: '*', file: 'relative')]), throwsA(isA<EngineError>()));
+      final again = await client.replay(method: 'POST', url: '$base/mock', headers: 'X-A: 1', body: 'sent');
+      late Detail mocked;
+      await until(() => session.count >= again);
+      do {
+        mocked = await client.record(again);
+      } while (!mocked.done);
+      expect((mocked.status, mocked.rules.join(' '), mocked.request.size), (201, 'mock head', 4));
+      expect(mocked.responseHeader, contains('X-Added: yes'));
+
+      final settings = await client.settings();
+      expect(settings.upstream, 'auto', reason: 'a flag is not a setting');
+      await client.saveSettings(Settings(upstream: 'direct', passthrough: ['a.test']));
+      expect((await client.settings()).passthrough, ['a.test']);
+      expect((await client.certificate()).trusted, isFalse);
+      await client.goDirect();
+      final har = File('${home.path}/out.har');
+      await client.export(const Filter(query: 'mock'), har);
+      expect(((jsonDecode(har.readAsStringSync()) as Map)['log'] as Map)['entries'], hasLength(1));
+
       // A fresh certificate is never trusted, so this must change nothing.
       await expectLater(
         session.client!.setSystemProxy(true),

@@ -156,3 +156,60 @@ List<String> splitLines(String text) {
         for (var i = 0; i < line.length; i += longest) line.substring(i, min(i + longest, line.length)),
   ];
 }
+
+/// How much of a body the app loads.
+const shownLimit = 1000000;
+
+/// One field of a submitted form. A file has its name in [file] and its size
+/// instead of a value.
+class FormPart {
+  FormPart(this.name, this.value, {this.file, this.size = 0});
+  final String name, value;
+  final String? file;
+  final int size;
+}
+
+/// Reads a form by its content type. Returns null if it is none.
+List<FormPart>? parseForm(String contentType, Uint8List body) {
+  final type = contentType.toLowerCase();
+  if (type.startsWith('application/x-www-form-urlencoded')) {
+    String decode(String s) {
+      try {
+        return Uri.decodeQueryComponent(s);
+      } on Object {
+        return s; // a stray percent sign
+      }
+    }
+
+    return [
+      for (final part in utf8.decode(body, allowMalformed: true).trim().split('&'))
+        if (part.isNotEmpty)
+          if (part.indexOf('=') case final at when at >= 0)
+            FormPart(decode(part.substring(0, at)), decode(part.substring(at + 1)))
+          else
+            FormPart(decode(part), ''),
+    ];
+  }
+  if (!type.startsWith('multipart/form-data')) return null;
+  final found = RegExp(r'boundary=(?:"([^"]+)"|([^;\s]+))', caseSensitive: false).firstMatch(contentType);
+  final boundary = found?[1] ?? found?[2];
+  if (boundary == null) return null;
+  final text = latin1.decode(body); // one character for every byte
+  final out = <FormPart>[];
+  for (final part in '\r\n$text'.split('\r\n--$boundary').skip(1)) {
+    final head = part.indexOf('\r\n\r\n');
+    if (part.startsWith('--') || head < 0) continue;
+    final header = utf8.decode(latin1.encode(part.substring(0, head)), allowMalformed: true);
+    String? parameter(String name) => RegExp('[;\\s]$name="([^"]*)"', caseSensitive: false).firstMatch(header)?[1];
+    final value = part.substring(head + 4), file = parameter('filename');
+    out.add(
+      FormPart(
+        parameter('name') ?? '',
+        file == null ? utf8.decode(latin1.encode(value), allowMalformed: true) : '',
+        file: file,
+        size: value.length,
+      ),
+    );
+  }
+  return out;
+}

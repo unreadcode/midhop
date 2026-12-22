@@ -33,14 +33,13 @@ class BodyData {
 
 /// Talks HTTP to the engine through its local socket.
 class EngineClient {
-  EngineClient(String socketPath) {
-    final address = InternetAddress(socketPath, type: InternetAddressType.unix);
-    _http = HttpClient()
-      ..connectionFactory = ((_, _, _) => Socket.startConnect(address, 0))
-      ..findProxy = ((_) => 'DIRECT');
-  }
+  EngineClient(this._socketPath);
 
-  late final HttpClient _http;
+  final String _socketPath;
+  late final HttpClient _http = HttpClient()
+    ..connectionFactory = ((_, _, _) =>
+        Socket.startConnect(InternetAddress(_socketPath, type: InternetAddressType.unix), 0))
+    ..findProxy = ((_) => 'DIRECT');
 
   Uri _uri(String path, [Map<String, String>? query]) =>
       Uri(scheme: 'http', host: 'engine', path: path, queryParameters: query);
@@ -94,6 +93,56 @@ class EngineClient {
   }
 
   Future<Detail> record(int id) async => Detail.fromJson(await _json('GET', _uri('/records/$id')));
+
+  /// The events of a stream or the messages of a WebSocket, and how many there
+  /// are in all.
+  Future<(int, List<Message>)> messages(int id, {required int offset, required int limit}) async {
+    final j = await _json('GET', _uri('/records/$id/messages', {'offset': '$offset', 'limit': '$limit'}));
+    return (j['total'] as int, [for (final m in j['messages'] as List) Message.fromJson(m as Map<String, dynamic>)]);
+  }
+
+  /// Sends a request again and returns the new record.
+  Future<int> replay({
+    required String method,
+    required String url,
+    required String headers,
+    String body = '',
+    int bodyFrom = 0,
+    bool http1 = false,
+  }) async =>
+      (await _json('POST', _uri('/replay'), {
+            'method': method,
+            'url': url,
+            'header': headers,
+            'body': body,
+            'body_from': bodyFrom,
+            'http1': http1,
+          }))['id']
+          as int;
+
+  Future<List<Rule>> rules() async => _rules(await _json('GET', _uri('/rules')));
+
+  Future<List<Rule>> saveRules(List<Rule> rules) async => _rules(await _json('PUT', _uri('/rules'), {'rules': rules}));
+
+  List<Rule> _rules(Map<String, dynamic> j) => [
+    for (final r in j['rules'] as List) Rule.fromJson(r as Map<String, dynamic>),
+  ];
+
+  Future<Settings> settings() async => Settings.fromJson(await _json('GET', _uri('/settings')));
+
+  Future<Settings> saveSettings(Settings s) async => Settings.fromJson(await _json('PUT', _uri('/settings'), s));
+
+  Future<void> goDirect() => _json('POST', _uri('/upstream/direct'));
+
+  Future<Certificate> certificate() async => Certificate.fromJson(await _json('GET', _uri('/certificate')));
+
+  Future<void> untrustCertificate() => _json('DELETE', _uri('/certificate/trust'));
+
+  /// Writes the matching requests to a file.
+  Future<void> export(Filter filter, File to) async {
+    final r = await _send('GET', _uri('/har', _query(filter)));
+    await r.pipe(to.openWrite());
+  }
 
   Future<BodyData> body(int id, {required bool response, required int limit}) async {
     final r = await _send(
