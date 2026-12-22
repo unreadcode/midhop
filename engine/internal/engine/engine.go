@@ -437,6 +437,9 @@ func (s *session) intercept(up net.Conn, upErr error, host, addr string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	err := down.HandshakeContext(ctx)
 	cancel()
+	if errors.Is(err, net.ErrClosed) {
+		return // the engine is stopping
+	}
 	if err != nil {
 		tx := s.begin("event", "TLS", "https://"+addr+"/")
 		// A client that pins certificates or lacks the CA ends up here.

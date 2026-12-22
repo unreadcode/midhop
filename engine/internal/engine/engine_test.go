@@ -459,6 +459,9 @@ func TestPinnedClientIsReported(t *testing.T) {
 	if _, err := l.client(false).Get(l.srv.URL); err == nil {
 		t.Fatal("expected a certificate error")
 	}
+	for i := 0; i < 200 && l.e.Store.Count() == 0; i++ {
+		time.Sleep(10 * time.Millisecond) // the engine has yet to read the alert
+	}
 	rs := l.records(t)
 	if len(rs) != 1 || !strings.Contains(rs[0].Error, "--passthrough") {
 		t.Fatalf("%+v", rs)
@@ -579,9 +582,12 @@ func TestParallel(t *testing.T) {
 	var wg sync.WaitGroup
 	for _, h2 := range []bool{false, true} {
 		cl := l.client(h2)
-		for i := range 40 {
+		// macOS resets connections beyond the 128 that may wait to be accepted,
+		// so the clients keep theirs instead of opening new ones all the time.
+		cl.Transport.(*http.Transport).MaxIdleConnsPerHost = 20
+		for i := range 20 {
 			wg.Go(func() {
-				for j := range 10 {
+				for j := range 20 {
 					p := fmt.Sprintf("/%d/%d", i, j)
 					resp, err := cl.Get("https://example.com" + p)
 					if err != nil {
@@ -606,6 +612,26 @@ func TestParallel(t *testing.T) {
 	}
 	if n != 800 {
 		t.Errorf("%d requests recorded", n)
+	}
+}
+
+// Stopping while a client is still checking the certificate is not its refusal.
+func TestStoppingIsNotARefusal(t *testing.T) {
+	l := newLab(t, http.NotFoundHandler(), false, true, capture.DefaultLimits)
+	cl := l.client(false)
+	closed := make(chan struct{})
+	cl.Transport.(*http.Transport).TLSClientConfig.VerifyConnection = func(tls.ConnectionState) error {
+		go func() { l.e.Close(); close(closed) }()
+		<-closed
+		return nil
+	}
+	if _, err := cl.Get("https://example.com/"); err == nil {
+		t.Error("the engine should be gone")
+	}
+	for _, r := range l.records(t) {
+		if r.Kind == "event" {
+			t.Errorf("recorded %q", r.Error)
+		}
 	}
 }
 
