@@ -12,10 +12,12 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"shunt/internal/capture"
 	"shunt/internal/proc"
+	"shunt/internal/rules"
 )
 
 // session is one client connection speaking HTTP/1. The standard library
@@ -36,7 +38,25 @@ type session struct {
 	upBR   *bufio.Reader
 	upTo   target
 	reused bool
-	watch  chan struct{}
+	watch  *clientWatch
+}
+
+// clientWatch waits for the client to send more or to go away.
+type clientWatch struct {
+	done chan struct{} // it has ended
+	gone chan struct{} // the client went away
+	mu   sync.Mutex
+	up   net.Conn
+	left bool
+}
+
+// attach names the server connection to close when the client leaves.
+func (w *clientWatch) attach(up net.Conn) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.up = up; w.left {
+		up.Close()
+	}
 }
 
 // target is where requests go: what to connect to and whom to greet there.
@@ -46,20 +66,27 @@ func (s *session) begin(kind, method, url string) *capture.Tx {
 	return s.e.begin(kind, s.client, method, url).From(s.origin)
 }
 
-// watchClient closes the server side when the client goes away while a
-// response is pending. It only peeks, so a following request is not lost.
-func (s *session) watchClient() {
+// watchClient starts to look out for the client while a message is pending.
+// It only peeks, so a following request is not lost.
+func (s *session) watchClient() *clientWatch {
 	if s.watch != nil {
-		return
+		return s.watch
 	}
-	done, up := make(chan struct{}), s.up
-	s.watch = done
+	w := &clientWatch{done: make(chan struct{}), gone: make(chan struct{})}
+	s.watch = w
 	go func() {
-		defer close(done)
+		defer close(w.done)
 		if _, err := s.br.Peek(1); err != nil {
-			up.Close()
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			w.left = true
+			close(w.gone)
+			if w.up != nil {
+				w.up.Close()
+			}
 		}
 	}()
+	return w
 }
 
 // upAlive checks an idle server connection before a request whose body could
@@ -181,7 +208,7 @@ func rewriteHeader(raw []byte, start string, drop ...string) []byte {
 func (s *session) serveH1() {
 	for {
 		if s.watch != nil {
-			<-s.watch
+			<-s.watch.done
 			s.watch = nil
 		}
 		raw, err := peekHeader(s.br)
@@ -250,7 +277,7 @@ func (s *session) exchange(raw []byte, req *http.Request) bool {
 	tx := s.begin("http", req.Method, full)
 	hit := s.e.Rules.Match(req.Method, full)
 	noteRules(tx, hit)
-	raw = editHeader(raw, hit.Req)
+	raw = editHeader(raw, wants(hit.Req, req.Header.Get("Accept-Encoding"), hit))
 	tx.Edit(func(r *capture.Record) { r.Proto, r.ReqHeader = req.Proto, string(raw) })
 
 	if !s.e.delay(hit.Slow, nil) {
@@ -277,6 +304,34 @@ func (s *session) exchange(raw []byte, req *http.Request) bool {
 	}
 
 	drop := []string{"Proxy-Connection", "Proxy-Authorization"}
+	if len(hit.ReqBody) > 0 || hit.HoldReq != nil {
+		drop = append(drop, "Expect") // answered here, by reading the body
+		sent := hit.To
+		if sent == "" {
+			sent = full
+		}
+		m := &message{method: req.Method, url: sent, header: string(raw[bytes.IndexByte(raw, '\n')+1:])}
+		changed, err := s.reviseRequest(req, m, hit, tx)
+		if err != nil {
+			tx.End(err)
+			return false
+		}
+		if changed {
+			u, err := url.Parse(m.url)
+			if err != nil {
+				tx.End(err)
+				return false
+			}
+			if m.url != sent {
+				m.moveHost(sent)
+				to = target{u.Scheme, withPort(u), u.Hostname()}
+				hit.To = m.url
+			}
+			req.Method, start = m.method, m.method+" "+u.RequestURI()+" "+req.Proto
+			raw = m.rebuild(start, raw)
+			tx.Edit(func(r *capture.Record) { r.Method, r.ReqHeader, r.SentTo = m.method, string(raw), hit.To })
+		}
+	}
 	if chunked(req.TransferEncoding) {
 		drop = append(drop, "Content-Length") // never forward both framings
 	}
@@ -319,8 +374,8 @@ func (s *session) exchange(raw []byte, req *http.Request) bool {
 					sent <- nil
 				}
 			}
-			if !hasBody && req.Header.Get("Upgrade") == "" {
-				s.watchClient()
+			if (!hasBody || s.watch != nil) && req.Header.Get("Upgrade") == "" {
+				s.watchClient().attach(s.up)
 			}
 			respRaw, err = peekHeader(s.upBR)
 		}
@@ -373,6 +428,29 @@ func (s *session) exchange(raw []byte, req *http.Request) bool {
 		return false
 	}
 
+	closes := !chunked(resp.TransferEncoding) && resp.ContentLength < 0
+	if len(hit.RespBody) > 0 || hit.HoldResp != nil {
+		m := &message{response: true, method: req.Method, url: full, status: resp.StatusCode,
+			header:   string(respRaw[bytes.IndexByte(respRaw, '\n')+1:]),
+			bodyless: resp.Body == http.NoBody && (req.Method == http.MethodHead || noContent(resp.StatusCode))}
+		gone := func() <-chan struct{} {
+			if s.watch != nil {
+				return s.watch.gone
+			}
+			return nil // the request may still be on its way
+		}
+		body, changed, err := s.e.revise(tx, m, resp.ContentLength, resp.Body, hit.RespBody, hit.HoldResp, gone)
+		if err != nil {
+			return fail(err, true)
+		}
+		resp.Body = swap(resp.Body, body)
+		if changed {
+			resp.ContentLength, resp.TransferEncoding, resp.Trailer = int64(len(m.body)), nil, nil
+			respRaw = m.rebuild(fmt.Sprintf("%s %d %s", resp.Proto, m.status, http.StatusText(m.status)), respRaw)
+			tx.Edit(func(r *capture.Record) { r.Status, r.RespHeader = m.status, string(respRaw) })
+		}
+	}
+
 	isChunked := chunked(resp.TransferEncoding)
 	untilClose := !isChunked && resp.ContentLength < 0
 	drop = drop[:0]
@@ -421,10 +499,48 @@ func (s *session) exchange(raw []byte, req *http.Request) bool {
 		return false
 	}
 	tx.End(nil)
-	if resp.Close || untilClose {
+	if resp.Close || closes {
 		s.closeUp()
 	}
 	return !resp.Close && !req.Close && !untilClose && !decode
+}
+
+// reviseRequest reads the whole body of a request to change it.
+func (s *session) reviseRequest(req *http.Request, m *message, hit rules.Hit, tx *capture.Tx) (changed bool, err error) {
+	if req.Header.Get("Expect") != "" && req.ContentLength != 0 {
+		if _, err := io.WriteString(s.conn, "HTTP/1.1 100 Continue\r\n\r\n"); err != nil {
+			return false, err
+		}
+	}
+	empty := req.Body == nil || req.Body == http.NoBody
+	old := req.Body
+	if empty {
+		old = http.NoBody
+	}
+	gone := func() <-chan struct{} { // asked once the body has been read
+		if req.Header.Get("Upgrade") != "" {
+			return nil // what follows is not ours to look at
+		}
+		return s.watchClient().gone
+	}
+	body, changed, err := s.e.revise(tx, m, req.ContentLength, old, hit.ReqBody, hit.HoldReq, gone)
+	if err != nil {
+		return false, err
+	}
+	if !empty {
+		req.Body = swap(old, body)
+	}
+	if changed {
+		req.Body, req.ContentLength, req.TransferEncoding, req.Trailer = io.NopCloser(body), int64(len(m.body)), nil, nil
+		if len(m.body) == 0 {
+			req.Body = http.NoBody
+		}
+	}
+	return changed, nil
+}
+
+func noContent(status int) bool {
+	return status == http.StatusNoContent || status == http.StatusNotModified
 }
 
 func (s *session) sendBody(up net.Conn, req *http.Request, tx *capture.Tx, done chan<- error) {

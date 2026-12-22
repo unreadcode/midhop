@@ -30,14 +30,14 @@ FLUTTER_XCODE_ARCHS=arm64 flutter build macos --release   # 不指定单一架�
 | 路径 | 职责 |
 |---|---|
 | `engine/cmd/shunt` | CLI：run / serve / guardian / ls / show / ca / status / recover / login / version |
-| `engine/internal/engine` | 代理核：CONNECT、HTTP/1.1（h1.go）、HTTP/2（h2.go）、WebSocket 分帧、防环（loop.go） |
+| `engine/internal/engine` | 代理核：CONNECT、HTTP/1.1（h1.go）、HTTP/2（h2.go）、WebSocket 分帧、内容改写与断点（revise.go）、防环（loop.go） |
 | `engine/internal/dial` | 唯一的对外出口：直连、HTTP / SOCKS5 上游 |
 | `engine/internal/capture` | 有界队列、分段 blob、索引、查询与正文查找（query.go、search.go）、标记、会话的保留与清除 |
 | `engine/internal/content` | 解压 Body，只用于查看和查找 |
 | `engine/internal/ca` | 根证书与叶子证书，Windows 用 DPAPI 保护私钥 |
 | `engine/internal/sysproxy` | 系统代理接管、日志、回滚；各平台 backend |
 | `engine/internal/runenv` | `shunt run` 的环境变量与证书合并 |
-| `engine/internal/rules` | 改包规则：Map Local、Map Remote、拦截、限速、禁用缓存、Header Rewrite |
+| `engine/internal/rules` | 改包规则：Map Local、Map Remote、拦截、限速、禁用缓存、Header Rewrite、内容改写、断点 |
 | `engine/internal/proc` | 按连接端口反查来源程序，不用 cgo |
 | `engine/internal/control` | 给 UI 的本地接口（Unix socket 上的 HTTP），见架构 §3.9 |
 | `lib/engine` | UI 侧：接口客户端、拉起引擎、会话状态、格式化 |
@@ -69,7 +69,7 @@ FLUTTER_XCODE_ARCHS=arm64 flutter build macos --release   # 不指定单一架�
 
 ## 不做
 
-账号、云同步、团队协作、压测编排、独立手机 App。v0.1 不做断点、Body 改写、MCP、大模型专用视图。
+账号、云同步、团队协作、压测编排、独立手机 App。MCP 与大模型专用视图暂不做。
 
 ## 下一步
 

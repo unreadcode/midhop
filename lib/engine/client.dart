@@ -149,6 +149,21 @@ class EngineClient {
           }))['id']
           as int;
 
+  /// The messages that wait at breakpoints, oldest first.
+  Future<List<Held>> held() async => [
+    for (final h in (await _json('GET', _uri('/held')))['held'] as List) Held.fromJson(h as Map<String, dynamic>),
+  ];
+
+  Future<Uint8List> heldBody(int id) async {
+    final out = BytesBuilder(copy: false);
+    await (await _send('GET', _uri('/held/$id/body'))).forEach(out.add);
+    return out.takeBytes();
+  }
+
+  /// Lets a message go on: as it is, with changes, or not at all.
+  Future<void> release(int id, {bool abort = false, Map<String, Object>? edit}) =>
+      _json('PUT', _uri('/held/$id'), {'abort': abort, 'edit': edit != null, ...?edit});
+
   Future<List<Rule>> rules() async => _rules(await _json('GET', _uri('/rules')));
 
   Future<List<Rule>> saveRules(List<Rule> rules) async => _rules(await _json('PUT', _uri('/rules'), {'rules': rules}));

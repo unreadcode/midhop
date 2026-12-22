@@ -17,7 +17,8 @@ class Summary {
       duration = Duration(microseconds: j['duration_us'] as int),
       done = j['done'] as bool,
       error = j['error'] as String? ?? '',
-      app = j['app'] as String? ?? '';
+      app = j['app'] as String? ?? '',
+      held = j['held'] as bool? ?? false;
 
   final int id;
   final String kind;
@@ -39,6 +40,9 @@ class Summary {
 
   /// By the user.
   final bool marked;
+
+  /// Waits at a breakpoint.
+  final bool held;
 }
 
 /// What was kept of a request or response body.
@@ -98,7 +102,9 @@ enum RuleKind {
   block('block'),
   slow('slow'),
   noCache('no_cache'),
-  header('header');
+  header('header'),
+  body('body'),
+  pause('breakpoint');
 
   const RuleKind(this.wire);
   final String wire;
@@ -119,10 +125,12 @@ class Rule {
     this.delay = 0,
     this.rate = 0,
     this.response = false,
-    this.op = 'set',
+    String? op,
     this.field = '',
     this.value = '',
-  });
+    this.find = '',
+    this.regexp = false,
+  }) : op = op ?? (kind == RuleKind.pause ? 'request' : 'set');
 
   Rule.fromJson(Map<String, dynamic> j)
     : name = j['name'] as String? ?? '',
@@ -139,7 +147,9 @@ class Rule {
       response = j['response'] as bool? ?? false,
       op = j['op'] as String? ?? 'set',
       field = j['field'] as String? ?? '',
-      value = j['value'] as String? ?? '';
+      value = j['value'] as String? ?? '',
+      find = j['find'] as String? ?? '',
+      regexp = j['regexp'] as bool? ?? false;
 
   String name, method, url;
   bool on;
@@ -157,12 +167,17 @@ class Rule {
   /// In milliseconds, and in kB per second or 0 for no limit.
   int delay, rate;
 
-  /// To change a [field] of the response, not of the request.
+  /// To change the response, not the request.
   bool response;
 
-  /// "set", "add" or "remove".
+  /// "set", "add" or "remove", or for a breakpoint "request", "response" or
+  /// "both".
   String op;
   String field, value;
+
+  /// What [value] takes the place of in the content. Empty for all of it.
+  String find;
+  bool regexp;
 
   Map<String, dynamic> toJson() => {
     'name': name,
@@ -176,6 +191,8 @@ class Rule {
       RuleKind.block => {'status': status},
       RuleKind.slow => {'delay_ms': delay, 'rate_kbs': rate},
       RuleKind.noCache => const {},
+      RuleKind.body => {'response': response, 'find': find, 'regexp': regexp, 'value': value},
+      RuleKind.pause => {'op': op},
       RuleKind.header => {'response': response, 'op': op, 'field': field, 'value': op == 'remove' ? '' : value},
     },
   };
@@ -228,6 +245,8 @@ class Detail {
       response = BodyInfo.fromJson(j['resp'] as Map<String, dynamic>),
       rules = (j['rules'] as List? ?? const []).cast<String>(),
       sentTo = j['sent_to'] as String? ?? '',
+      note = j['note'] as String? ?? '',
+      held = j['held'] as String? ?? '',
       start = DateTime.tryParse(j['start'] as String? ?? '')?.toLocal();
 
   final int id;
@@ -252,6 +271,12 @@ class Detail {
 
   /// The address that a rule put in place of [url], or empty.
   final String sentTo;
+
+  /// Why a rule could not do its work, or empty.
+  final String note;
+
+  /// "request" or "response" while it waits at a breakpoint, or empty.
+  final String held;
   final DateTime? start;
 }
 
@@ -264,6 +289,7 @@ class EngineStatus {
       upstreamDown = j['upstream_down'] as bool? ?? false,
       restored = j['restored'] as int? ?? 0,
       paused = j['paused'] as bool? ?? false,
+      held = j['held'] as int? ?? 0,
       systemProxy = j['system_proxy'] as String;
 
   final int protocol;
@@ -282,8 +308,38 @@ class EngineStatus {
   /// Requests pass without being recorded.
   final bool paused;
 
+  /// Changes whenever the messages at breakpoints do.
+  final int held;
+
   /// "off", "on" or "lost".
   final String systemProxy;
+}
+
+/// A message that waits at a breakpoint.
+class Held {
+  Held.fromJson(Map<String, dynamic> j)
+    : id = j['id'] as int,
+      record = j['record'] as int,
+      response = j['response'] as bool,
+      method = j['method'] as String,
+      url = j['url'] as String,
+      status = j['status'] as int? ?? 0,
+      header = j['header'] as String,
+      size = j['size'] as int,
+      bodyless = j['bodyless'] as bool? ?? false;
+
+  final int id;
+
+  /// The request in the list, or 0 if it is not recorded.
+  final int record;
+  final bool response;
+  final String method, url;
+  final int status;
+  final String header;
+  final int size;
+
+  /// It cannot have content.
+  final bool bodyless;
 }
 
 class Page {

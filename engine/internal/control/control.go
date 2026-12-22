@@ -22,7 +22,7 @@ import (
 )
 
 // Protocol is raised when a change would confuse an older UI.
-const Protocol = 6
+const Protocol = 7
 
 // Path returns the socket file.
 func Path(dir string) string { return filepath.Join(dir, "control.sock") }
@@ -38,6 +38,7 @@ type Status struct {
 	SystemProxy string `json:"system_proxy"`  // "off", "on" or "lost" to another program
 	Restored    int    `json:"restored"`      // requests taken over from a crashed engine
 	Paused      bool   `json:"paused"`        // requests pass without being recorded
+	Held        int64  `json:"held"`          // changes whenever the messages at breakpoints do
 }
 
 // Engine is what the UI can see and do.
@@ -55,6 +56,16 @@ type Engine struct {
 	Direct         func() // leaves out an upstream that is down, until the next change
 	Certificate    func() Certificate
 	Untrust        func() error
+	Holds          Holds
+}
+
+// Holds are the messages that wait at a breakpoint.
+type Holds interface {
+	Attend() (leave func())
+	HeldVersion() int64
+	Held() ([]engine.Held, int64)
+	HeldBody(id int64) ([]byte, error)
+	Release(id int64, r engine.Release) error
 }
 
 // Settings are kept between runs.
@@ -89,6 +100,21 @@ func (e *Engine) Handler() http.Handler {
 	m.HandleFunc("GET /har", e.har)
 	m.HandleFunc("PUT /marks", e.marks)
 	m.HandleFunc("PUT /recording", e.recording)
+	m.HandleFunc("GET /held", func(w http.ResponseWriter, r *http.Request) {
+		list, version := e.Holds.Held()
+		send(w, map[string]any{"held": list, "version": version})
+	})
+	m.HandleFunc("GET /held/{id}/body", func(w http.ResponseWriter, r *http.Request) {
+		id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		b, err := e.Holds.HeldBody(id)
+		if err != nil {
+			fail(w, http.StatusNotFound, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
+		_, _ = w.Write(b)
+	})
+	m.HandleFunc("PUT /held/{id}", e.release)
 	m.HandleFunc("GET /rules", func(w http.ResponseWriter, r *http.Request) { e.sendRules(w) })
 	m.HandleFunc("PUT /rules", e.putRules)
 	m.HandleFunc("POST /replay", e.replay)
@@ -185,6 +211,23 @@ func (e *Engine) recording(w http.ResponseWriter, r *http.Request) {
 	send(w, e.status())
 }
 
+// release lets a held message go on.
+func (e *Engine) release(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	var in engine.Release
+	if !read(w, r, &in) {
+		return
+	}
+	switch err := e.Holds.Release(id, in); {
+	case errors.Is(err, engine.ErrNotHeld):
+		fail(w, http.StatusNotFound, err)
+	case err != nil:
+		fail(w, http.StatusBadRequest, err)
+	default:
+		send(w, map[string]bool{"released": true})
+	}
+}
+
 func (e *Engine) replay(w http.ResponseWriter, r *http.Request) {
 	var in engine.Replay
 	if !read(w, r, &in) {
@@ -213,6 +256,9 @@ func (e *Engine) putSettings(w http.ResponseWriter, r *http.Request) {
 func (e *Engine) status() Status {
 	s := e.Status()
 	s.Protocol, s.Paused = Protocol, e.Store.Paused()
+	if e.Holds != nil {
+		s.Held = e.Holds.HeldVersion()
+	}
 	return s
 }
 
@@ -364,6 +410,9 @@ func (e *Engine) decoded(b *capture.Body, header string, limit int64) ([]byte, s
 // carries no records, so a slow reader costs nothing and misses nothing.
 func (e *Engine) events(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
+	if e.Holds != nil {
+		defer e.Holds.Attend()() // someone is there to release what waits
+	}
 	rc := http.NewResponseController(w)
 	t := time.NewTicker(interval)
 	defer t.Stop()

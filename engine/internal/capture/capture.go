@@ -79,6 +79,8 @@ type Record struct {
 	Resp       Body      `json:"resp"`
 	Rules      []string  `json:"rules,omitempty"`   // names of the rules that changed it
 	SentTo     string    `json:"sent_to,omitempty"` // the address a rule put in place of URL
+	Note       string    `json:"note,omitempty"`    // why a rule could not do its work
+	Held       string    `json:"held,omitempty"`    // "request" or "response" while it waits at a breakpoint
 	Frames     []Frame   `json:"frames,omitempty"`
 	FramesLost int64     `json:"frames_lost,omitempty"`
 }
@@ -309,6 +311,9 @@ func (t *Tx) Edit(f func(*Record)) {
 }
 
 // Since returns microseconds since the transaction started.
+// ID returns the number of the record, or 0 if there is none.
+func (t *Tx) ID() int64 { return t.r.ID }
+
 func (t *Tx) Since() int64 { return time.Since(t.r.Start).Microseconds() }
 
 type sink struct {

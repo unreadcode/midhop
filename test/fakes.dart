@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart' hide Page;
 import 'package:flutter_test/flutter_test.dart';
@@ -20,6 +21,17 @@ class FakeClient extends EngineClient {
 
   List<Summary> rows = [];
   final marks = <(List<int>, bool)>[];
+  final released = <(int, bool, Map<String, Object>?)>[];
+
+  @override
+  Future<Uint8List> heldBody(int id) async => utf8.encode('{"n":$id}');
+
+  @override
+  Future<void> release(int id, {bool abort = false, Map<String, Object>? edit}) async {
+    if (edit?['method'] == 'BAD!') throw EngineError(400, 'not a method');
+    released.add((id, abort, edit));
+  }
+
   bool? recording;
 
   @override
@@ -149,7 +161,7 @@ class FakeSession extends EngineSession {
       apps: [if (rows.isNotEmpty) Group('Safari', rows.length)],
     );
     status = EngineStatus.fromJson(const {
-      'protocol': 6,
+      'protocol': 7,
       'managed': true,
       'addr': '127.0.0.1:9080',
       'upstream': 'http://127.0.0.1:7890',
@@ -172,7 +184,23 @@ class FakeSession extends EngineSession {
 
   @override
   Future<void> refresh() async {}
+
+  void hold(List<Held> list) {
+    held = list;
+    notifyListeners();
+  }
 }
+
+Held heldMessage(int id, {int status = 0}) => Held.fromJson({
+  'id': id,
+  'record': id,
+  'response': status > 0,
+  'method': 'POST',
+  'url': 'https://api.example.com/v1/items/$id',
+  'status': status,
+  'header': 'Accept: */*\r\nX-A: 1\r\n',
+  'size': 7,
+});
 
 Summary record(int id, int status, {bool done = true, String error = '', bool marked = false}) => Summary.fromJson({
   'id': id,

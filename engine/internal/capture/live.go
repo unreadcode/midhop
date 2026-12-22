@@ -32,6 +32,7 @@ type Summary struct {
 	App       string `json:"app,omitempty"`
 	Changed   bool   `json:"changed,omitempty"` // by a rule
 	Marked    bool   `json:"marked,omitempty"`  // by the user
+	Held      bool   `json:"held,omitempty"`    // waits at a breakpoint
 	appPath   string
 }
 
@@ -90,7 +91,7 @@ func (r *Record) summary(done bool) Summary {
 		ID: r.ID, Start: r.Start.UnixMilli(), Kind: r.Kind, Method: r.Method, URL: r.URL, Proto: r.Proto,
 		Status: r.Status, Type: strings.ToLower(strings.TrimSpace(typ)), ReqSize: r.Req.Size, RespSize: r.Resp.Size,
 		FirstByte: r.FirstByte, Duration: r.Duration, Done: done, Error: r.Error,
-		App: r.App, appPath: r.AppPath, Changed: len(r.Rules) > 0,
+		App: r.App, appPath: r.AppPath, Changed: len(r.Rules) > 0, Held: r.Held != "",
 	}
 }
 

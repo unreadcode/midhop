@@ -12,6 +12,7 @@ import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
 import 'actions.dart';
 import 'body_view.dart';
+import 'breakpoint.dart';
 import 'commands.dart';
 import 'compose.dart';
 import 'copy_button.dart';
@@ -279,6 +280,22 @@ class _DetailPaneState extends State<DetailPane> {
                         minLines: 1,
                         style: Type.small.copyWith(color: p.accent),
                       ),
+                    ),
+                  if (d.held.isNotEmpty)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: FilledButton(
+                          onPressed: () => unawaited(showHeld(context, widget.session)),
+                          child: Text(t.reviewHeld),
+                        ),
+                      ),
+                    ),
+                  if (d.note.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6, right: 6),
+                      child: SelectableText(d.note, style: Type.small.copyWith(color: p.warning)),
                     ),
                   if (d.error.isNotEmpty)
                     Padding(

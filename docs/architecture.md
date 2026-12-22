@@ -163,9 +163,8 @@ CLI ─────────┼─ 本地 IPC（UDS / Named Pipe）─► 引
 - 地址不含 `*` 时须完全一致；规则里没写参数的，忽略请求的参数；可省略 `https://`。
 - 引擎记录的是改写之后的 Header。分帧与连接相关的 Header（`Content-Length` 等）不允许改。
 - 服务器连不上时，Map Local 仍会应答（此时只提供 HTTP/1.1）。规则存于数据目录的 `rules.json`，实现见 `engine/internal/rules`。
-- Body 改写、断点留在 v0.2。
 
-**v0.2 增加的规则**（只动去向和头信息，仍不碰 Body）：
+**v0.2 增加的规则：**
 
 | 规则 | 行为 |
 |---|---|
@@ -173,8 +172,14 @@ CLI ─────────┼─ 本地 IPC（UDS / Named Pipe）─► 引
 | 拦截 | 返回指定状态码；不填则直接断开，用来模拟服务器不可用 |
 | 限速 | 请求延迟若干毫秒，响应限制为每秒若干 KB。只影响命中的请求 |
 | 禁用缓存 | 去掉请求的 `If-None-Match` / `If-Modified-Since` 和响应的缓存 Header，让服务器每次都返回完整内容 |
+| 改写内容 | 在请求或响应的 Body 里查找并替换，支持正则；查找留空则替换全部内容 |
+| 断点 | 停住请求、响应或两者，由用户查看、修改后放行，或中止 |
 
 - Map Local、Map Remote、拦截三者互斥，按顺序第一条命中的生效；限速也只取第一条；Header 与禁用缓存可叠加。
+- **改写内容与断点需要完整的 Body，** 所以只对命中的请求整体读入内存，上限 8 MB。更大的内容、事件流和 gRPC 原样放行，原因写在记录的 `note`。其他请求仍是流式透传。
+- **转发路径不引入第三方解压库：** 命中响应改写或断点的请求，把 `Accept-Encoding` 改成 `gzip`（客户端不支持则为 `identity`），只用标准库解压；服务器仍返回其他压缩时原样放行。改过的内容不再压缩，`Content-Length` 重新计算。
+- **断点不会卡死流量：** 只有界面连着时才拦停，最后一个界面断开后全部放行；客户端离开或引擎退出时立即结束；同时最多停住 100 条。命中 Map Local 或拦截的请求不会停住。实现见 `engine/internal/engine/revise.go`。
+- 改写和断点只在真正改动了内容时才记入该请求的规则名。
 - 记录里的地址始终是客户端请求的地址，实际去向另记在 `sent_to`。
 
 ### 3.7.1 查找与整理
@@ -224,6 +229,7 @@ Go 与 Dart 的标准库都不直接支持 Named Pipe，Windows 通道以 C0 的
 | `PUT /marks` | 标记或取消标记若干请求 |
 | `PUT /recording` | 暂停或继续记录 |
 | `GET` / `PUT /rules` | 读取、整体替换改包规则 |
+| `GET /held`、`GET /held/{id}/body`、`PUT /held/{id}` | 停在断点的消息：列出、读取内容、放行（可带修改）或中止。`/status` 的 `held` 随其变化 |
 | `POST /replay` | 重新发送一条请求，返回新记录的编号。请求走引擎自己的代理端口，因此同样经过规则与上游并被抓取 |
 | `GET` / `PUT /settings` | 上游（`auto` / `direct` / 地址）与不解密的域名，存于 `settings.json` |
 | `POST /upstream/direct` | 上游失效时改为直连，仅本次有效 |
@@ -316,7 +322,8 @@ gh attestation verify <下载的文件> -R <用户>/<仓库>
 
 ### v0.2 及以后
 
-- Breakpoint、Map Remote、Body Rewrite
+- Breakpoint、Map Remote、Body Rewrite、拦截、限速、禁用缓存（已完成）
+- 条件过滤与正文查找、标记、多选、两条请求对比（已完成）
 - 按域名树视图、收藏夹（`.http` 文件）
 - JS 脚本（纯 Go 引擎，如 goja）
 - 语义 Diff、手机抓包向导、gRPC / Protobuf 解析

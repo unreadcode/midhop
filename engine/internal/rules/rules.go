@@ -1,9 +1,10 @@
-// Package rules changes chosen requests on their way: it answers them from a
-// local file, sends them elsewhere, blocks or slows them, or edits header
-// fields. Bodies are never touched, so streaming stays intact.
+// Package rules says which requests are to be changed on their way, and how:
+// answered from a local file, sent elsewhere, blocked, slowed, edited, or held
+// for the user.
 package rules
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	neturl "net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -27,12 +29,14 @@ const (
 	Slow      = "slow"       // delay the request, limit the speed of the response
 	NoCache   = "no_cache"   // make the server send everything again
 	Header    = "header"     // edit a header field
+	Body      = "body"       // edit the content
+	Pause     = "breakpoint" // hold the request or the response for the user
 )
 
 // Rule is one line of the user's list. Of the matching MapLocal, MapRemote
 // and Block rules the first one decides where the answer comes from, and so
-// does the first Slow rule how fast; every matching Header and NoCache rule
-// applies, in order.
+// does the first Slow rule how fast; every matching Header, Body and NoCache
+// rule applies, in order.
 type Rule struct {
 	Name   string `json:"name"`
 	On     bool   `json:"on"`
@@ -54,12 +58,52 @@ type Rule struct {
 	Delay int `json:"delay_ms,omitempty"`
 	Rate  int `json:"rate_kbs,omitempty"` // 1000 bytes per second; 0 for no limit
 
-	// Header
+	// Header and Body
 	Response bool   `json:"response,omitempty"` // edit the response, not the request
-	Op       string `json:"op,omitempty"`       // set, add or remove
+	Op       string `json:"op,omitempty"`       // Header: set, add or remove. Pause: request, response or both
 	Field    string `json:"field,omitempty"`
 	Value    string `json:"value,omitempty"`
+
+	// Body: every place that matches Find becomes Value. Without Find, Value
+	// becomes the whole content.
+	Find   string `json:"find,omitempty"`
+	Regexp bool   `json:"regexp,omitempty"`
+	re     *regexp.Regexp
 }
+
+// Title names the rule for the user.
+func (r *Rule) Title() string {
+	if r.Name != "" {
+		return r.Name
+	}
+	return r.URL
+}
+
+// Rewrite returns the new content for a Body rule, which must not exceed
+// limit.
+func (r *Rule) Rewrite(body []byte, limit int) ([]byte, error) {
+	switch {
+	case r.Find == "":
+		return []byte(r.Value), nil
+	case r.re != nil:
+		body = r.re.ReplaceAll(body, []byte(r.Value))
+	default:
+		n := bytes.Count(body, []byte(r.Find))
+		if len(body)+n*(len(r.Value)-len(r.Find)) > limit {
+			return nil, errTooLong
+		}
+		body = bytes.ReplaceAll(body, []byte(r.Find), []byte(r.Value))
+	}
+	if len(body) > limit {
+		return nil, errTooLong
+	}
+	return body, nil
+}
+
+var errTooLong = errors.New("the new content is too large")
+
+// ValidField reports whether a header field may have this name and value.
+func ValidField(name, value string) bool { return validName(name) && validValue(value) }
 
 // fixed fields describe the framing or the connection. Changing them would
 // break the message, not alter it.
@@ -110,6 +154,18 @@ func (r *Rule) check() error {
 		}
 		if !validValue(r.Value) {
 			return errors.New("the value holds a character that is not allowed")
+		}
+	case Body:
+		if r.Regexp && r.Find != "" {
+			re, err := regexp.Compile(r.Find)
+			if err != nil {
+				return err
+			}
+			r.re = re
+		}
+	case Pause:
+		if r.Op != "request" && r.Op != "response" && r.Op != "both" {
+			return fmt.Errorf("unknown stage %q", r.Op)
 		}
 	default:
 		return fmt.Errorf("unknown kind %q", r.Kind)
@@ -214,6 +270,13 @@ func Load(dir string) (*Set, error) {
 	if err := json.Unmarshal(b, &list); err != nil {
 		return nil, fmt.Errorf("%s: %w", s.path, err)
 	}
+	for i := range list {
+		// One rule that was edited by hand must not keep the engine from
+		// starting, nor do something else than it says.
+		if err := list[i].check(); err != nil {
+			list[i].On = false
+		}
+	}
 	s.list.Store(&list)
 	return s, nil
 }
@@ -258,7 +321,10 @@ type Hit struct {
 	To        string // the address to use instead, or empty
 	Slow      *Rule  // or nil
 	Req, Resp []*Rule
-	RuleNames []string
+	// These need the whole message.
+	ReqBody, RespBody []*Rule
+	HoldReq, HoldResp *Rule
+	RuleNames         []string
 }
 
 // What a NoCache rule stands for.
@@ -313,21 +379,30 @@ func (s *Set) Match(method, url string) (h Hit) {
 			h.Slow = r
 		case r.Kind == NoCache:
 			h.Req, h.Resp = append(h.Req, noCacheReq...), append(h.Resp, noCacheResp...)
+		// These two are named once they have changed something.
+		case r.Kind == Body:
+			if r.Response {
+				h.RespBody = append(h.RespBody, r)
+			} else {
+				h.ReqBody = append(h.ReqBody, r)
+			}
+			continue
+		case r.Kind == Pause:
+			if r.Op != "response" && h.HoldReq == nil {
+				h.HoldReq = r
+			}
+			if r.Op != "request" && h.HoldResp == nil {
+				h.HoldResp = r
+			}
+			continue
 		case r.Response:
 			h.Resp = append(h.Resp, r)
 		default:
 			h.Req = append(h.Req, r)
 		}
-		h.RuleNames = append(h.RuleNames, r.title())
+		h.RuleNames = append(h.RuleNames, r.Title())
 	}
 	return h
-}
-
-func (r *Rule) title() string {
-	if r.Name != "" {
-		return r.Name
-	}
-	return r.URL
 }
 
 // covers compares with and without the query, so that an address without one

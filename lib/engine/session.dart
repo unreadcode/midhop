@@ -21,7 +21,7 @@ class EngineSession extends ChangeNotifier {
   /// What the user arranged, kept between runs.
   final Prefs prefs;
 
-  static const protocol = 6;
+  static const protocol = 7;
   static const pageSize = 100;
   static const _maxPages = 40;
 
@@ -52,6 +52,10 @@ class EngineSession extends ChangeNotifier {
   /// The hosts and programs behind the requests that the filter lets through.
   Groups groups = const Groups();
   (int, Filter)? _groupsAt; // what they were counted at
+
+  /// The messages that wait at breakpoints, oldest first.
+  List<Held> held = const [];
+  int _heldAt = 0;
 
   /// The request whose detail is open, and its row if the filter shows it.
   int? selected, selectedIndex;
@@ -119,6 +123,7 @@ class EngineSession extends ChangeNotifier {
         tick++;
         _notify();
         unawaited(refresh());
+        unawaited(_loadHeld());
       },
       onError: (Object _) => _lostEngine(client),
       onDone: () => _lostEngine(client),
@@ -159,6 +164,8 @@ class EngineSession extends ChangeNotifier {
     _pages.clear();
     _shown = null;
     searching = false;
+    held = const [];
+    _heldAt = 0;
     total = 0;
     groups = const Groups();
     _groupsAt = null;
@@ -296,6 +303,48 @@ class EngineSession extends ChangeNotifier {
       _notify();
     } on EngineError catch (e) {
       debugPrint('records: $e');
+    } on IOException {
+      // The event stream reports a lost engine.
+    }
+  }
+
+  Future<void> _loadHeld() async {
+    final client = _client, version = status?.held ?? 0;
+    if (client == null || version == _heldAt) return;
+    _heldAt = version;
+    try {
+      final list = await client.held();
+      if (client != _client || version != _heldAt) return;
+      held = list;
+      _notify();
+    } on EngineError catch (e) {
+      debugPrint('held: $e');
+    } on IOException {
+      // The event stream reports a lost engine.
+    }
+  }
+
+  /// Lets a message at a breakpoint go on.
+  Future<void> release(int id, {bool abort = false, Map<String, Object>? edit}) async {
+    try {
+      await connected.release(id, abort: abort, edit: edit);
+    } on EngineError catch (e) {
+      if (e.code != 404) rethrow; // it is gone already
+    }
+    held = [
+      for (final h in held)
+        if (h.id != id) h,
+    ];
+    _notify();
+  }
+
+  Future<void> releaseAll() async {
+    try {
+      for (final h in held) {
+        await release(h.id);
+      }
+    } on EngineError catch (e) {
+      debugPrint('release: $e');
     } on IOException {
       // The event stream reports a lost engine.
     }

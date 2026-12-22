@@ -359,7 +359,7 @@ func serve(args []string) error {
 		api := &control.Engine{
 			Store: e.Store, SetSystemProxy: t.Set, Shutdown: sync.OnceFunc(func() { close(stop) }),
 			Trusted: e.CA.Trusted, Trust: func() error { return trust(e.CA) },
-			Rules: e.Rules, Replay: e.Replay, Settings: kept.Get,
+			Rules: e.Rules, Replay: e.Replay, Holds: e, Settings: kept.Get,
 			SetSettings: func(s control.Settings) error { return kept.Set(s, t, e) },
 			Direct:      func() { e.Dialer.Use(nil) },
 			Certificate: func() control.Certificate {

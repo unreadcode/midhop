@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
 import 'actions.dart';
+import 'breakpoint.dart';
 import 'commands.dart';
 import 'compose.dart';
 import 'detail.dart';
@@ -34,15 +35,29 @@ class _HomeState extends State<Home> {
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_key);
+    widget.session.addListener(_openHeld);
   }
 
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_key);
+    widget.session.removeListener(_openHeld);
     _query.dispose();
     _list.dispose();
     widget.session.prefs.saveNow();
     super.dispose();
+  }
+
+  int _seenHeld = 0;
+
+  /// Opens a message that has just been stopped, unless another dialog is
+  /// open. If the user closes it, the notice stays.
+  void _openHeld() {
+    final last = widget.session.held.lastOrNull?.id ?? 0;
+    if (widget.session.phase != Phase.ready) _seenHeld = 0; // IDs start over
+    if (last <= _seenHeld || !mounted) return;
+    _seenHeld = last;
+    if (ModalRoute.of(context)?.isCurrent ?? true) unawaited(showHeld(context, widget.session));
   }
 
   bool _key(KeyEvent e) {
@@ -109,6 +124,8 @@ class _HomeState extends State<Home> {
       children: [
         Toolbar(session: s, query: _query, onQueryDone: _list.requestFocus),
         if (s.status?.systemProxy == 'lost') _Notice(t.lost),
+        if (s.held.isNotEmpty)
+          _Notice(t.heldNow(s.held.length), action: t.reviewHeld, onAction: () => unawaited(showHeld(context, s))),
         if (s.status case final status? when status.upstreamDown)
           _Notice(
             t.upstreamDown(status.upstream.replaceFirst('http://', '')),

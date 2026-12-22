@@ -377,5 +377,37 @@
   "helpHeader": "Text in the headers of either side",
   "helpIs": "marked, changed, error, running",
   "helpProto": "HTTP version",
-  "helpUrl": "Whole address. A “-” in front excludes."
+  "helpUrl": "Whole address. A “-” in front excludes.",
+  "addBody": "Change content",
+  "addBreakpoint": "Breakpoint",
+  "plainText": "Plain text",
+  "regexp": "Regular expression",
+  "findText": "Find",
+  "wholeContent": "Empty: replace the whole content",
+  "replaceWith": "Replace with",
+  "bodyRuleHelp": "Content up to 8 MB is read completely before it goes on. Event streams stay as they are.",
+  "both": "Both",
+  "breakpointHelp": "Matching messages wait here until you let them go on. While shunt is closed, nothing waits.",
+  "heldRequest": "Request at a breakpoint",
+  "heldResponse": "Response at a breakpoint",
+  "heldNow": "{count, plural, =1{1 message waits at a breakpoint.} other{{count} messages wait at breakpoints.}}",
+  "@heldNow": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewHeld": "Review",
+  "releaseAll": "Let all {count} go on",
+  "@releaseAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "release": "Go on",
+  "releaseChanged": "Go on with changes",
+  "abort": "Abort"
 }

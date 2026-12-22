@@ -135,16 +135,19 @@ func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
 	hit := e.Rules.Match(r.Method, full)
 	noteRules(tx, hit)
 	out := r.Clone(r.Context())
-	editFields(out.Header, hit.Req)
+	editFields(out.Header, wants(hit.Req, r.Header.Get("Accept-Encoding"), hit))
 	host := r.Host
 	if v := out.Header.Get("Host"); v != "" { // only a rule puts it there
 		host = v
 		out.Header.Del("Host")
 	}
-	tx.Edit(func(rec *capture.Record) {
-		rec.Proto = "HTTP/2.0"
-		rec.ReqHeader = pseudo(":method: "+r.Method, ":scheme: https", ":authority: "+host, ":path: "+r.URL.RequestURI()) + headerText(out.Header)
-	})
+	note := func(path string) {
+		tx.Edit(func(rec *capture.Record) {
+			rec.Proto, rec.Method = "HTTP/2.0", out.Method
+			rec.ReqHeader = pseudo(":method: "+out.Method, ":scheme: https", ":authority: "+host, ":path: "+path) + headerText(out.Header)
+		})
+	}
+	note(r.URL.RequestURI())
 	if !e.delay(hit.Slow, r.Context().Done()) {
 		tx.End(errors.New("client cancelled"))
 		panic(http.ErrAbortHandler)
@@ -156,6 +159,38 @@ func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
 	if hit.Local != nil {
 		e.answerLocalH2(w, r, hit, tx)
 		return
+	}
+	out.Trailer = r.Trailer // filled in once the body has been read
+	if len(hit.ReqBody) > 0 || hit.HoldReq != nil {
+		sent := hit.To
+		if sent == "" {
+			sent = full
+		}
+		m := &message{method: r.Method, url: sent, header: headerText(out.Header)}
+		body, changed, err := e.revise(tx, m, r.ContentLength, r.Body, hit.ReqBody, hit.HoldReq, r.Context().Done)
+		if err != nil {
+			tx.End(err)
+			panic(http.ErrAbortHandler)
+		}
+		r.Body = swap(r.Body, body)
+		if changed {
+			u, err := url.Parse(m.url)
+			if err != nil {
+				tx.End(err)
+				panic(http.ErrAbortHandler)
+			}
+			out.Method, out.Header, out.Trailer = m.method, fields(m.header), nil
+			r.ContentLength, out.ContentLength = int64(len(m.body)), int64(len(m.body))
+			if m.url != sent {
+				hit.To, host = m.url, u.Host
+				tx.Edit(func(rec *capture.Record) { rec.SentTo = m.url })
+			}
+			if v := out.Header.Get("Host"); v != "" {
+				host = v
+				out.Header.Del("Host")
+			}
+			note(u.RequestURI())
+		}
 	}
 	out.RequestURI = ""
 	out.URL.Scheme, out.URL.Host = "https", hc.addr
@@ -169,7 +204,6 @@ func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
 		out.URL, tr = u, e.remote
 	}
 	out.Host = host
-	out.Trailer = r.Trailer // filled in once the body has been read
 	if r.ContentLength == 0 {
 		out.Body = nil
 	} else {
@@ -206,6 +240,37 @@ func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
 		rec.Status, rec.FirstByte = resp.StatusCode, tx.Since()
 		rec.RespHeader = pseudo(fmt.Sprintf(":status: %d", resp.StatusCode)) + headerText(resp.Header)
 	})
+	if len(hit.RespBody) > 0 || hit.HoldResp != nil {
+		m := &message{response: true, method: r.Method, url: full, status: resp.StatusCode, header: headerText(resp.Header),
+			bodyless: r.Method == http.MethodHead || noContent(resp.StatusCode)}
+		body, changed, err := e.revise(tx, m, resp.ContentLength, resp.Body, hit.RespBody, hit.HoldResp, r.Context().Done)
+		if err != nil {
+			tx.End(err)
+			panic(http.ErrAbortHandler)
+		}
+		resp.Body = swap(resp.Body, body)
+		if changed {
+			length := h["Content-Length"]
+			clear(h)
+			for k, v := range fields(m.header) {
+				h[k] = v
+			}
+			if !m.bodyless {
+				length = []string{strconv.Itoa(len(m.body))}
+			} else if noContent(m.status) {
+				length = nil
+			}
+			if length != nil {
+				h["Content-Length"] = length
+			}
+			resp.StatusCode, resp.ContentLength, resp.Trailer = m.status, int64(len(m.body)), nil
+			tx.Edit(func(rec *capture.Record) {
+				rec.Status = m.status
+				rec.RespHeader = pseudo(fmt.Sprintf(":status: %d", m.status)) + headerText(h)
+			})
+			inventNothing(h)
+		}
+	}
 	w.WriteHeader(resp.StatusCode)
 	// A response that ends with its headers (gRPC "trailers-only") must stay
 	// that way, so it is not flushed separately.

@@ -20,6 +20,8 @@ String ruleName(AppLocalizations t, RuleKind k) => switch (k) {
   RuleKind.slow => t.addSlow,
   RuleKind.noCache => t.addNoCache,
   RuleKind.header => t.addHeader,
+  RuleKind.body => t.addBody,
+  RuleKind.pause => t.addBreakpoint,
 };
 
 /// Opens the list of rules, with [add] as a new one at its end.
@@ -261,11 +263,12 @@ class _RuleFormState extends State<_RuleForm> {
   late final _value = TextEditingController(text: r.value);
   late final _to = TextEditingController(text: r.to);
   late final _delay = TextEditingController(text: r.delay == 0 ? '' : '${r.delay}');
+  late final _find = TextEditingController(text: r.find);
   late final _rate = TextEditingController(text: r.rate == 0 ? '' : '${r.rate}');
 
   @override
   void dispose() {
-    for (final c in [_name, _method, _url, _file, _status, _type, _field, _value, _to, _delay, _rate]) {
+    for (final c in [_name, _method, _url, _file, _status, _type, _field, _value, _to, _delay, _rate, _find]) {
       c.dispose();
     }
     super.dispose();
@@ -287,9 +290,11 @@ class _RuleFormState extends State<_RuleForm> {
       void Function(String) set, {
       String hint = '',
       bool mono = false,
+      bool fill = false,
     }) => Field(
       label: label,
       controller: c,
+      fill: fill,
       hint: hint,
       mono: mono,
       onChanged: (v) {
@@ -366,6 +371,41 @@ class _RuleFormState extends State<_RuleForm> {
             ),
           ],
           RuleKind.noCache => [note(t.noCacheHelp)],
+          RuleKind.body => [
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Segments(
+                  options: [(false, t.request), (true, t.response)],
+                  selected: r.response,
+                  onSelect: (v) => setState(() => r.response = v),
+                ),
+                Segments(
+                  options: [(false, t.plainText), (true, t.regexp)],
+                  selected: r.regexp,
+                  onSelect: (v) => setState(() => r.regexp = v),
+                ),
+              ],
+            ),
+            gap,
+            field(t.findText, _find, (v) => r.find = v, hint: t.wholeContent, mono: true),
+            gap,
+            SizedBox(height: 140, child: field(t.replaceWith, _value, (v) => r.value = v, mono: true, fill: true)),
+            note(t.bodyRuleHelp),
+          ],
+          RuleKind.pause => [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Segments(
+                options: [('request', t.request), ('response', t.response), ('both', t.both)],
+                selected: r.op,
+                onSelect: (v) => setState(() => r.op = v),
+              ),
+            ),
+            note(t.breakpointHelp),
+          ],
           RuleKind.header => [
             Wrap(
               spacing: 16,

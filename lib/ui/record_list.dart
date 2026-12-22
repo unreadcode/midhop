@@ -545,6 +545,11 @@ class _RowState extends State<_Row> {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
+                  if (r.held)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: Icon(CupertinoIcons.pause_circle_fill, size: 13, color: p.accent),
+                    ),
                   if (r.changed) Icon(CupertinoIcons.slider_horizontal_3, size: 12, color: p.accent),
                   if (r.marked)
                     Padding(

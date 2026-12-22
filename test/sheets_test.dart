@@ -223,4 +223,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('application/json'), findsWidgets);
   });
+
+  testWidgets('messages at a breakpoint are changed, passed on or stopped', (tester) async {
+    final s = await open(tester, 1);
+    Finder field(int i) => find.descendant(of: find.byType(Dialog), matching: find.byType(TextField)).at(i);
+    s.hold([heldMessage(1), heldMessage(2, status: 200), heldMessage(3)]);
+    await tester.pumpAndSettle();
+    expect(find.text('Request at a breakpoint'), findsOneWidget);
+    expect(find.text('{"n":1}'), findsOneWidget);
+    await tester.enterText(field(0), 'BAD!');
+    await tester.pump();
+    await tester.tap(find.text('Go on with changes'));
+    await tester.pumpAndSettle();
+    expect(find.text('not a method'), findsOneWidget);
+    await tester.enterText(field(0), 'PUT');
+    // Others may arrive while one is edited.
+    s.hold([...s.held, heldMessage(4)]);
+    await tester.pumpAndSettle();
+    await tester.enterText(field(3), 'new');
+    await tester.pump();
+    await tester.tap(find.text('Go on with changes'));
+    await tester.pumpAndSettle();
+    final (id, abort, edit) = s.fake.released.single;
+    expect((id, abort, edit!['method'], edit['header'], edit['body']), (1, false, 'PUT', 'Accept: */*\nX-A: 1', 'new'));
+
+    expect(find.text('Response at a breakpoint'), findsOneWidget);
+    await tester.tap(find.text('Go on'));
+    await tester.pumpAndSettle();
+    expect(s.fake.released.last, (2, false, null));
+    await tester.tap(find.text('Abort'));
+    await tester.pumpAndSettle();
+    expect(s.fake.released.last, (3, true, null));
+
+    // Closed without an answer, it can be opened again.
+    await tester.tap(find.byTooltip('Close').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    await tester.tap(find.text('Review'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsOneWidget);
+    s.hold(const []); // the client gave up
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+  });
 }

@@ -10,7 +10,9 @@ What it does:
 - Works next to Clash and other proxies, and gives the system proxy back even after a crash
 - Shows JSON (fold and search), forms, images, events and messages; exports HAR
 - Edits and sends requests again; reads and writes curl commands
-- Answers requests from a local file, and changes headers, by rule
+- Filters by conditions such as `status:4xx -host:cdn body:token`, also inside headers and content
+- Marks, sorts and compares requests
+- Changes traffic by rule: answers from a local file, sends elsewhere, blocks, slows down, edits headers and content, or stops at a breakpoint
 
 ```bash
 go -C engine build -o ../bin/shunt ./cmd/shunt

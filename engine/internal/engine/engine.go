@@ -59,6 +59,7 @@ type Engine struct {
 	replayed sync.Map // client addresses of requests sent from here
 
 	loop  loopGuard
+	holds holds
 	procs proc.Finder
 
 	pass atomic.Pointer[[]string] // replaces Passthrough

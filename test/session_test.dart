@@ -122,6 +122,29 @@ void main() {
       expect((mocked.status, mocked.rules.join(' '), mocked.request.size), (201, 'mock head', 4));
       expect(mocked.responseHeader, contains('X-Added: yes'));
 
+      await client.saveRules([
+        Rule(url: '$base/*', kind: RuleKind.pause, op: 'both'),
+        Rule(url: '$base/*', kind: RuleKind.body, response: true, find: 'j(.)', regexp: true, value: r'J$1'),
+      ]);
+      expect((await client.rules()).last.find, 'j(.)');
+      final held = await client.replay(method: 'POST', url: '$base/json', headers: 'X-A: 1', body: 'sent');
+      await until(() => session.held.length == 1);
+      final h = session.held.single;
+      expect((h.record, h.response, h.method, h.size), (held, false, 'POST', 4));
+      expect(utf8.decode(await client.heldBody(h.id)), 'sent');
+      await expectLater(session.release(h.id, edit: {'method': ''}), throwsA(isA<EngineError>()));
+      await session.release(h.id);
+      await until(() => session.held.length == 1 && session.held.single.response);
+      final answer = session.held.single;
+      await session.release(answer.id, edit: {'status': 202, 'header': 'X-B: 2', 'body': 'edited'});
+      await until(() => session.held.isEmpty);
+      late Detail stopped;
+      do {
+        stopped = await client.record(held);
+      } while (!stopped.done);
+      expect((stopped.status, stopped.response.size, stopped.held), (202, 6, ''));
+      await client.saveRules([]);
+
       final settings = await client.settings();
       expect(settings.upstream, 'auto', reason: 'a flag is not a setting');
       await client.saveSettings(Settings(upstream: 'direct', passthrough: ['a.test']));
