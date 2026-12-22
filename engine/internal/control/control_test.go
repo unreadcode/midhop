@@ -1,0 +1,216 @@
+package control
+
+import (
+	"bufio"
+	"bytes"
+	"compress/gzip"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"shunt/internal/capture"
+)
+
+func newAPI(t *testing.T) (*capture.Store, *httptest.Server) {
+	s, err := capture.Open(t.TempDir(), capture.DefaultLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &Engine{Store: s, Status: func() Status { return Status{SystemProxy: "off"} },
+		SetSystemProxy: func(on bool) error { return errors.New("no") }, Shutdown: func() {}, Trusted: func() bool { return false }}
+	srv := httptest.NewServer(e.Handler())
+	t.Cleanup(func() { srv.Close(); s.Close() })
+	return s, srv
+}
+
+func get(t *testing.T, url string) (string, *http.Response) {
+	t.Helper()
+	resp, err := http.Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return string(b), resp
+}
+
+func add(s *capture.Store, method, url, header, body string, status int) *capture.Tx {
+	tx := s.Begin("http", "c", method, url)
+	tx.Edit(func(r *capture.Record) { r.Status, r.RespHeader = status, header })
+	_, _ = tx.RespBody().Write([]byte(body))
+	return tx
+}
+
+func eventually(t *testing.T, ok func() bool) {
+	t.Helper()
+	for end := time.Now().Add(5 * time.Second); !ok(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("timed out")
+		}
+	}
+}
+
+func TestRecordsAndFilters(t *testing.T) {
+	s, srv := newAPI(t)
+	js := "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n\r\n"
+	add(s, "GET", "https://a.test/Users", js, "{}", 200).End(nil)
+	add(s, "POST", "https://a.test/login", "", "", 500).End(nil)
+	add(s, "GET", "https://b.test/live", "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\n\r\n", "data: 1\n\n", 200)
+	for q, want := range map[string]string{
+		"":              "1 2 3",
+		"q=users":       "1",
+		"q=get+b.test":  "3",
+		"q=500":         "2",
+		"only=json":     "1",
+		"only=stream":   "3",
+		"only=error":    "2",
+		"after=1":       "2 3",
+		"host=a.test":   "1 2",
+		"host=a":        "",
+		"after=99":      "",
+		"offset=1":      "2 3",
+		"limit=1&q=get": "1",
+	} {
+		// Records move from memory to disk meanwhile; answers must not change.
+		for range 20 {
+			b, _ := get(t, srv.URL+"/records?"+q)
+			var out struct {
+				Total   int
+				Records []capture.Summary
+			}
+			if err := json.Unmarshal([]byte(b), &out); err != nil {
+				t.Fatal(err, b)
+			}
+			var ids []string
+			for _, r := range out.Records {
+				ids = append(ids, string(rune('0'+r.ID)))
+			}
+			if got := strings.Join(ids, " "); got != want {
+				t.Fatalf("%q: got %q, want %q", q, got, want)
+			}
+			if q == "limit=1&q=get" && out.Total != 2 {
+				t.Errorf("total %d, want 2", out.Total)
+			}
+		}
+	}
+	if _, resp := get(t, srv.URL+"/records?offset=-1"); resp.StatusCode != 400 {
+		t.Error("a negative offset was accepted")
+	}
+}
+
+func TestHosts(t *testing.T) {
+	s, srv := newAPI(t)
+	for _, u := range []string{"https://b.test/1", "http://a.test:8080?q=//x", "https://b.test", "https://c.test/#/y"} {
+		add(s, "GET", u, "", "", 200).End(nil)
+	}
+	for q, want := range map[string]string{
+		"":         `{"hosts":[{"host":"a.test:8080","count":1},{"host":"b.test","count":2},{"host":"c.test","count":1}],"total":4}`,
+		"?after=2": `{"hosts":[{"host":"b.test","count":1},{"host":"c.test","count":1}],"total":2}`,
+		"?after=9": `{"hosts":[],"total":0}`,
+	} {
+		if got, _ := get(t, srv.URL+"/hosts"+q); strings.TrimSpace(got) != want {
+			t.Errorf("%q: got %s, want %s", q, got, want)
+		}
+	}
+	if _, resp := get(t, srv.URL+"/hosts?after=x"); resp.StatusCode != 400 {
+		t.Error("a bad after was accepted")
+	}
+}
+
+// A response that never ends can be read while it arrives.
+func TestRunningRecord(t *testing.T) {
+	s, srv := newAPI(t)
+	tx := add(s, "GET", "https://a.test/live", "", "data: 1\n\n", 200)
+	body := func() string { b, _ := get(t, srv.URL+"/records/1/response"); return b }
+	eventually(t, func() bool { return body() == "data: 1\n\n" })
+	_, _ = tx.RespBody().Write([]byte("data: 2\n\n"))
+	eventually(t, func() bool { return body() == "data: 1\n\ndata: 2\n\n" })
+	if b, _ := get(t, srv.URL+"/records/1"); !strings.Contains(b, `"done":false`) || strings.Contains(b, "extents") {
+		t.Error(b)
+	}
+	tx.End(nil)
+	eventually(t, func() bool { b, _ := get(t, srv.URL+"/records/1"); return strings.Contains(b, `"done":true`) })
+	if body() != "data: 1\n\ndata: 2\n\n" {
+		t.Error("body changed once finished")
+	}
+	if b, _ := get(t, srv.URL+"/records/1/response?offset=6&limit=1"); b != "1" {
+		t.Errorf("range: %q", b)
+	}
+	if _, resp := get(t, srv.URL+"/records/2"); resp.StatusCode != 404 {
+		t.Error("unknown record:", resp.Status)
+	}
+}
+
+func TestDecodedBody(t *testing.T) {
+	s, srv := newAPI(t)
+	var z bytes.Buffer
+	w := gzip.NewWriter(&z)
+	_, _ = w.Write([]byte(strings.Repeat("hello ", 1000)))
+	w.Close()
+	add(s, "GET", "https://a.test/", "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\n\r\n", z.String(), 200).End(nil)
+	add(s, "GET", "https://a.test/", "HTTP/1.1 200 OK\r\nContent-Encoding: br\r\n\r\n", "xyz", 200).End(nil)
+	add(s, "GET", "https://a.test/", "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\n\r\n", "not gzip", 200).End(nil)
+	add(s, "GET", "https://a.test/", "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\n\r\n", z.String()[:z.Len()-12], 200).End(nil)
+	eventually(t, func() bool { b, _ := get(t, srv.URL+"/records/4/response"); return len(b) > 0 })
+	if b, resp := get(t, srv.URL+"/records/1/response?decode=1"); len(b) != 6000 || resp.Header.Get("X-Encoding") != "" {
+		t.Errorf("%d bytes, %v", len(b), resp.Header)
+	}
+	if b, resp := get(t, srv.URL+"/records/1/response"); b != z.String() || resp.Header.Get("X-Encoding") != "gzip" {
+		t.Error("raw body altered")
+	}
+	if b, resp := get(t, srv.URL+"/records/2/response?decode=1"); b != "xyz" || resp.Header.Get("X-Encoding") != "br" {
+		t.Errorf("%q, %v", b, resp.Header)
+	}
+	if b, _ := get(t, srv.URL+"/records/3/response?decode=1"); b != "not gzip" {
+		t.Errorf("%q", b)
+	}
+	if b, _ := get(t, srv.URL+"/records/4/response?decode=1"); !strings.HasPrefix(b, "hello ") {
+		t.Errorf("a cut body lost its start: %q", b)
+	}
+}
+
+func TestEvents(t *testing.T) {
+	s, srv := newAPI(t)
+	resp, err := http.Get(srv.URL + "/events")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	sc := bufio.NewScanner(resp.Body)
+	next := func() string {
+		for sc.Scan() {
+			if strings.HasPrefix(sc.Text(), "data:") {
+				return sc.Text()
+			}
+		}
+		t.Fatal("stream ended")
+		return ""
+	}
+	if e := next(); !strings.Contains(e, `"count":0`) || !strings.Contains(e, `"protocol":2`) {
+		t.Error(e)
+	}
+	add(s, "GET", "https://a.test/", "", "", 200).End(nil)
+	if e := next(); !strings.Contains(e, `"count":1`) {
+		t.Error(e)
+	}
+}
+
+func TestSystemProxyErrorsAreReported(t *testing.T) {
+	_, srv := newAPI(t)
+	for body, code := range map[string]int{`{"on":true}`: 412, `{"on":true,"untrusted":true}`: 409, `{"on":false}`: 409, `{}`: 400} {
+		req, _ := http.NewRequest("PUT", srv.URL+"/system-proxy", strings.NewReader(body))
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != code {
+			t.Errorf("%s: %d, want %d", body, resp.StatusCode, code)
+		}
+	}
+}

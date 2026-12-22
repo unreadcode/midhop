@@ -1,0 +1,116 @@
+{
+  "@@locale": "en",
+  "captureAll": "Capture all apps",
+  "listening": "Listening on {addr}, {route}",
+  "@listening": {
+    "placeholders": {
+      "addr": {
+        "type": "String"
+      },
+      "route": {
+        "type": "String"
+      }
+    }
+  },
+  "through": "through {proxy}",
+  "@through": {
+    "placeholders": {
+      "proxy": {
+        "type": "String"
+      }
+    }
+  },
+  "directly": "connecting directly",
+  "allRequests": "All requests",
+  "hosts": "Hosts",
+  "filterHint": "Filter by address, method or status",
+  "all": "All",
+  "json": "JSON",
+  "streams": "Streams",
+  "errors": "Errors",
+  "clear": "Clear list",
+  "status": "Status",
+  "method": "Method",
+  "address": "Address",
+  "type": "Type",
+  "size": "Size",
+  "time": "Time",
+  "timeHelp": "Thin line: waiting for the server. Thick line: receiving.",
+  "failed": "Failed",
+  "emptyTitle": "Nothing captured yet",
+  "emptyHelp": "Turn on “Capture all apps”, or set a program’s HTTP proxy to {addr}.",
+  "@emptyHelp": {
+    "placeholders": {
+      "addr": {
+        "type": "String"
+      }
+    }
+  },
+  "noMatch": "No request matches this filter",
+  "resetFilter": "Show all requests",
+  "response": "Response",
+  "responseHeaders": "Response headers",
+  "request": "Request",
+  "requestHeaders": "Request headers",
+  "messages": "Messages",
+  "formatted": "Formatted",
+  "text": "Text",
+  "hex": "Hex",
+  "copy": "Copy",
+  "copied": "Copied",
+  "close": "Close",
+  "noBody": "No content",
+  "noHeaders": "No headers",
+  "waiting": "Waiting for data",
+  "receiving": "Receiving",
+  "partShown": "Showing the first {size}",
+  "@partShown": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "cutLimit": "Only the first {stored} of {total} was kept",
+  "@cutLimit": {
+    "placeholders": {
+      "stored": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "cutQueue": "Part of this content was not kept because the disk was too slow",
+  "encoded": "Compressed with {encoding}, which shunt cannot unpack yet",
+  "@encoded": {
+    "placeholders": {
+      "encoding": {
+        "type": "String"
+      }
+    }
+  },
+  "starting": "Starting the engine",
+  "stoppedTitle": "The engine is not running",
+  "startEngine": "Start engine",
+  "engineMissing": "The engine program was not found. Build it with: {command}",
+  "@engineMissing": {
+    "placeholders": {
+      "command": {
+        "type": "String"
+      }
+    }
+  },
+  "engineSilent": "The engine did not start in time.",
+  "engineOther": "The running engine is a different version. Quit it, then start again.",
+  "trustTitle": "Trust the shunt certificate first?",
+  "trustBody": "Until this computer trusts it, HTTPS fails in every app while capture is on. The certificate was made on this computer and is not shared.",
+  "trust": "Trust certificate",
+  "captureAnyway": "Capture without HTTPS",
+  "cancel": "Cancel",
+  "lost": "Another program changed the system proxy, so capture stopped. Turn off that program’s proxy guard, then turn capture on again.",
+  "sent": "Sent",
+  "received": "Received",
+  "engineCrashed": "The engine stopped unexpectedly. If it was capturing all apps, the system proxy is given back automatically."
+}

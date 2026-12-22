@@ -1,0 +1,56 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shunt/engine/format.dart';
+
+void main() {
+  test('indenting JSON keeps every value as it was sent', () {
+    const sent = r'{"id":12345678901234567890,"id":1.0,"s":"a\"{,\\","e":[ ],"o":{ },"l":[1,{"x":null}]}';
+    final shown = indentJson(sent)!;
+    expect(shown, contains('"id": 12345678901234567890,\n'));
+    expect(shown, contains('"id": 1.0,\n'));
+    expect(shown, contains(r'"s": "a\"{,\\"'));
+    expect(shown, contains('"e": [],\n  "o": {},\n'));
+    expect(shown, endsWith('    {\n      "x": null\n    }\n  ]\n}'));
+    expect(jsonDecode(shown), jsonDecode(sent));
+    expect(indentJson('{"cut": tru'), isNull);
+  });
+
+  test('sizes and times', () {
+    expect([0, 999, 1000, 12345, 999600, 5000000].map(formatSize), [
+      '0 B',
+      '999 B',
+      '1.0 kB',
+      '12 kB',
+      '1.0 MB',
+      '5.0 MB',
+    ]);
+    expect(formatTime(const Duration(microseconds: 1234)), '1.2 ms');
+    expect(formatTime(const Duration(milliseconds: 250)), '250 ms');
+    expect(formatTime(const Duration(milliseconds: 2500)), '2.5 s');
+    expect(formatTime(const Duration(seconds: 125)), '2 min 5 s');
+  });
+
+  test('headers of both protocols', () {
+    expect(parseHeaders('GET /a:b HTTP/1.1\r\nHost: x:1\r\n\r\n'), [('', 'GET /a:b HTTP/1.1'), ('Host', 'x:1')]);
+    expect(parseHeaders(':status: 200\r\nA: 1\r\n'), [(':status', '200'), ('A', '1')]);
+  });
+
+  test('addresses', () {
+    expect(splitUrl('https://a.test:1/b?c'), ('a.test:1', '/b?c'));
+    expect(splitUrl('a.test:443'), ('a.test:443', ''));
+  });
+
+  test('binary data and hex', () {
+    expect(looksBinary(utf8.encode('中文 text' * 2000)), isFalse);
+    expect(looksBinary(Uint8List.fromList([137, 80, 78, 71, 0, 1])), isTrue);
+    expect(hexLine(Uint8List.fromList(utf8.encode('hello')), 0), startsWith('00000000  68 65 6c 6c 6f '));
+  });
+
+  test('long lines are cut without losing text', () {
+    final long = 'x' * 2500;
+    expect(splitLines('a\n$long'), hasLength(4));
+    expect(splitLines(long).join(), long);
+  });
+}

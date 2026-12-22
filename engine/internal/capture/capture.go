@@ -91,7 +91,6 @@ type Store struct {
 	lim    Limits
 	ch     chan item
 	queued atomic.Int64
-	nextID atomic.Int64
 	closed chan struct{}
 	mu     sync.RWMutex
 	shut   bool
@@ -106,6 +105,11 @@ type Store struct {
 	diskErr error
 	// Delay slows the writer down; tests use it to simulate a stuck disk.
 	Delay time.Duration
+
+	recMu   sync.Mutex
+	slots   []*slot // slot i belongs to record i+1
+	version atomic.Int64
+	idxOff  int64
 }
 
 // Open creates a session directory under root.
@@ -153,14 +157,22 @@ type Tx struct {
 		sent int64
 		cut  string
 	}
-	// owned by the writer goroutine
+	// written by the writer goroutine, under mu
 	ext    [2][]Extent
 	stored [2]int64
 }
 
 // Begin starts a transaction.
 func (s *Store) Begin(kind, client, method, url string) *Tx {
-	return &Tx{s: s, r: Record{ID: s.nextID.Add(1), Start: time.Now(), Kind: kind, Client: client, Method: method, URL: url}}
+	t := &Tx{s: s, r: Record{Start: time.Now(), Kind: kind, Client: client, Method: method, URL: url}}
+	sl := new(slot)
+	sl.state.Store(&state{tx: t})
+	s.recMu.Lock()
+	s.slots = append(s.slots, sl)
+	t.r.ID = int64(len(s.slots))
+	s.recMu.Unlock()
+	s.version.Add(1)
+	return t
 }
 
 // Edit changes the record under its lock.
@@ -169,6 +181,7 @@ func (t *Tx) Edit(f func(*Record)) {
 	defer t.mu.Unlock()
 	if !t.ended {
 		f(&t.r)
+		t.s.version.Add(1)
 	}
 }
 
@@ -206,6 +219,7 @@ func (k sink) Write(p []byte) (int, error) {
 		b = &t.r.Resp
 	}
 	b.Size += int64(n)
+	s.version.Add(1)
 	a := &t.acct[side(k.resp)]
 	if a.cut != "" {
 		return n, nil
@@ -285,13 +299,24 @@ func (t *Tx) End(err error) {
 	}
 	t.r.Req.Truncated, t.r.Resp.Truncated = t.acct[0].cut, t.acct[1].cut
 	t.mu.Unlock()
+	t.s.version.Add(1)
 	t.s.finish(t)
 }
 
 func (s *Store) loop() {
 	defer close(s.closed)
 	idx := bufio.NewWriter(s.index)
-	enc := json.NewEncoder(idx)
+	var written []indexed // encoded, but perhaps still in the buffer
+	flush := func() {
+		if err := idx.Flush(); err != nil {
+			s.note(err)
+			return // the records stay readable from memory
+		}
+		for _, w := range written {
+			w.slot.state.Store(w.state)
+		}
+		written = written[:0]
+	}
 	for it := range s.ch {
 		if s.Delay > 0 {
 			time.Sleep(s.Delay)
@@ -301,15 +326,23 @@ func (s *Store) loop() {
 			s.queued.Add(-int64(len(it.data)))
 			continue
 		}
-		r := &it.tx.r // no longer changed once ended
-		r.Req.Extents, r.Req.Stored = it.tx.ext[0], it.tx.stored[0]
-		r.Resp.Extents, r.Resp.Stored = it.tx.ext[1], it.tx.stored[1]
-		s.note(enc.Encode(r))
-		if len(s.ch) == 0 {
-			s.note(idx.Flush())
+		r := it.tx.snapshot()
+		line, err := json.Marshal(r)
+		if err == nil {
+			_, err = idx.Write(append(line, '\n'))
+		}
+		if s.note(err); err == nil {
+			s.recMu.Lock()
+			sl := s.slots[r.ID-1]
+			s.recMu.Unlock()
+			written = append(written, indexed{sl, &state{sum: r.summary(true), off: s.idxOff, n: len(line)}})
+			s.idxOff += int64(len(line)) + 1
+		}
+		if len(s.ch) == 0 || len(written) >= 256 {
+			flush()
 		}
 	}
-	s.note(idx.Flush())
+	flush()
 	s.note(s.index.Close())
 	s.note(s.seg.Close())
 }
@@ -337,6 +370,8 @@ func (s *Store) write(it item) {
 		s.note(err)
 		return
 	}
+	it.tx.mu.Lock()
+	defer it.tx.mu.Unlock()
 	i := side(it.resp)
 	ext := it.tx.ext[i]
 	it.tx.stored[i] += int64(n)

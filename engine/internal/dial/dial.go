@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -23,8 +24,24 @@ import (
 // system's resolver, so a TUN's fake-ip answers keep working, and no address
 // range (198.18.0.0/15 included) is treated as special.
 type Dialer struct {
-	Upstream *url.URL // nil means direct
+	Upstream *url.URL // nil means direct; once in use, change it with Use
 	Bypass   []string // host rules that skip the upstream (NO_PROXY syntax)
+
+	mu sync.RWMutex
+}
+
+// Current returns the upstream in use, or nil.
+func (d *Dialer) Current() *url.URL {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	return d.Upstream
+}
+
+// Use switches new connections to another upstream.
+func (d *Dialer) Use(u *url.URL) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.Upstream = u
 }
 
 // Parse reads an upstream address. An empty string or "direct" means none.
@@ -66,33 +83,34 @@ func (d *Dialer) Dial(ctx context.Context, addr string) (net.Conn, error) {
 		return nil, err
 	}
 	nd := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
-	if d.Upstream == nil || IsLoopback(host) || d.bypassed(host) {
+	up := d.Current()
+	if up == nil || IsLoopback(host) || d.bypassed(host) {
 		return nd.DialContext(ctx, "tcp", addr)
 	}
-	c, err := nd.DialContext(ctx, "tcp", d.Upstream.Host)
+	c, err := nd.DialContext(ctx, "tcp", up.Host)
 	if err != nil {
-		return nil, fmt.Errorf("upstream proxy %s is unreachable: %w", d.Upstream.Host, err)
+		return nil, fmt.Errorf("upstream proxy %s is unreachable: %w", up.Host, err)
 	}
 	stop := context.AfterFunc(ctx, func() { _ = c.SetDeadline(time.Unix(1, 0)) })
 	var out net.Conn
-	if d.Upstream.Scheme == "http" {
-		out, err = d.connectHTTP(c, addr)
+	if up.Scheme == "http" {
+		out, err = connectHTTP(up, c, addr)
 	} else {
-		out, err = c, d.connectSOCKS(c, addr)
+		out, err = c, connectSOCKS(up, c, addr)
 	}
 	if !stop() && err == nil {
 		err = ctx.Err()
 	}
 	if err != nil {
 		c.Close()
-		return nil, fmt.Errorf("upstream proxy %s: %w", d.Upstream.Host, err)
+		return nil, fmt.Errorf("upstream proxy %s: %w", up.Host, err)
 	}
 	return out, nil
 }
 
-func (d *Dialer) connectHTTP(c net.Conn, addr string) (net.Conn, error) {
+func connectHTTP(up *url.URL, c net.Conn, addr string) (net.Conn, error) {
 	req := "CONNECT " + addr + " HTTP/1.1\r\nHost: " + addr + "\r\n"
-	if u := d.Upstream.User; u != nil {
+	if u := up.User; u != nil {
 		p, _ := u.Password()
 		req += "Proxy-Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte(u.Username()+":"+p)) + "\r\n"
 	}
@@ -127,7 +145,7 @@ func (p *prefixed) CloseWrite() error {
 	return p.Conn.Close()
 }
 
-func (d *Dialer) connectSOCKS(c net.Conn, addr string) error {
+func connectSOCKS(up *url.URL, c net.Conn, addr string) error {
 	host, portStr, err := net.SplitHostPort(addr)
 	if err != nil {
 		return err
@@ -137,7 +155,7 @@ func (d *Dialer) connectSOCKS(c net.Conn, addr string) error {
 		return err
 	}
 	method := byte(0)
-	if d.Upstream.User != nil {
+	if up.User != nil {
 		method = 2
 	}
 	if _, err := c.Write([]byte{5, 1, method}); err != nil {
@@ -151,8 +169,8 @@ func (d *Dialer) connectSOCKS(c net.Conn, addr string) error {
 		return errors.New("SOCKS5 authentication method refused")
 	}
 	if method == 2 {
-		p, _ := d.Upstream.User.Password()
-		u := d.Upstream.User.Username()
+		p, _ := up.User.Password()
+		u := up.User.Username()
 		if len(u) > 255 || len(p) > 255 {
 			return errors.New("SOCKS5 credentials too long")
 		}

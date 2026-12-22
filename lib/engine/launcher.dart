@@ -1,0 +1,50 @@
+import 'dart:io';
+
+/// Finds the engine's files and starts it.
+class EngineLauncher {
+  EngineLauncher({Map<String, String>? environment}) : _env = environment ?? Platform.environment;
+
+  final Map<String, String> _env;
+
+  /// The data directory, chosen the same way as in engine/internal/home.
+  String get directory {
+    final custom = _env['SHUNT_HOME'];
+    if (custom != null && custom.isNotEmpty) return custom;
+    if (Platform.isWindows) return '${_env['APPDATA']}\\shunt';
+    if (Platform.isMacOS) return '${_env['HOME']}/Library/Application Support/shunt';
+    return '${_env['XDG_CONFIG_HOME'] ?? '${_env['HOME']}/.config'}/shunt';
+  }
+
+  String get socketPath => '$directory${Platform.pathSeparator}control.sock';
+
+  /// The engine shipped next to this app or, in a source checkout, the one
+  /// built into bin/.
+  String? find() {
+    final custom = _env['SHUNT_ENGINE'];
+    if (custom != null && custom.isNotEmpty) return File(custom).existsSync() ? custom : null;
+    final name = Platform.isWindows ? 'shunt.exe' : 'shunt';
+    var dir = File(Platform.resolvedExecutable).parent;
+    final shipped = File('${dir.parent.path}/Resources/$name');
+    if (Platform.isMacOS && shipped.existsSync()) return shipped.path;
+    while (dir.path != dir.parent.path) {
+      final built = File('${dir.path}/bin/$name');
+      if (built.existsSync()) return built.path;
+      dir = dir.parent;
+    }
+    return null;
+  }
+
+  /// Starts the engine on its own, so it outlives a crash of this app.
+  Future<void> start(String engine) => Process.start(engine, ['serve', '--managed'], mode: ProcessStartMode.detached);
+
+  /// The last thing the engine said, which is why it stopped.
+  Future<String> lastMessage() async {
+    try {
+      final lines = await File('$directory${Platform.pathSeparator}engine.log').readAsLines();
+      final last = lines.lastWhere((l) => l.trim().isNotEmpty, orElse: () => '');
+      return last.replaceFirst(RegExp('^shunt: '), '');
+    } on FileSystemException {
+      return '';
+    }
+  }
+}

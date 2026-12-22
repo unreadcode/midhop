@@ -15,6 +15,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -74,9 +75,9 @@ func (e *Engine) Listen(addr string) error {
 	if err != nil {
 		return err
 	}
-	if up := e.Dialer.Upstream; up != nil && dial.IsLoopback(up.Hostname()) && up.Port() == port(ln.Addr().String()) {
+	if isSelf(e.Dialer.Current(), ln.Addr().String()) {
 		ln.Close()
-		return errors.New("the upstream proxy is this engine itself")
+		return errSelf
 	}
 	e.ln, e.conns = ln, map[net.Conn]struct{}{}
 	e.startH2()
@@ -104,6 +105,26 @@ func (e *Engine) Listen(addr string) error {
 			}()
 		}
 	}()
+	return nil
+}
+
+var errSelf = errors.New("the upstream proxy is this engine itself")
+
+func isSelf(up *url.URL, addr string) bool {
+	return up != nil && dial.IsLoopback(up.Hostname()) && up.Port() == port(addr)
+}
+
+// SetUpstream switches to another upstream, unless that would form a loop.
+func (e *Engine) SetUpstream(ctx context.Context, up *url.URL) error {
+	if isSelf(up, e.Addr()) {
+		return errSelf
+	}
+	old := e.Dialer.Current()
+	e.Dialer.Use(up)
+	if err := e.CheckLoop(ctx); err != nil {
+		e.Dialer.Use(old)
+		return err
+	}
 	return nil
 }
 
@@ -170,7 +191,7 @@ func (e *Engine) Close() {
 // CheckLoop asks the upstream for a random name. If that request arrives at
 // this engine, the upstream sends traffic back here.
 func (e *Engine) CheckLoop(ctx context.Context) error {
-	if e.Dialer.Upstream == nil {
+	if e.Dialer.Current() == nil {
 		return nil
 	}
 	name, hit := "shunt-loop-"+NewID()+".invalid", make(chan struct{})

@@ -3,3 +3,11 @@ dist/
 .DS_Store
 *.pem
 *.key
+
+# Flutter
+.dart_tool/
+.idea/
+*.iml
+.flutter-plugins-dependencies
+build/
+lib/l10n/app_localizations*.dart

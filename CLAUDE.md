@@ -15,9 +15,14 @@ go -C engine vet ./...
 GOOS=windows GOARCH=amd64 go -C engine vet ./...
 GOOS=darwin GOARCH=arm64 go -C engine vet ./...
 go -C engine build -o ../bin/shunt ./cmd/shunt
+
+flutter analyze
+flutter test            # 联调测试需要先构建 bin/shunt，否则跳过
+flutter build macos --debug
+open build/macos/Build/Products/Debug/shunt.app
 ```
 
-提交前：gofmt 干净，三个平台 vet 通过，测试带 `-race` 通过。
+提交前：gofmt 干净，三个平台 vet 通过，测试带 `-race` 通过，`dart format` 与 `flutter analyze` 干净。
 
 ## 结构
 
@@ -30,8 +35,12 @@ go -C engine build -o ../bin/shunt ./cmd/shunt
 | `engine/internal/ca` | 根证书与叶子证书，Windows 用 DPAPI 保护私钥 |
 | `engine/internal/sysproxy` | 系统代理接管、日志、回滚；各平台 backend |
 | `engine/internal/runenv` | `shunt run` 的环境变量与证书合并 |
+| `engine/internal/control` | 给 UI 的本地接口（Unix socket 上的 HTTP），见架构 §3.9 |
+| `lib/engine` | UI 侧：接口客户端、拉起引擎、会话状态、格式化 |
+| `lib/ui` | 界面：工具栏、列表、详情、配色 |
+| `lib/l10n` | 三语文案（ARB），`app_localizations*.dart` 由工具生成，不提交 |
 
-仓库根目录是 UI 层：Flutter Desktop 工程将直接建在根目录，通过本地 IPC 连接引擎，尚未开始。Go 代码只放在 `engine/`，以上命令都在根目录运行。
+仓库根目录是 UI 层（Flutter Desktop 工程），通过本地 IPC 连接引擎。Go 代码只放在 `engine/`，以上命令都在根目录运行。UI 依次从 `SHUNT_ENGINE`、应用包的 `Resources/`、上级目录的 `bin/` 查找引擎；设 `SHUNT_HOME` 可用独立数据目录试运行。
 
 ## 不可违反
 
@@ -47,11 +56,11 @@ go -C engine build -o ../bin/shunt ./cmd/shunt
 
 ## 约定
 
-- 目前零第三方依赖。新增依赖前说明理由，并确认与 GPL-3.0 兼容。不参考或复制 AGPL 项目（如 Rockxy）的代码。
+- 引擎零第三方依赖；UI 只用 Flutter SDK 自带的 `flutter_localizations` 和 `intl`。新增依赖前说明理由，并确认与 GPL-3.0 兼容。不参考或复制 AGPL 项目（如 Rockxy）的代码。
 - 代码注释、日志、CLI 文案用英文；UI 三语 en / zh-Hans / zh-Hant，以 en 为基准。
 - 一次性操作给逐条命令，不写脚本。
 - 修 bug 先写能复现的测试。`engine/internal/engine/engine_test.go` 里的 `clash` 是上游替身，会先应答 CONNECT 再连接，与 mihomo 一致。
-- 不要自行运行 `serve --system-proxy`、`ca install`、`login install`：它们会改动用户的系统设置，交给用户执行。Linux 上可用 `SHUNT_FAKE_SYSPROXY=<json 文件>` 测试接管与回滚。
+- 不要自行运行 `serve --system-proxy`、`ca install`、`login install`：它们会改动用户的系统设置，交给用户执行。也不要在真实系统上点 UI 的“抓取所有应用”。Linux 上可用 `SHUNT_FAKE_SYSPROXY=<json 文件>` 测试接管与回滚。
 
 ## 不做
 
@@ -61,6 +70,6 @@ go -C engine build -o ../bin/shunt ./cmd/shunt
 
 1. 用户在 macOS 上完成 `docs/sprint0.md` 的 A1–A5，修复暴露的问题
 2. Windows 上重复 A2–A4
-3. A 组全过后进入 B 组（未签名分发），再到 C 组（Flutter）
+3. A 组全过后进入 B 组（未签名分发），再到 C 组（Flutter）。界面首版已提前搭好，不代表 C 组通过
 
 A2、A3、A5 有一项做不稳，就停止项目。

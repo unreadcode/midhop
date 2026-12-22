@@ -10,17 +10,20 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"text/tabwriter"
 	"time"
 
 	"shunt/internal/ca"
 	"shunt/internal/capture"
+	"shunt/internal/control"
 	"shunt/internal/dial"
 	"shunt/internal/engine"
 	"shunt/internal/home"
@@ -85,7 +88,7 @@ func main() {
 
 type options struct {
 	listen, upstream, upstreamCA, passthrough string
-	lan, system                               bool
+	lan, system, managed                      bool
 }
 
 func parse(name string, args []string) (options, []string, error) {
@@ -102,6 +105,7 @@ func parse(name string, args []string) (options, []string, error) {
 	fs.BoolVar(&o.lan, "lan", false, "allow listening on a non-loopback address")
 	if name == "serve" {
 		fs.BoolVar(&o.system, "system-proxy", false, "take over the system proxy while running")
+		fs.BoolVar(&o.managed, "managed", false, "started by the UI: log to engine.log in the data directory")
 	}
 	if err := fs.Parse(args); err != nil {
 		return o, nil, err
@@ -240,31 +244,34 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
-	var backend sysproxy.Backend
+	if o.managed {
+		f, err := os.OpenFile(filepath.Join(dir, "engine.log"), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+		if err != nil {
+			return err
+		}
+		os.Stderr = f // the UI does not keep a pipe open, so it may come and go
+	}
+	ctl, err := control.Listen(dir)
+	if err != nil && !errors.Is(err, errors.ErrUnsupported) {
+		return err
+	}
+	if ctl != nil {
+		defer ctl.Close()
+	}
+	// Without a backend the engine still works, only not system-wide.
+	backend, berr := sysproxy.New()
+	if berr != nil && o.system {
+		return berr
+	}
 	var cur sysproxy.State
-	if o.system {
-		if backend, err = sysproxy.New(); err != nil {
+	if berr == nil {
+		stale, err := recoverStale(backend, dir)
+		if err != nil {
 			return err
 		}
-		stale := ""
-		if j, err := sysproxy.Load(dir); err == nil && j != nil {
-			stale = j.Addr
-		}
-		if notes, err := sysproxy.Recover(backend, dir); err != nil {
-			return fmt.Errorf("recover the previous takeover first: %w", err)
-		} else {
-			printNotes(notes)
-		}
-		if j, err := sysproxy.Load(dir); err != nil {
-			return err
-		} else if j != nil {
-			return fmt.Errorf("another engine at %s already manages the system proxy", j.Addr)
-		}
-		if cur, err = sysproxy.Active(backend, stale); err != nil {
+		if cur, err = sysproxy.Active(backend, stale); err != nil && o.system {
 			return err
 		}
-	} else {
-		cur = systemState()
 	}
 	e, err := start(o, dir, cur)
 	if err != nil {
@@ -275,50 +282,40 @@ func serve(args []string) error {
 
 	sig := make(chan os.Signal, 4)
 	signal.Notify(sig, stopSignals...)
-	if !o.system {
-		<-sig
-		return nil
-	}
-
-	g, err := startGuardian(dir, e.ID)
-	if err != nil {
-		return fmt.Errorf("start guardian: %w", err)
-	}
-	if err := sysproxy.Take(backend, dir, e.ID, e.ClientAddr()); err != nil {
-		return err
-	}
-	fmt.Fprintln(os.Stderr, "shunt: system proxy taken over")
+	t := &takeover{backend: backend, dir: dir, e: e, auto: o.upstream == "auto", guardian: startGuardian}
 	defer func() {
-		notes, err := sysproxy.Rollback(backend, dir, e.ID)
-		printNotes(notes)
-		if err != nil {
+		if err := t.Set(false); err != nil {
 			fmt.Fprintln(os.Stderr, "shunt: rollback failed, the guardian will retry:", err)
 		}
 	}()
-	tick := time.NewTicker(2 * time.Second)
-	defer tick.Stop()
-	watch, lost := sysproxy.NewWatch(backend), false
-	for {
-		select {
-		case <-sig:
-			return nil
-		case <-g:
-			if g, err = startGuardian(dir, e.ID); err != nil {
-				return fmt.Errorf("guardian died and could not be restarted: %w", err)
-			}
-			fmt.Fprintln(os.Stderr, "shunt: guardian restarted")
-		case <-tick.C:
-			if lost {
-				continue
-			}
-			j, _ := sysproxy.Load(dir)
-			if j != nil && watch.Lost(j.Ours, time.Now()) {
-				lost = true
-				fmt.Fprintln(os.Stderr, "shunt: another program changed the system proxy. Not fighting over it. "+
-					"Turn off that program's \"system proxy guard\" and restart, or use \"shunt run\".")
-			}
+	if o.system {
+		if err := t.Set(true); err != nil {
+			return err
 		}
 	}
+
+	stop := make(chan struct{})
+	if ctl != nil {
+		api := &control.Engine{
+			Store: e.Store, SetSystemProxy: t.Set, Shutdown: sync.OnceFunc(func() { close(stop) }),
+			Trusted: e.CA.Trusted, Trust: func() error { return trust(e.CA) },
+			Status: func() control.Status {
+				up := "direct"
+				if u := e.Dialer.Current(); u != nil {
+					up = u.Redacted()
+				}
+				return control.Status{ID: e.ID, Managed: o.managed, Addr: e.ClientAddr(), Upstream: up, SystemProxy: t.State()}
+			},
+		}
+		srv := &http.Server{Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second}
+		defer srv.Close()
+		go func() { _ = srv.Serve(ctl) }()
+	}
+	select {
+	case <-sig:
+	case <-stop:
+	}
+	return nil
 }
 
 func printNotes(notes []string) {
@@ -327,9 +324,13 @@ func printNotes(notes []string) {
 	}
 }
 
-// startGuardian launches the process that rolls back if this one dies. The
-// returned channel closes when the guardian itself exits.
-func startGuardian(dir, id string) (<-chan struct{}, error) {
+// guard is the process that rolls back if this one dies.
+type guard struct {
+	gone <-chan struct{} // closed when it exits
+	stop func()          // ends it and waits
+}
+
+func startGuardian(dir, id string) (*guard, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return nil, err
@@ -354,7 +355,15 @@ func startGuardian(dir, id string) (<-chan struct{}, error) {
 	}
 	gone := make(chan struct{})
 	go func() { _ = c.Wait(); in.Close(); close(gone) }()
-	return gone, nil
+	return &guard{gone: gone, stop: func() {
+		in.Close()
+		select {
+		case <-gone:
+		case <-time.After(5 * time.Second):
+			_ = c.Process.Kill()
+			<-gone
+		}
+	}}, nil
 }
 
 func guardian(args []string) error {

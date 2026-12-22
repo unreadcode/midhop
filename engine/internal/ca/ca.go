@@ -127,6 +127,16 @@ func (c *CA) Fingerprint() string {
 	return strings.ReplaceAll(fmt.Sprintf("% X", s[:]), " ", ":")
 }
 
+// Trusted reports whether this system accepts certificates the root signs.
+func (c *CA) Trusted() bool {
+	l, err := c.Leaf("trust-check.shunt.invalid")
+	if err != nil {
+		return false
+	}
+	_, err = l.Leaf.Verify(x509.VerifyOptions{DNSName: "trust-check.shunt.invalid"})
+	return err == nil
+}
+
 // PEM returns the root certificate.
 func (c *CA) PEM() []byte {
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c.Cert.Raw})

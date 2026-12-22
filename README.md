@@ -2,7 +2,7 @@
 
 An open-source HTTP/HTTPS debugging proxy for macOS and Windows. No login, no telemetry, no Electron.
 
-**Status: Sprint 0.** Only the headless engine exists. It is not ready for daily use.
+**Status: Sprint 0.** The engine and a first version of the macOS app exist. Neither is ready for daily use.
 
 ```bash
 go -C engine build -o ../bin/shunt ./cmd/shunt
@@ -12,6 +12,13 @@ bin/shunt show 1
 ```
 
 `shunt run` captures a single program. It does not change system settings and does not need its certificate in your trust store.
+
+To run the app on macOS (needs Flutter and Xcode), build the engine as above, then:
+
+```bash
+flutter build macos --debug
+open build/macos/Build/Products/Debug/shunt.app
+```
 
 Native Go and Swift programs on macOS ignore `SSL_CERT_FILE`, so they need `bin/shunt ca install` first.
 

@@ -1,0 +1,279 @@
+package capture
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync/atomic"
+)
+
+// Summary is what a list shows about one record.
+type Summary struct {
+	ID        int64  `json:"id"`
+	Start     int64  `json:"start_ms"` // Unix time
+	Kind      string `json:"kind"`
+	Method    string `json:"method,omitempty"`
+	URL       string `json:"url"`
+	Proto     string `json:"proto,omitempty"`
+	Status    int    `json:"status,omitempty"`
+	Type      string `json:"type,omitempty"` // media type of the response
+	ReqSize   int64  `json:"req_size"`
+	RespSize  int64  `json:"resp_size"`
+	FirstByte int64  `json:"first_byte_us,omitempty"`
+	Duration  int64  `json:"duration_us"`
+	Done      bool   `json:"done"`
+	Error     string `json:"error,omitempty"`
+}
+
+// slot follows one record from memory to disk. Its state is replaced as a
+// whole, so readers never hold up the traffic.
+type slot struct{ state atomic.Pointer[state] }
+
+// state is either a transaction in memory, or a summary and the place of the
+// full record in the index.
+type state struct {
+	tx  *Tx
+	sum Summary
+	off int64
+	n   int
+}
+
+type indexed struct {
+	slot  *slot
+	state *state
+}
+
+// snapshot copies the record as it is now, including stored body pieces.
+func (t *Tx) snapshot() Record {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	r := t.r
+	r.Req.Extents, r.Req.Stored = slices.Clone(t.ext[0]), t.stored[0]
+	r.Resp.Extents, r.Resp.Stored = slices.Clone(t.ext[1]), t.stored[1]
+	if !t.ended {
+		r.Duration = t.Since()
+	}
+	return r
+}
+
+func (t *Tx) summary() Summary {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	r := t.r // without the body pieces
+	if !t.ended {
+		r.Duration = t.Since()
+	}
+	return r.summary(t.ended)
+}
+
+func (r *Record) summary(done bool) Summary {
+	typ, _, _ := strings.Cut(HeaderValue(r.RespHeader, "Content-Type"), ";")
+	return Summary{
+		ID: r.ID, Start: r.Start.UnixMilli(), Kind: r.Kind, Method: r.Method, URL: r.URL, Proto: r.Proto,
+		Status: r.Status, Type: strings.ToLower(strings.TrimSpace(typ)), ReqSize: r.Req.Size, RespSize: r.Resp.Size,
+		FirstByte: r.FirstByte, Duration: r.Duration, Done: done, Error: r.Error,
+	}
+}
+
+// HeaderValue finds the first field with the given name in a header block.
+func HeaderValue(block, name string) string {
+	for line := range strings.SplitSeq(block, "\n") {
+		if k, v, ok := strings.Cut(line, ":"); ok && strings.EqualFold(k, name) {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
+}
+
+// Filter selects records. The zero value selects all.
+type Filter struct {
+	After int64    // only records with a higher ID
+	Words []string // each must occur in the method, status or URL; lower case
+	Only  string   // "json", "stream", "error" or empty
+	Host  string   // with the port, as Hosts returns it, or empty
+}
+
+func (f Filter) match(s *Summary) bool {
+	if f.Host != "" && hostOf(s.URL) != f.Host {
+		return false
+	}
+	switch f.Only {
+	case "json":
+		if s.Type != "application/json" && !strings.HasSuffix(s.Type, "+json") {
+			return false
+		}
+	case "stream":
+		if s.Kind != "websocket" && s.Type != "text/event-stream" && !strings.HasPrefix(s.Type, "application/grpc") {
+			return false
+		}
+	case "error":
+		if s.Error == "" && s.Status < 400 {
+			return false
+		}
+	}
+	if len(f.Words) == 0 {
+		return true
+	}
+	hay := strings.ToLower(s.Method+" "+s.URL) + " " + statusText(s.Status)
+	for _, w := range f.Words {
+		if !strings.Contains(hay, w) {
+			return false
+		}
+	}
+	return true
+}
+
+// hostOf cuts the host and port out of a URL without parsing all of it,
+// because it runs over every record.
+func hostOf(url string) string {
+	if _, rest, ok := strings.Cut(url, "://"); ok {
+		url = rest
+	}
+	if i := strings.IndexAny(url, "/?#"); i >= 0 {
+		url = url[:i]
+	}
+	return url
+}
+
+// HostCount is how many records went to one host.
+type HostCount struct {
+	Host  string `json:"host"`
+	Count int    `json:"count"`
+}
+
+// Hosts counts the records after the given ID by host, in alphabetical order
+// so that a list of them does not jump around while requests arrive.
+func (s *Store) Hosts(after int64) (hosts []HostCount, total int) {
+	ss := s.all()
+	counts := map[string]int{}
+	for _, sl := range ss[min(max(after, 0), int64(len(ss))):] {
+		st := sl.state.Load()
+		url := st.sum.URL
+		if st.tx != nil {
+			url = st.tx.summary().URL
+		}
+		counts[hostOf(url)]++
+		total++
+	}
+	hosts = make([]HostCount, 0, len(counts))
+	for h, n := range counts {
+		hosts = append(hosts, HostCount{h, n})
+	}
+	slices.SortFunc(hosts, func(a, b HostCount) int { return strings.Compare(a.Host, b.Host) })
+	return hosts, total
+}
+
+func statusText(n int) string {
+	b, _ := json.Marshal(n)
+	return string(b)
+}
+
+func (s *Store) all() []*slot {
+	s.recMu.Lock()
+	defer s.recMu.Unlock()
+	return s.slots[:len(s.slots):len(s.slots)] // elements are never replaced
+}
+
+// List returns one page of the matching records, oldest first, and how many
+// match in total. limit 0 only counts.
+func (s *Store) List(f Filter, offset, limit int) (page []Summary, total int) {
+	ss := s.all()
+	page = []Summary{}
+	for _, sl := range ss[min(max(f.After, 0), int64(len(ss))):] {
+		st := sl.state.Load()
+		sum := &st.sum
+		if st.tx != nil {
+			v := st.tx.summary()
+			sum = &v
+		}
+		if !f.match(sum) {
+			continue
+		}
+		if total >= offset && len(page) < limit {
+			page = append(page, *sum)
+		}
+		total++
+	}
+	return page, total
+}
+
+// Count returns the highest record ID so far.
+func (s *Store) Count() int64 { return int64(len(s.all())) }
+
+// Version changes whenever any record does.
+func (s *Store) Version() int64 { return s.version.Load() }
+
+// ErrNoRecord reports an unknown ID.
+var ErrNoRecord = errors.New("no such record")
+
+// Get returns a record. While the transaction runs, it is what is known so
+// far. done tells the two apart.
+func (s *Store) Get(id int64) (r Record, done bool, err error) {
+	ss := s.all()
+	if id < 1 || id > int64(len(ss)) {
+		return r, false, ErrNoRecord
+	}
+	st := ss[id-1].state.Load()
+	if st.tx != nil {
+		sum := st.tx.summary()
+		return st.tx.snapshot(), sum.Done, nil
+	}
+	f, err := os.Open(filepath.Join(s.Dir, "index.jsonl"))
+	if err != nil {
+		return r, true, err
+	}
+	defer f.Close()
+	b := make([]byte, st.n)
+	if _, err := f.ReadAt(b, st.off); err != nil {
+		return r, true, err
+	}
+	return r, true, json.Unmarshal(b, &r)
+}
+
+// Open returns a reader over the stored part of a body.
+func (b *Body) Open(dir string) io.ReadCloser { return &bodyReader{dir: dir, ext: b.Extents} }
+
+type bodyReader struct {
+	dir string
+	ext []Extent
+	f   *os.File
+	seg int
+	pos int64 // within ext[0]
+}
+
+func (r *bodyReader) Read(p []byte) (int, error) {
+	for len(r.ext) > 0 && r.pos >= int64(r.ext[0].Len) {
+		r.ext, r.pos = r.ext[1:], 0
+	}
+	if len(r.ext) == 0 {
+		return 0, io.EOF
+	}
+	e := r.ext[0]
+	if r.f == nil || r.seg != e.Seg {
+		r.Close()
+		f, err := os.Open(segPath(r.dir, e.Seg))
+		if err != nil {
+			return 0, err
+		}
+		r.f, r.seg = f, e.Seg
+	}
+	n, err := r.f.ReadAt(p[:min(int64(len(p)), int64(e.Len)-r.pos)], e.Off+r.pos)
+	r.pos += int64(n)
+	if n > 0 {
+		err = nil
+	}
+	return n, err
+}
+
+func (r *bodyReader) Close() error {
+	if r.f == nil {
+		return nil
+	}
+	err := r.f.Close()
+	r.f = nil
+	return err
+}
