@@ -275,12 +275,20 @@ func (s *session) exchange(raw []byte, req *http.Request) bool {
 		full = s.scheme + "://" + req.Host + req.URL.RequestURI()
 	}
 	tx := s.begin("http", req.Method, full)
-	hit := s.e.Rules.Match(req.Method, full)
+	hit := s.e.match(req.Method, full)
 	noteRules(tx, hit)
 	raw = editHeader(raw, wants(hit.Req, req.Header.Get("Accept-Encoding"), hit))
 	tx.Edit(func(r *capture.Record) { r.Proto, r.ReqHeader = req.Proto, string(raw) })
 
-	if !s.e.delay(hit.Slow, nil) {
+	bare := (req.Body == nil || req.Body == http.NoBody) && req.Header.Get("Upgrade") == ""
+	waited := hit.HoldReq != nil
+	var gone <-chan struct{}
+	if hit.Slow != nil && hit.Slow.Delay > 0 {
+		if waited = true; bare {
+			gone = s.watchClient().gone
+		}
+	}
+	if !s.e.delay(hit.Slow, gone) {
 		tx.End(net.ErrClosed)
 		return false
 	}
@@ -324,7 +332,9 @@ func (s *session) exchange(raw []byte, req *http.Request) bool {
 			}
 			if m.url != sent {
 				m.moveHost(sent)
-				to = target{u.Scheme, withPort(u), u.Hostname()}
+				if !sameServer(m.url, sent) { // else the tunnel may lead elsewhere than the name
+					to = target{u.Scheme, withPort(u), u.Hostname()}
+				}
 				hit.To = m.url
 			}
 			req.Method, start = m.method, m.method+" "+u.RequestURI()+" "+req.Proto
@@ -355,6 +365,8 @@ func (s *session) exchange(raw []byte, req *http.Request) bool {
 		connErr  bool
 		attempts = 0
 	)
+	// The server may have given up on a connection that waited here.
+	s.reused = s.reused || waited
 	for {
 		if s.up == nil || s.upTo != to || (s.reused && hasBody && !s.upAlive()) {
 			if err = s.dialUp(to); err != nil {
@@ -437,7 +449,13 @@ func (s *session) exchange(raw []byte, req *http.Request) bool {
 			if s.watch != nil {
 				return s.watch.gone
 			}
-			return nil // the request may still be on its way
+			select {
+			case err := <-sent:
+				sent <- err // for the check at the end
+				return s.watchClient().gone
+			default:
+				return nil // the request is still on its way
+			}
 		}
 		body, changed, err := s.e.revise(tx, m, resp.ContentLength, resp.Body, hit.RespBody, hit.HoldResp, gone)
 		if err != nil {

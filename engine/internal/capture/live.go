@@ -2,6 +2,7 @@ package capture
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"time"
 	"unique"
 )
 
@@ -376,10 +378,20 @@ func (s *Store) Find(after int64, client string) int64 {
 	return 0
 }
 
-// Match returns the IDs of the matching records, oldest first.
-func (s *Store) Match(f Filter) (ids []int64) {
-	s.chosen(f, func(sum *Summary, _ bool) { ids = append(ids, sum.ID) })
-	return ids
+// Match returns the IDs of the matching records, oldest first. It waits until
+// the content of all of them has been searched.
+func (s *Store) Match(ctx context.Context, f Filter) ([]int64, error) {
+	for {
+		var ids []int64
+		if !s.chosen(f, func(sum *Summary, _ bool) { ids = append(ids, sum.ID) }) {
+			return ids, nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
 }
 
 // Count returns the highest record ID so far.

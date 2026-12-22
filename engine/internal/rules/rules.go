@@ -86,7 +86,16 @@ func (r *Rule) Rewrite(body []byte, limit int) ([]byte, error) {
 	case r.Find == "":
 		return []byte(r.Value), nil
 	case r.re != nil:
-		body = r.re.ReplaceAll(body, []byte(r.Value))
+		// One match after the other, so that the result stays within the limit.
+		var out []byte
+		at := 0
+		for _, m := range r.re.FindAllSubmatchIndex(body, limit) {
+			out = r.re.Expand(append(out, body[at:m[0]]...), []byte(r.Value), body, m)
+			if at = m[1]; len(out)+len(body)-at > limit {
+				return nil, errTooLong
+			}
+		}
+		body = append(out, body[at:]...)
 	default:
 		n := bytes.Count(body, []byte(r.Find))
 		if len(body)+n*(len(r.Value)-len(r.Find)) > limit {
@@ -219,9 +228,7 @@ func (r *Rule) target(full string) (string, error) {
 // path of an address without the query.
 func (r *Rule) rest(page string) string {
 	p := strings.TrimSuffix(r.URL, "*")
-	if !strings.HasPrefix(p, "*") {
-		_, _, p = split(p)
-	}
+	_, _, p = split(p)
 	// Only the text after the last star before it tells where it starts.
 	p = p[strings.LastIndex(p, "*")+1:]
 	if i := strings.Index(page, p); i >= 0 {
@@ -408,27 +415,26 @@ func (s *Set) Match(method, url string) (h Hit) {
 // covers compares with and without the query, so that an address without one
 // covers the page whatever its parameters are.
 func (r *Rule) covers(url, bare string) bool {
-	p := r.URL
-	if !strings.HasPrefix(p, "*") {
-		own, host, path := split(p)
-		scheme, _, _ := strings.Cut(url, "://")
-		if own == "" {
-			_, url, _ = strings.Cut(url, "://")
-			_, bare, _ = strings.Cut(bare, "://")
-		} else {
-			scheme, own = strings.ToLower(own), strings.ToLower(own)+"://"
-		}
-		if path == "" && !strings.HasSuffix(host, "*") {
-			path = "/"
-		}
-		// What follows a star may belong to the path, where the case counts.
-		fixed, rest, star := strings.Cut(host, "*")
-		if fixed = strings.ToLower(fixed); star {
-			rest = "*" + rest
-		}
-		p = own + trimPort(scheme, fixed+rest) + path
+	own, host, path := split(r.URL)
+	if strings.HasPrefix(r.URL, "*") && path == "" && own == "" {
+		return glob(r.URL, url) || glob(r.URL, bare) // text anywhere in the address
 	}
-	return glob(p, url) || glob(p, bare)
+	scheme, urlHost, full := split(url)
+	_, _, page := split(bare)
+	if own != "" && !glob(webScheme(own), scheme) {
+		return false
+	}
+	switch {
+	case path == "" && strings.HasSuffix(host, "*"):
+		path = "*"
+	case path == "":
+		path = "/"
+	case host == "*":
+		path = "*" + path // "*/users" is any address that ends this way
+	}
+	// Any other star in the host does not reach into the path, where other addresses
+	// may be mentioned.
+	return glob(trimPort(scheme, strings.ToLower(host)), urlHost) && (glob(path, full) || glob(path, page))
 }
 
 // MayAnswer reports whether some address on a host could be answered without
@@ -471,7 +477,22 @@ func plainPort(url string) string {
 	if scheme == "" {
 		return url
 	}
+	if path == "" {
+		path = "/"
+	}
+	scheme = webScheme(scheme)
 	return scheme + "://" + strings.ToLower(trimPort(scheme, host)) + path
+}
+
+// webScheme gives WebSockets the scheme that their request is made with.
+func webScheme(s string) string {
+	switch s = strings.ToLower(s); s {
+	case "ws":
+		return "http"
+	case "wss":
+		return "https"
+	}
+	return s
 }
 
 // glob matches s against a pattern in which "*" stands for any text.

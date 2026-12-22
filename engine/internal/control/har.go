@@ -73,7 +73,9 @@ func (e *Engine) har(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if ids == nil {
-		ids = e.Store.Match(filter(r, after))
+		if ids, err = e.Store.Match(r.Context(), filter(r, after)); err != nil {
+			return // the client is gone
+		}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = io.WriteString(w, `{"log":{"version":"1.2","creator":{"name":"shunt","version":"0.1"},"entries":[`)

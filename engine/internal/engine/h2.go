@@ -85,13 +85,19 @@ func (s *session) serveH2(down, up *tls.Conn, name, addr string, alpn []string) 
 	p.SetHTTP2(true)
 	first := make(chan net.Conn, 1)
 	first <- up
+	opened := time.Now()
 	tr := &http.Transport{
 		Protocols:          &p,
 		DisableCompression: true,
 		DialTLSContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			select {
 			case c := <-first:
-				return c, nil
+				// Servers do not wait long for the first request, which may
+				// have been held here.
+				if time.Since(opened) < time.Second {
+					return c, nil
+				}
+				c.Close()
 			default:
 			}
 			c, err := s.e.Dialer.Dial(ctx, addr)
@@ -132,7 +138,7 @@ func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
 	}
 	full := "https://" + r.Host + r.URL.RequestURI()
 	tx := e.begin("http", hc.client, r.Method, full).From(hc.origin)
-	hit := e.Rules.Match(r.Method, full)
+	hit := e.match(r.Method, full)
 	noteRules(tx, hit)
 	out := r.Clone(r.Context())
 	editFields(out.Header, wants(hit.Req, r.Header.Get("Accept-Encoding"), hit))
@@ -163,6 +169,7 @@ func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
 	out.Trailer = r.Trailer // filled in once the body has been read
 	if len(hit.ReqBody) > 0 || hit.HoldReq != nil {
 		sent := hit.To
+		mapped := sent != ""
 		if sent == "" {
 			sent = full
 		}
@@ -182,7 +189,14 @@ func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
 			out.Method, out.Header, out.Trailer = m.method, fields(m.header), nil
 			r.ContentLength, out.ContentLength = int64(len(m.body)), int64(len(m.body))
 			if m.url != sent {
-				hit.To, host = m.url, u.Host
+				if mapped || !sameServer(m.url, sent) {
+					hit.To = m.url
+				} else { // the tunnel may lead elsewhere than the name
+					out.URL = u
+				}
+				if !sameServer(m.url, sent) {
+					host = u.Host
+				}
 				tx.Edit(func(rec *capture.Record) { rec.SentTo = m.url })
 			}
 			if v := out.Header.Get("Host"); v != "" {
@@ -230,6 +244,7 @@ func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer resp.Body.Close()
+	dropConnectionFields(resp.Header)
 	editFields(resp.Header, hit.Resp)
 	h := w.Header()
 	for k, v := range resp.Header {
@@ -254,6 +269,9 @@ func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
 			clear(h)
 			for k, v := range fields(m.header) {
 				h[k] = v
+			}
+			if resp.Body == http.NoBody {
+				resp.Body = io.NopCloser(body) // the user may have given it one
 			}
 			if !m.bodyless {
 				length = []string{strconv.Itoa(len(m.body))}
@@ -294,6 +312,19 @@ func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	tx.End(nil)
+}
+
+// dropConnectionFields removes what only concerns an HTTP/1 connection.
+// HTTP/2 clients reject a response with such fields.
+func dropConnectionFields(h http.Header) {
+	for _, v := range h["Connection"] {
+		for name := range strings.SplitSeq(v, ",") {
+			h.Del(strings.TrimSpace(name))
+		}
+	}
+	for _, name := range []string{"Connection", "Keep-Alive", "Proxy-Connection", "Transfer-Encoding", "Upgrade"} {
+		h.Del(name)
+	}
 }
 
 // inventNothing keeps net/http from adding fields that were not sent.

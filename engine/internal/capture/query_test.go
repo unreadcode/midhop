@@ -3,8 +3,10 @@ package capture
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -144,6 +146,52 @@ func TestContentSearch(t *testing.T) {
 	}
 	if n := len(s.searches); n != maxSearches {
 		t.Errorf("%d searches are kept", n)
+	}
+}
+
+// Queries that name the same texts in another order must not wait for each
+// other, and Match must not leave out what is still being searched.
+func TestSearchesSideBySide(t *testing.T) {
+	s, err := Open(t.TempDir(), DefaultLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	const n = 300
+	add := func() {
+		tx := s.Begin("http", "c", "GET", "https://a.test/")
+		_, _ = tx.RespBody().Write([]byte("foo bar"))
+		tx.End(nil)
+	}
+	for range n {
+		add()
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	if ids, err := s.Match(ctx, Filter{Terms: Parse("body:foo")}); err != nil || len(ids) != n {
+		t.Fatalf("%d of %d, %v", len(ids), n, err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		var wg sync.WaitGroup
+		for i := range 8 {
+			q := []string{"body:foo body:bar", "body:bar body:foo"}[i%2]
+			wg.Go(func() {
+				for range 200 {
+					s.List(Filter{Terms: Parse(q)}, 0, 1)
+				}
+			})
+		}
+		for range 200 {
+			add()
+		}
+		wg.Wait()
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		t.Fatal("stuck")
 	}
 }
 

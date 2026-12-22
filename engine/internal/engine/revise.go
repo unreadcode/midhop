@@ -251,7 +251,7 @@ func (m *message) rebuild(start string, old []byte) []byte {
 		case "Connection", "Keep-Alive", "Upgrade":
 			b.WriteString(line)
 		case "Content-Length":
-			if m.bodyless && m.response {
+			if m.bodyless && m.status != http.StatusNoContent {
 				b.WriteString(line) // describes what GET would return
 			} else {
 				size = true
@@ -325,6 +325,27 @@ func (e *Engine) Attend() (leave func()) {
 			h.version++
 		}
 	})
+}
+
+// match finds the rules for a request. Without a user interface nothing can be
+// held, so nothing is read ahead for it either.
+func (e *Engine) match(method, url string) rules.Hit {
+	hit := e.Rules.Match(method, url)
+	if hit.HoldReq != nil || hit.HoldResp != nil {
+		e.holds.mu.Lock()
+		defer e.holds.mu.Unlock()
+		if e.holds.users == 0 {
+			hit.HoldReq, hit.HoldResp = nil, nil
+		}
+	}
+	return hit
+}
+
+// sameServer reports whether two addresses differ in their path at most.
+func sameServer(a, b string) bool {
+	x, err1 := url.Parse(a)
+	y, err2 := url.Parse(b)
+	return err1 == nil && err2 == nil && x.Scheme == y.Scheme && strings.EqualFold(x.Host, y.Host)
 }
 
 // Held returns the messages that wait, and a number that changes with them.
@@ -452,16 +473,16 @@ func (e *Engine) hold(m *message, record int64, gone <-chan struct{}) (edited bo
 			return false, nil
 		}
 		m.header = r.Header
-		if r.Body != nil && !m.bodyless {
-			m.body = []byte(*r.Body)
-		}
 		if m.response {
 			m.status = r.Status
-			if r.Status == http.StatusNoContent || r.Status == http.StatusNotModified {
-				m.body, m.bodyless = nil, true
-			}
+			m.bodyless = m.method == http.MethodHead || noContent(m.status)
 		} else {
 			m.method, m.url = r.Method, r.URL
+		}
+		if m.bodyless {
+			m.body = nil
+		} else if r.Body != nil {
+			m.body = []byte(*r.Body)
 		}
 		return true, nil
 	case <-gone:

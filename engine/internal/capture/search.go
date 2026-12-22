@@ -52,27 +52,23 @@ type matcher struct {
 	s        *Store
 	terms    []Term
 	searches []*search // for the terms that need one, else nil
+	verdicts [][]byte  // what was known at the start
 	after    int64
 	missing  bool
 }
 
-// matcher must be closed. In between, the verdicts do not change.
+// matcher must be closed. It takes copies instead of keeping locks, which
+// queries with the same texts in another order could wait for in a circle.
 func (s *Store) matcher(terms []Term, after int64) *matcher {
-	m := &matcher{s: s, terms: terms, searches: make([]*search, len(terms)), after: after}
+	m := &matcher{s: s, terms: terms, searches: make([]*search, len(terms)), verdicts: make([][]byte, len(terms)), after: after}
 	for i, t := range terms {
 		if t.needle.text == "" {
 			continue
 		}
-		// The same text twice must not be locked twice.
-		for j := range i {
-			if terms[j].needle == t.needle {
-				m.searches[i] = m.searches[j]
-			}
-		}
-		if m.searches[i] == nil {
-			m.searches[i] = s.search(t.needle)
-			m.searches[i].mu.RLock()
-		}
+		sr := s.search(t.needle)
+		sr.mu.RLock()
+		m.searches[i], m.verdicts[i] = sr, slices.Clone(sr.verdict)
+		sr.mu.RUnlock()
 	}
 	return m
 }
@@ -87,13 +83,12 @@ func (m *matcher) match(sum *Summary, marked bool) bool {
 	}
 	ok := true
 	for i, t := range m.terms {
-		sr := m.searches[i]
-		if sr == nil {
+		if m.searches[i] == nil {
 			continue
 		}
 		v := byte(unknown)
-		if sum.ID <= int64(len(sr.verdict)) {
-			v = sr.verdict[sum.ID-1]
+		if known := m.verdicts[i]; sum.ID <= int64(len(known)) {
+			v = known[sum.ID-1]
 		}
 		if v == unknown {
 			// A running request is not searched before its end.
@@ -108,12 +103,9 @@ func (m *matcher) match(sum *Summary, marked bool) bool {
 
 // close ends the use of the verdicts and has the missing ones looked up.
 func (m *matcher) close() (searching bool) {
-	for i, sr := range m.searches {
-		if sr != nil && !slices.Contains(m.searches[:i], sr) {
-			sr.mu.RUnlock()
-			if m.missing {
-				m.s.look(sr, m.after)
-			}
+	for _, sr := range m.searches {
+		if sr != nil && m.missing {
+			m.s.look(sr, m.after)
 		}
 	}
 	return m.missing

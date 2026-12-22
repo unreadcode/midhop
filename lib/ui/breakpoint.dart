@@ -214,7 +214,8 @@ class _BreakpointState extends State<_Breakpoint> {
                       flex: 2,
                       child: Field(label: t.headers, controller: _headers, mono: true, fill: true, onChanged: typed),
                     ),
-                    if (!h.bodyless) ...[
+                    // Another status may allow content.
+                    if (!h.bodyless || h.response && h.method != 'HEAD') ...[
                       const SizedBox(height: 12),
                       Expanded(
                         flex: 3,

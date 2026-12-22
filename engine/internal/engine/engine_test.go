@@ -100,9 +100,12 @@ type lab struct {
 	pool  *x509.CertPool // trusts the engine's CA
 }
 
-func newLab(t testing.TB, h http.Handler, h2, viaClash bool, lim capture.Limits) *lab {
+func newLab(t testing.TB, h http.Handler, h2, viaClash bool, lim capture.Limits, set ...func(*http.Server)) *lab {
 	srv := httptest.NewUnstartedServer(h)
 	srv.EnableHTTP2 = h2
+	for _, f := range set {
+		f(srv.Config)
+	}
 	srv.StartTLS()
 	t.Cleanup(srv.Close)
 	srvCA := x509.NewCertPool()
