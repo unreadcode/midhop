@@ -61,5 +61,7 @@
   "waited": "等待",
   "receivedIn": "接收",
   "protocol": "協定",
-  "clearFilter": "清除篩選"
+  "clearFilter": "清除篩選",
+  "apps": "應用程式",
+  "app": "應用程式"
 }

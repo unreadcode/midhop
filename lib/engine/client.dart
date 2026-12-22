@@ -70,39 +70,27 @@ class EngineClient {
 
   Future<EngineStatus> status() async => EngineStatus.fromJson(await _json('GET', _uri('/status')));
 
+  Map<String, String> _query(Filter filter) => {
+    if (filter.query.trim().isNotEmpty) 'q': filter.query,
+    if (filter.only.isNotEmpty) 'only': filter.only,
+    if (filter.host.isNotEmpty) 'host': filter.host,
+    if (filter.app.isNotEmpty) 'app': filter.app,
+    'after': '${filter.after}',
+  };
+
   Future<Page> records(Filter filter, {required int offset, required int limit}) async {
-    final j = await _json(
-      'GET',
-      _uri('/records', {
-        if (filter.query.trim().isNotEmpty) 'q': filter.query,
-        if (filter.only.isNotEmpty) 'only': filter.only,
-        if (filter.host.isNotEmpty) 'host': filter.host,
-        'after': '${filter.after}',
-        'offset': '$offset',
-        'limit': '$limit',
-      }),
-    );
+    final j = await _json('GET', _uri('/records', {..._query(filter), 'offset': '$offset', 'limit': '$limit'}));
     return Page(j['total'] as int, [for (final r in j['records'] as List) Summary.fromJson(r as Map<String, dynamic>)]);
   }
 
-  /// The hosts of the matching requests, whatever host the filter names, and how
-  /// many requests that are.
-  Future<(int, List<HostCount>)> hosts(Filter filter) async {
-    final j = await _json(
-      'GET',
-      _uri('/hosts', {
-        if (filter.query.trim().isNotEmpty) 'q': filter.query,
-        if (filter.only.isNotEmpty) 'only': filter.only,
-        'after': '${filter.after}',
-      }),
-    );
-    return (
-      j['total'] as int,
-      [
-        for (final h in (j['hosts'] as List).cast<Map<String, dynamic>>())
-          HostCount(h['host'] as String, h['count'] as int),
-      ],
-    );
+  /// The matching requests by host and by program. Each list disregards the
+  /// filter's own choice in it, and the total disregards both.
+  Future<Groups> groups(Filter filter) async {
+    final j = await _json('GET', _uri('/groups', _query(filter)));
+    List<Group> read(String list, String name) => [
+      for (final g in (j[list] as List).cast<Map<String, dynamic>>()) Group(g[name] as String, g['count'] as int),
+    ];
+    return Groups(total: j['total'] as int, hosts: read('hosts', 'host'), apps: read('apps', 'app'));
   }
 
   Future<Detail> record(int id) async => Detail.fromJson(await _json('GET', _uri('/records/$id')));

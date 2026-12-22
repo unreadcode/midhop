@@ -13,10 +13,13 @@ class FakeSession extends EngineSession {
   FakeSession(this.rows) : super(EngineLauncher(environment: const {'HOME': '/none'})) {
     phase = Phase.ready;
     total = rows.length;
-    hostTotal = rows.length;
-    hosts = [if (rows.isNotEmpty) HostCount('api.example.com', rows.length)];
+    groups = Groups(
+      total: rows.length,
+      hosts: [if (rows.isNotEmpty) Group('api.example.com', rows.length)],
+      apps: [if (rows.isNotEmpty) Group('Safari', rows.length)],
+    );
     status = EngineStatus.fromJson(const {
-      'protocol': 3,
+      'protocol': 4,
       'managed': true,
       'addr': '127.0.0.1:9080',
       'upstream': 'http://127.0.0.1:7890',
@@ -144,12 +147,24 @@ void main() {
     expect(s.filter.host, 'api.example.com');
     // Clearing the list removes the host, but not the way back.
     s
-      ..hosts = const []
+      ..groups = const Groups()
       ..clear();
     await tester.pump();
     expect(find.text('api.example.com'), findsOneWidget);
     await tester.tap(find.text('All requests'));
     expect(s.filter.host, isEmpty);
+  });
+
+  testWidgets('an app in the sidebar adds to the host, and a second click undoes it', (tester) async {
+    final s = FakeSession([record(1, 200)]);
+    await pump(tester, s, const Locale('en'), Brightness.light, const Size(1280, 700));
+    await tester.tap(find.text('api.example.com'));
+    await tester.pump();
+    await tester.tap(find.text('Safari'));
+    await tester.pump();
+    expect((s.filter.host, s.filter.app), ('api.example.com', 'Safari'));
+    await tester.tap(find.text('Safari'));
+    expect((s.filter.host, s.filter.app), ('api.example.com', ''));
   });
 
   testWidgets('command-F goes to the filter, and its button empties it', (tester) async {

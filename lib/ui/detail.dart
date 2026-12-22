@@ -181,6 +181,7 @@ class _DetailPaneState extends State<DetailPane> {
                       spacing: 24,
                       runSpacing: 8,
                       children: [
+                        if (d.app.isNotEmpty) Tooltip(message: d.appPath, child: _Fact(t.app, d.app)),
                         _Fact(t.size, formatSize(d.response.size)),
                         _Fact(t.waited, formatTime(d.firstByte > Duration.zero ? d.firstByte : d.duration)),
                         if (d.firstByte > Duration.zero) _Fact(t.receivedIn, formatTime(d.duration - d.firstByte)),

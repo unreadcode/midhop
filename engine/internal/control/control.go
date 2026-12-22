@@ -22,7 +22,7 @@ import (
 )
 
 // Protocol is raised when a change would confuse an older UI.
-const Protocol = 3
+const Protocol = 4
 
 // Path returns the socket file.
 func Path(dir string) string { return filepath.Join(dir, "control.sock") }
@@ -58,7 +58,7 @@ func (e *Engine) Handler() http.Handler {
 	m.HandleFunc("GET /status", func(w http.ResponseWriter, r *http.Request) { send(w, e.status()) })
 	m.HandleFunc("GET /records", e.records)
 	m.HandleFunc("GET /records/{id}", e.record)
-	m.HandleFunc("GET /hosts", e.hosts)
+	m.HandleFunc("GET /groups", e.groups)
 	m.HandleFunc("GET /records/{id}/request", func(w http.ResponseWriter, r *http.Request) { e.body(w, r, false) })
 	m.HandleFunc("GET /records/{id}/response", func(w http.ResponseWriter, r *http.Request) { e.body(w, r, true) })
 	m.HandleFunc("GET /events", e.events)
@@ -122,18 +122,18 @@ func (e *Engine) records(w http.ResponseWriter, r *http.Request) {
 func filter(r *http.Request, after int64) capture.Filter {
 	q := r.URL.Query()
 	return capture.Filter{
-		After: after, Words: strings.Fields(strings.ToLower(q.Get("q"))), Only: q.Get("only"), Host: q.Get("host"),
+		After: after, Words: strings.Fields(strings.ToLower(q.Get("q"))), Only: q.Get("only"), Host: q.Get("host"), App: q.Get("app"),
 	}
 }
 
-func (e *Engine) hosts(w http.ResponseWriter, r *http.Request) {
+func (e *Engine) groups(w http.ResponseWriter, r *http.Request) {
 	after, err := number(r, "after", 0)
 	if err != nil {
 		fail(w, http.StatusBadRequest, err)
 		return
 	}
-	hosts, total := e.Store.Hosts(filter(r, after))
-	send(w, map[string]any{"total": total, "hosts": hosts})
+	hosts, apps, total := e.Store.Groups(filter(r, after))
+	send(w, map[string]any{"total": total, "hosts": hosts, "apps": apps})
 }
 
 func (e *Engine) find(w http.ResponseWriter, r *http.Request) (rec capture.Record, done, ok bool) {

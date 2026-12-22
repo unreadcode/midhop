@@ -628,3 +628,32 @@ func TestClientLeavingClosesServerSide(t *testing.T) {
 		t.Fatal("server connection stayed open")
 	}
 }
+
+// Every record names the program that made the request, over both protocols
+// and also when it is read back from the disk.
+func TestOrigin(t *testing.T) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
+		t.Skip("not supported on this system")
+	}
+	for _, h2 := range []bool{false, true} {
+		l := newLab(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}), h2, true, capture.DefaultLimits)
+		resp, err := l.client(h2).Get("https://example.com/")
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		l.e.Close()
+		l.e.Store.Close()
+		rs, err := capture.Read(l.e.Store.Dir)
+		if err != nil || len(rs) != 1 {
+			t.Fatal(rs, err)
+		}
+		if r := rs[0]; !strings.HasPrefix(r.App, "engine.test") || r.PID != os.Getpid() {
+			t.Errorf("h2=%v: got %q %d", h2, r.App, r.PID)
+		}
+		_, apps, _ := l.e.Store.Groups(capture.Filter{})
+		if len(apps) != 1 || apps[0].Count != 1 || apps[0].Path == "" {
+			t.Errorf("groups: %+v", apps)
+		}
+	}
+}

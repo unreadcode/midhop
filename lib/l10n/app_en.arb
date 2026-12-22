@@ -116,5 +116,7 @@
   "waited": "Waiting",
   "receivedIn": "Receiving",
   "protocol": "Protocol",
-  "clearFilter": "Clear filter"
+  "clearFilter": "Clear filter",
+  "apps": "Apps",
+  "app": "App"
 }

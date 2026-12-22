@@ -61,5 +61,7 @@
   "waited": "等待",
   "receivedIn": "接收",
   "protocol": "协议",
-  "clearFilter": "清除过滤"
+  "clearFilter": "清除过滤",
+  "apps": "应用",
+  "app": "应用"
 }

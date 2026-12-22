@@ -17,7 +17,7 @@ enum StopReason { unknown, crashed, missing, silent, otherVersion }
 class EngineSession extends ChangeNotifier {
   EngineSession(this._launcher);
 
-  static const protocol = 3;
+  static const protocol = 4;
   static const pageSize = 100;
   static const _maxPages = 40;
 
@@ -38,10 +38,9 @@ class EngineSession extends ChangeNotifier {
   int _first = 0, _last = 0;
   bool _loading = false, _again = false;
 
-  /// The hosts that the filter lets through, not regarding the chosen host.
-  List<HostCount> hosts = const [];
-  int hostTotal = 0;
-  (int, Filter)? _hostsAt; // what they were counted at
+  /// The hosts and programs behind the requests that the filter lets through.
+  Groups groups = const Groups();
+  (int, Filter)? _groupsAt; // what they were counted at
 
   int? selected;
 
@@ -82,7 +81,7 @@ class EngineSession extends ChangeNotifier {
     if (_disposed) return;
     if (status.protocol != protocol) return _stop(StopReason.otherVersion);
     this.status = status;
-    filter = Filter(query: filter.query, only: filter.only, host: filter.host); // IDs start over
+    filter = Filter(query: filter.query, only: filter.only, host: filter.host, app: filter.app); // IDs start over
     selected = null;
     phase = Phase.ready;
     _events = client.events().listen(
@@ -131,9 +130,8 @@ class EngineSession extends ChangeNotifier {
     status = null;
     _pages.clear();
     total = 0;
-    hosts = const [];
-    hostTotal = 0;
-    _hostsAt = null;
+    groups = const Groups();
+    _groupsAt = null;
   }
 
   /// Tells which rows are on screen.
@@ -185,14 +183,13 @@ class EngineSession extends ChangeNotifier {
     try {
       final got = await client.records(wanted, offset: from * pageSize, limit: (to - from + 1) * pageSize);
       if (client != _client || wanted != filter) return;
-      // Scrolling does not change the hosts.
+      // Scrolling does not change the groups.
       final at = (tick, wanted);
-      if (at != _hostsAt) {
-        final (all, counts) = await client.hosts(wanted);
+      if (at != _groupsAt) {
+        final counts = await client.groups(wanted);
         if (client != _client || wanted != filter) return;
-        hostTotal = all;
-        hosts = counts;
-        _hostsAt = at;
+        groups = counts;
+        _groupsAt = at;
       }
       total = got.total;
       for (var p = from; p <= to; p++) {

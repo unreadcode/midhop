@@ -103,7 +103,7 @@ func TestRecordsAndFilters(t *testing.T) {
 	}
 }
 
-func TestHosts(t *testing.T) {
+func TestGroups(t *testing.T) {
 	s, srv := newAPI(t)
 	for _, u := range []string{"https://b.test/1", "http://a.test:8080?q=//x", "https://b.test", "https://c.test:443/#/y"} {
 		status := 200
@@ -113,21 +113,21 @@ func TestHosts(t *testing.T) {
 		add(s, "GET", u, "", "", status).End(nil)
 	}
 	for q, want := range map[string]string{
-		"":         `{"hosts":[{"host":"a.test:8080","count":1},{"host":"b.test","count":2},{"host":"c.test","count":1}],"total":4}`,
-		"?after=2": `{"hosts":[{"host":"b.test","count":1},{"host":"c.test","count":1}],"total":2}`,
-		"?after=9": `{"hosts":[],"total":0}`,
+		"":         `{"apps":[],"hosts":[{"host":"a.test:8080","count":1},{"host":"b.test","count":2},{"host":"c.test","count":1}],"total":4}`,
+		"?after=2": `{"apps":[],"hosts":[{"host":"b.test","count":1},{"host":"c.test","count":1}],"total":2}`,
+		"?after=9": `{"apps":[],"hosts":[],"total":0}`,
 		// The counts tell what choosing a host would show. The chosen host
 		// itself must not hide the others.
-		"?only=error":        `{"hosts":[{"host":"b.test","count":1}],"total":1}`,
-		"?q=GET+a.test":      `{"hosts":[{"host":"a.test:8080","count":1}],"total":1}`,
-		"?q=b.&host=c.test":  `{"hosts":[{"host":"b.test","count":2}],"total":2}`,
-		"?only=json&after=1": `{"hosts":[],"total":0}`,
+		"?only=error":        `{"apps":[],"hosts":[{"host":"b.test","count":1}],"total":1}`,
+		"?q=GET+a.test":      `{"apps":[],"hosts":[{"host":"a.test:8080","count":1}],"total":1}`,
+		"?q=b.&host=c.test":  `{"apps":[],"hosts":[{"host":"b.test","count":2}],"total":2}`,
+		"?only=json&after=1": `{"apps":[],"hosts":[],"total":0}`,
 	} {
-		if got, _ := get(t, srv.URL+"/hosts"+q); strings.TrimSpace(got) != want {
+		if got, _ := get(t, srv.URL+"/groups"+q); strings.TrimSpace(got) != want {
 			t.Errorf("%q: got %s, want %s", q, got, want)
 		}
 	}
-	if _, resp := get(t, srv.URL+"/hosts?after=x"); resp.StatusCode != 400 {
+	if _, resp := get(t, srv.URL+"/groups?after=x"); resp.StatusCode != 400 {
 		t.Error("a bad after was accepted")
 	}
 }
@@ -201,7 +201,7 @@ func TestEvents(t *testing.T) {
 		t.Fatal("stream ended")
 		return ""
 	}
-	if e := next(); !strings.Contains(e, `"count":0`) || !strings.Contains(e, `"protocol":3`) {
+	if e := next(); !strings.Contains(e, `"count":0`) || !strings.Contains(e, `"protocol":4`) {
 		t.Error(e)
 	}
 	add(s, "GET", "https://a.test/", "", "", 200).End(nil)

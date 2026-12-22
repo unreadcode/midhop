@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"shunt/internal/capture"
+	"shunt/internal/proc"
 )
 
 // HTTP/2 framing, flow control and HPACK come entirely from net/http, which
@@ -22,6 +23,7 @@ type h2conn struct {
 	tr     *http.Transport
 	addr   string
 	client string
+	origin *proc.Origin
 	closed chan struct{}
 	once   sync.Once
 }
@@ -101,7 +103,7 @@ func (s *session) serveH2(down, up *tls.Conn, name, addr string, alpn []string) 
 		},
 	}
 	defer tr.CloseIdleConnections()
-	hc := &h2conn{tr: tr, addr: addr, client: s.client, closed: make(chan struct{})}
+	hc := &h2conn{tr: tr, addr: addr, client: s.client, origin: s.origin, closed: make(chan struct{})}
 	s.e.h2ln.infos.Store(net.Conn(down), hc)
 	select {
 	case s.e.h2ln.ch <- down:
@@ -124,7 +126,7 @@ func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no connection state", http.StatusInternalServerError)
 		return
 	}
-	tx := e.Store.Begin("http", hc.client, r.Method, "https://"+r.Host+r.URL.RequestURI())
+	tx := e.Store.Begin("http", hc.client, r.Method, "https://"+r.Host+r.URL.RequestURI()).From(hc.origin)
 	tx.Edit(func(rec *capture.Record) {
 		rec.Proto = "HTTP/2.0"
 		rec.ReqHeader = pseudo(":method: "+r.Method, ":scheme: https", ":authority: "+r.Host, ":path: "+r.URL.RequestURI()) + headerText(r.Header)

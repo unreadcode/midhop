@@ -164,10 +164,10 @@ CLI ─────────┼─ 本地 IPC（UDS / Named Pipe）─► 引
 接管系统代理后，所有程序的流量混在一起。每条记录标明发起请求的本机程序，并可据此过滤。
 
 - **记录内容：** 进程号、程序名、可执行文件路径。macOS 上位于 `.app` 内的程序显示应用名。
-- **查询方式：** 用客户端连接的源端口反查进程。macOS 用 libproc，Windows 用 `GetExtendedTcpTable`。不启动 `lsof`、`netstat` 等子进程。
+- **查询方式：** 用客户端连接的源端口反查进程。macOS 直接用系统调用，Windows 用 `GetExtendedTcpTable`。不启动 `lsof`、`netstat` 等子进程。
 - **不拖慢流量：** 每个客户端连接只查一次，在后台进行，转发不等待结果。
 - **查不到就留空：** 进程已退出、无权限或请求来自局域网设备时不猜测，也不报错。
-- **待验证：** macOS 上不用 cgo 能否稳定调用 libproc。v0.1 开工时先做这一项；不行则重新评估，不默认引入 cgo。
+- **已验证（2026-12-22）：** macOS 不用 cgo 可行。`net.inet.tcp.pcblist_n` 给出端口与进程号，`proc_info` 系统调用给出路径，查一次全表约 0.25 ms（143 kB），同时到达的连接共用一次。实现见 `engine/internal/proc`。Windows 部分只通过了编译检查。
 
 ### 3.9 引擎与 UI 通信
 
@@ -187,8 +187,8 @@ Go 与 Dart 的标准库都不直接支持 Named Pipe，Windows 通道以 C0 的
 | 接口 | 用途 |
 |---|---|
 | `GET /status` | 协议版本、监听地址、上游、系统代理状态（`off` / `on` / `lost`） |
-| `GET /records?after=&offset=&limit=&q=&only=&host=` | 取一页列表摘要；`only` 为 `json` / `stream` / `error`，`host` 含端口、须完全一致 |
-| `GET /hosts?after=&q=&only=` | 符合过滤条件的请求按域名计数，按字母排序，供侧栏使用；忽略 `host` |
+| `GET /records?after=&offset=&limit=&q=&only=&host=&app=` | 取一页列表摘要；`only` 为 `json` / `stream` / `error`，`host`（含端口）与 `app` 须完全一致 |
+| `GET /groups?after=&q=&only=&host=&app=` | 符合过滤条件的请求按域名、来源程序计数，按字母排序，供侧栏使用；域名计数忽略 `host`，程序计数忽略 `app` |
 | `GET /records/{id}` | 单条记录的 Header 与元数据 |
 | `GET /records/{id}/request`、`…/response` | 以原始字节流返回 body，支持 `offset` / `limit`；`decode=1` 解开 gzip 与 deflate，解不开的编码写在 `X-Encoding` |
 | `GET /events` | 引擎推送通知，如记录数变化、系统代理被改 |
@@ -215,7 +215,7 @@ CLI 目前仍直接读取会话文件，后续改走同一接口；引擎未运�
 
 采用“原生工具”风格：中性灰外框、白色（深色模式为近黑）内容区、一个蓝色强调色，圆角选中行，分段按钮。其余颜色只表示请求状态，以及给 JSON 与头信息着色。
 
-- **布局：** 左侧栏（全部请求、来源程序、域名，底部是抓取开关）+ 工具栏 + 列表 + 右侧详情。侧栏是列表的过滤器，选中项与工具栏的条件叠加。来源程序一栏等引擎支持 §3.8 后加入，在此之前不显示占位。
+- **布局：** 左侧栏（全部请求、来源程序、域名，底部是抓取开关）+ 工具栏 + 列表 + 右侧详情。侧栏是列表的过滤器，选中项与工具栏的条件叠加。没有内容的一栏不显示标题。
 - **标题栏：** macOS 上界面画到窗口顶部，红绿灯按钮位于侧栏顶端，工具栏空白处可拖动窗口（`MainFlutterWindow.swift` 与 `lib/ui/window.dart`）。Windows 暂用系统标题栏。
 - **图标：** 只用 `cupertino_icons`（MIT，Flutter 官方发布），两个平台一致。
 - **列随宽度变化：** 列表够宽时显示类型和耗时线；打开详情后只留状态、方法、地址、大小、耗时。

@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"io"
@@ -27,6 +28,8 @@ type Summary struct {
 	Duration  int64  `json:"duration_us"`
 	Done      bool   `json:"done"`
 	Error     string `json:"error,omitempty"`
+	App       string `json:"app,omitempty"`
+	appPath   string
 }
 
 // slot follows one record from memory to disk. Its state is replaced as a
@@ -52,6 +55,7 @@ func (t *Tx) snapshot() Record {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	r := t.r
+	t.fill(&r)
 	r.Req.Extents, r.Req.Stored = slices.Clone(t.ext[0]), t.stored[0]
 	r.Resp.Extents, r.Resp.Stored = slices.Clone(t.ext[1]), t.stored[1]
 	if !t.ended {
@@ -64,6 +68,7 @@ func (t *Tx) summary() Summary {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	r := t.r // without the body pieces
+	t.fill(&r)
 	if !t.ended {
 		r.Duration = t.Since()
 	}
@@ -76,6 +81,7 @@ func (r *Record) summary(done bool) Summary {
 		ID: r.ID, Start: r.Start.UnixMilli(), Kind: r.Kind, Method: r.Method, URL: r.URL, Proto: r.Proto,
 		Status: r.Status, Type: strings.ToLower(strings.TrimSpace(typ)), ReqSize: r.Req.Size, RespSize: r.Resp.Size,
 		FirstByte: r.FirstByte, Duration: r.Duration, Done: done, Error: r.Error,
+		App: r.App, appPath: r.AppPath,
 	}
 }
 
@@ -94,13 +100,16 @@ type Filter struct {
 	After int64    // only records with a higher ID
 	Words []string // each must occur in the method, status or URL; lower case
 	Only  string   // "json", "stream", "error" or empty
-	Host  string   // with the port, as Hosts returns it, or empty
+	Host  string   // with the port, as Groups returns it, or empty
+	App   string   // the name of a program, or empty
 }
 
 func (f Filter) match(s *Summary) bool {
-	if f.Host != "" && hostOf(s.URL) != f.Host {
-		return false
-	}
+	return (f.Host == "" || hostOf(s.URL) == f.Host) && (f.App == "" || s.App == f.App) && f.matchRest(s)
+}
+
+// matchRest looks at everything but the host and the program.
+func (f Filter) matchRest(s *Summary) bool {
 	switch f.Only {
 	case "json":
 		if s.Type != "application/json" && !strings.HasSuffix(s.Type, "+json") {
@@ -153,32 +162,63 @@ type HostCount struct {
 	Count int    `json:"count"`
 }
 
-// Hosts counts the matching records by host, whatever host the filter names.
-// The order is alphabetical, so that a list of them does not jump around while
-// requests arrive.
-func (s *Store) Hosts(f Filter) (hosts []HostCount, total int) {
-	ss := s.all()
-	counts := map[string]int{}
-	f.Host = ""
-	for _, sl := range ss[min(max(f.After, 0), int64(len(ss))):] {
-		st := sl.state.Load()
-		sum := &st.sum
-		if st.tx != nil {
-			v := st.tx.summary()
-			sum = &v
+// AppCount is how many records came from one program.
+type AppCount struct {
+	App   string `json:"app"`
+	Path  string `json:"path"`
+	Count int    `json:"count"`
+}
+
+// Groups counts the matching records by host and by program. Each count tells
+// what choosing that entry would show: hosts are counted whatever host the
+// filter names, programs whatever program. The order is alphabetical, so that
+// the lists do not jump around while requests arrive.
+func (s *Store) Groups(f Filter) (hosts []HostCount, apps []AppCount, total int) {
+	byHost, byApp := map[string]int{}, map[string]*AppCount{}
+	s.each(f.After, func(sum *Summary) {
+		if !f.matchRest(sum) {
+			return
 		}
-		if !f.match(sum) {
-			continue
-		}
-		counts[hostOf(sum.URL)]++
 		total++
-	}
-	hosts = make([]HostCount, 0, len(counts))
-	for h, n := range counts {
+		host := hostOf(sum.URL)
+		if f.App == "" || sum.App == f.App {
+			byHost[host]++
+		}
+		if sum.App != "" && (f.Host == "" || host == f.Host) {
+			a := byApp[sum.App]
+			if a == nil {
+				a = &AppCount{App: sum.App, Path: sum.appPath}
+				byApp[sum.App] = a
+			}
+			a.Count++
+		}
+	})
+	hosts, apps = make([]HostCount, 0, len(byHost)), make([]AppCount, 0, len(byApp))
+	for h, n := range byHost {
 		hosts = append(hosts, HostCount{h, n})
 	}
+	for _, a := range byApp {
+		apps = append(apps, *a)
+	}
 	slices.SortFunc(hosts, func(a, b HostCount) int { return strings.Compare(a.Host, b.Host) })
-	return hosts, total
+	slices.SortFunc(apps, func(a, b AppCount) int {
+		return cmp.Or(strings.Compare(strings.ToLower(a.App), strings.ToLower(b.App)), strings.Compare(a.App, b.App))
+	})
+	return hosts, apps, total
+}
+
+// each visits the records after the given ID, oldest first.
+func (s *Store) each(after int64, visit func(*Summary)) {
+	ss := s.all()
+	for _, sl := range ss[min(max(after, 0), int64(len(ss))):] {
+		st := sl.state.Load()
+		if st.tx != nil {
+			v := st.tx.summary()
+			visit(&v)
+		} else {
+			visit(&st.sum)
+		}
+	}
 }
 
 func statusText(n int) string {
@@ -195,23 +235,16 @@ func (s *Store) all() []*slot {
 // List returns one page of the matching records, oldest first, and how many
 // match in total. limit 0 only counts.
 func (s *Store) List(f Filter, offset, limit int) (page []Summary, total int) {
-	ss := s.all()
 	page = []Summary{}
-	for _, sl := range ss[min(max(f.After, 0), int64(len(ss))):] {
-		st := sl.state.Load()
-		sum := &st.sum
-		if st.tx != nil {
-			v := st.tx.summary()
-			sum = &v
-		}
+	s.each(f.After, func(sum *Summary) {
 		if !f.match(sum) {
-			continue
+			return
 		}
 		if total >= offset && len(page) < limit {
 			page = append(page, *sum)
 		}
 		total++
-	}
+	})
 	return page, total
 }
 

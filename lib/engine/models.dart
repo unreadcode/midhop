@@ -11,7 +11,8 @@ class Summary {
       firstByte = Duration(microseconds: j['first_byte_us'] as int? ?? 0),
       duration = Duration(microseconds: j['duration_us'] as int),
       done = j['done'] as bool,
-      error = j['error'] as String? ?? '';
+      error = j['error'] as String? ?? '',
+      app = j['app'] as String? ?? '';
 
   final int id;
   final String kind;
@@ -24,6 +25,9 @@ class Summary {
   final Duration duration;
   final bool done;
   final String error;
+
+  /// The program that asked, or empty.
+  final String app;
 }
 
 /// What was kept of a request or response body.
@@ -71,6 +75,8 @@ class Detail {
       kind = j['kind'] as String,
       method = j['method'] as String? ?? '',
       url = j['url'] as String,
+      app = j['app'] as String? ?? '',
+      appPath = j['app_path'] as String? ?? '',
       proto = j['proto'] as String? ?? '',
       status = j['status'] as int? ?? 0,
       requestHeader = j['req_header'] as String? ?? '',
@@ -87,6 +93,8 @@ class Detail {
   final String kind;
   final String method;
   final String url;
+  final String app;
+  final String appPath;
   final String proto;
   final int status;
   final String requestHeader;
@@ -125,15 +133,22 @@ class Page {
   final List<Summary> records;
 }
 
-/// How many requests went to one host.
-class HostCount {
-  HostCount(this.host, this.count);
-  final String host;
+/// How many requests went to one host or came from one program.
+class Group {
+  Group(this.name, this.count);
+  final String name;
   final int count;
 }
 
+class Groups {
+  const Groups({this.total = 0, this.hosts = const [], this.apps = const []});
+  final int total;
+  final List<Group> hosts;
+  final List<Group> apps;
+}
+
 class Filter {
-  const Filter({this.query = '', this.only = '', this.host = '', this.after = 0});
+  const Filter({this.query = '', this.only = '', this.host = '', this.app = '', this.after = 0});
 
   final String query;
 
@@ -143,11 +158,19 @@ class Filter {
   /// With the port, or empty.
   final String host;
 
+  /// The name of a program, or empty.
+  final String app;
+
   /// Hides records up to this ID.
   final int after;
 
-  bool get isActive => query.trim().isNotEmpty || only.isNotEmpty || host.isNotEmpty;
+  bool get isActive => query.trim().isNotEmpty || only.isNotEmpty || host.isNotEmpty || app.isNotEmpty;
 
-  Filter copyWith({String? query, String? only, String? host, int? after}) =>
-      Filter(query: query ?? this.query, only: only ?? this.only, host: host ?? this.host, after: after ?? this.after);
+  Filter copyWith({String? query, String? only, String? host, String? app, int? after}) => Filter(
+    query: query ?? this.query,
+    only: only ?? this.only,
+    host: host ?? this.host,
+    app: app ?? this.app,
+    after: after ?? this.after,
+  );
 }

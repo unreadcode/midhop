@@ -16,6 +16,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"shunt/internal/proc"
 )
 
 // Limits bounds what is kept.
@@ -61,6 +63,9 @@ type Record struct {
 	Start      time.Time `json:"start"`
 	Kind       string    `json:"kind"` // http, websocket, tunnel, event
 	Client     string    `json:"client,omitempty"`
+	App        string    `json:"app,omitempty"` // the program that asked, if it runs on this machine
+	AppPath    string    `json:"app_path,omitempty"`
+	PID        int       `json:"pid,omitempty"`
 	Method     string    `json:"method,omitempty"`
 	URL        string    `json:"url"`
 	Proto      string    `json:"proto,omitempty"`
@@ -153,6 +158,7 @@ type Tx struct {
 	mu    sync.Mutex
 	r     Record
 	ended bool
+	from  *proc.Origin
 	acct  [2]struct {
 		sent int64
 		cut  string
@@ -173,6 +179,32 @@ func (s *Store) Begin(kind, client, method, url string) *Tx {
 	s.recMu.Unlock()
 	s.version.Add(1)
 	return t
+}
+
+// From names the program behind the transaction, perhaps before it is known.
+func (t *Tx) From(o *proc.Origin) *Tx {
+	if o == nil {
+		return t
+	}
+	t.mu.Lock()
+	t.from = o
+	t.mu.Unlock()
+	select {
+	case <-o.Done():
+	default:
+		go func() { <-o.Done(); t.s.version.Add(1) }()
+	}
+	return t
+}
+
+// fill copies the program into a record; mu is held.
+func (t *Tx) fill(r *Record) {
+	if t.from == nil {
+		return
+	}
+	if a := t.from.App(); a != nil {
+		r.App, r.AppPath, r.PID = a.Name, a.Path, a.PID
+	}
 }
 
 // Edit changes the record under its lock.
@@ -326,6 +358,7 @@ func (s *Store) loop() {
 			s.queued.Add(-int64(len(it.data)))
 			continue
 		}
+		it.tx.settle()
 		r := it.tx.snapshot()
 		line, err := json.Marshal(r)
 		if err == nil {
@@ -345,6 +378,18 @@ func (s *Store) loop() {
 	flush()
 	s.note(s.index.Close())
 	s.note(s.seg.Close())
+}
+
+// settle gives the search for the program a moment to end. Only the writer
+// waits here, never the traffic.
+func (t *Tx) settle() {
+	if t.from == nil {
+		return
+	}
+	select {
+	case <-t.from.Done():
+	case <-time.After(100 * time.Millisecond):
+	}
 }
 
 func (s *Store) note(err error) {

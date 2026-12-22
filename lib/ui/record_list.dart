@@ -375,7 +375,7 @@ class _Empty extends StatelessWidget {
             const SizedBox(height: 8),
             if (filtered)
               TextButton(
-                onPressed: () => session.setFilter(session.filter.copyWith(query: '', only: '', host: '')),
+                onPressed: () => session.setFilter(session.filter.copyWith(query: '', only: '', host: '', app: '')),
                 child: Text(t.resetFilter),
               )
             else

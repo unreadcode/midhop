@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"shunt/internal/capture"
+	"shunt/internal/proc"
 )
 
 // session is one client connection speaking HTTP/1. The standard library
@@ -24,6 +25,7 @@ type session struct {
 	conn   net.Conn
 	br     *bufio.Reader
 	client string
+	origin *proc.Origin
 
 	// Set inside a CONNECT tunnel; empty for a plain proxy connection.
 	scheme, addr, sni string
@@ -34,6 +36,10 @@ type session struct {
 	upAddr string
 	reused bool
 	watch  chan struct{}
+}
+
+func (s *session) begin(kind, method, url string) *capture.Tx {
+	return s.e.Store.Begin(kind, s.client, method, url).From(s.origin)
 }
 
 // watchClient closes the server side when the client goes away while a
@@ -227,7 +233,7 @@ func (s *session) exchange(raw []byte, req *http.Request) bool {
 	} else {
 		full = s.scheme + "://" + req.Host + req.URL.RequestURI()
 	}
-	tx := s.e.Store.Begin("http", s.client, req.Method, full)
+	tx := s.begin("http", req.Method, full)
 	tx.Edit(func(r *capture.Record) { r.Proto, r.ReqHeader = req.Proto, string(raw) })
 
 	drop := []string{"Proxy-Connection", "Proxy-Authorization"}

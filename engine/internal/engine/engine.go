@@ -23,6 +23,7 @@ import (
 	"shunt/internal/ca"
 	"shunt/internal/capture"
 	"shunt/internal/dial"
+	"shunt/internal/proc"
 )
 
 // PingPath answers with the instance ID, so other processes can tell whether
@@ -49,7 +50,8 @@ type Engine struct {
 	conns map[net.Conn]struct{}
 	down  bool
 
-	loop loopGuard
+	loop  loopGuard
+	procs proc.Finder
 
 	probeMu sync.Mutex
 	probe   string
@@ -250,6 +252,9 @@ func (e *Engine) isProbe(host string) bool {
 
 func (e *Engine) serve(c net.Conn) {
 	s := &session{e: e, conn: c, br: bufio.NewReaderSize(c, maxHeader), client: c.RemoteAddr().String()}
+	if from, ok := c.RemoteAddr().(*net.TCPAddr); ok {
+		s.origin = e.procs.Find(from.AddrPort(), c.LocalAddr().(*net.TCPAddr).AddrPort())
+	}
 	defer s.closeUp()
 	s.serveH1()
 }
@@ -296,7 +301,7 @@ func (s *session) connect(req *http.Request) {
 		up, err = s.e.Dialer.Dial(context.Background(), addr)
 	}
 	if err != nil {
-		tx := s.e.Store.Begin("tunnel", s.client, "CONNECT", addr)
+		tx := s.begin("tunnel", "CONNECT", addr)
 		tx.Edit(func(r *capture.Record) { r.Status = dialCode(err) })
 		tx.End(err)
 		reply(s.conn, dialCode(err), err.Error())
@@ -321,7 +326,7 @@ func (s *session) connect(req *http.Request) {
 	}
 	if first[0] == 0x16 && s.e.loop.returned(s.br) {
 		s.e.loop.refuse(addr)
-		tx := s.e.Store.Begin("event", s.client, "TLS", "https://"+addr+"/")
+		tx := s.begin("event", "TLS", "https://"+addr+"/")
 		tx.End(ErrLoop)
 		return
 	}
@@ -334,7 +339,7 @@ func (s *session) connect(req *http.Request) {
 	case first[0] == 0x16:
 		s.intercept(up, host, addr)
 	case first[0] >= 'A' && first[0] <= 'Z' && looksHTTP(s.br):
-		n := &session{e: s.e, conn: s.conn, br: s.br, client: s.client, scheme: "http", addr: addr}
+		n := &session{e: s.e, conn: s.conn, br: s.br, client: s.client, origin: s.origin, scheme: "http", addr: addr}
 		n.setUp(up, addr)
 		defer n.closeUp()
 		n.serveH1()
@@ -401,14 +406,14 @@ func (s *session) intercept(up net.Conn, host, addr string) {
 	err := down.HandshakeContext(ctx)
 	cancel()
 	if err != nil {
-		tx := s.e.Store.Begin("event", s.client, "TLS", "https://"+addr+"/")
+		tx := s.begin("event", "TLS", "https://"+addr+"/")
 		// A client that pins certificates or lacks the CA ends up here.
 		tx.End(fmt.Errorf("client rejected the TLS handshake for %s (certificate pinning or CA not trusted; consider --passthrough %s): %w", name, name, err))
 		return
 	}
 	if upErr != nil {
 		br := bufio.NewReader(down)
-		tx := s.e.Store.Begin("http", s.client, "TLS", "https://"+addr+"/")
+		tx := s.begin("http", "TLS", "https://"+addr+"/")
 		tx.Edit(func(r *capture.Record) { r.Status = dialCode(upErr) })
 		tx.End(upErr)
 		if _, err := http.ReadRequest(br); err == nil {
@@ -421,7 +426,7 @@ func (s *session) intercept(up net.Conn, host, addr string) {
 		s.serveH2(down, upTLS, name, addr, alpn)
 		return
 	}
-	n := &session{e: s.e, conn: down, br: bufio.NewReaderSize(down, maxHeader), client: s.client, scheme: "https", addr: addr, sni: name, alpn: alpn}
+	n := &session{e: s.e, conn: down, br: bufio.NewReaderSize(down, maxHeader), client: s.client, origin: s.origin, scheme: "https", addr: addr, sni: name, alpn: alpn}
 	n.setUp(upTLS, addr)
 	defer n.closeUp()
 	defer down.Close()
@@ -452,7 +457,7 @@ func (p *prefixConn) Read(b []byte) (int, error) { return p.br.Read(b) }
 
 // tunnel relays bytes untouched.
 func (s *session) tunnel(up net.Conn, addr string) {
-	tx := s.e.Store.Begin("tunnel", s.client, "CONNECT", addr)
+	tx := s.begin("tunnel", "CONNECT", addr)
 	var a, b int64
 	pipe(s.conn, s.br, up, up, &a, &b, nil, nil)
 	tx.Edit(func(r *capture.Record) { r.Status, r.Req.Size, r.Resp.Size = 200, a, b })
