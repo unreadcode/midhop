@@ -17,7 +17,7 @@ enum StopReason { unknown, crashed, missing, silent, otherVersion }
 class EngineSession extends ChangeNotifier {
   EngineSession(this._launcher);
 
-  static const protocol = 4;
+  static const protocol = 5;
   static const pageSize = 100;
   static const _maxPages = 40;
 

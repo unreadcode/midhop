@@ -163,7 +163,7 @@ func TestDecodedBody(t *testing.T) {
 	_, _ = w.Write([]byte(strings.Repeat("hello ", 1000)))
 	w.Close()
 	add(s, "GET", "https://a.test/", "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\n\r\n", z.String(), 200).End(nil)
-	add(s, "GET", "https://a.test/", "HTTP/1.1 200 OK\r\nContent-Encoding: br\r\n\r\n", "xyz", 200).End(nil)
+	add(s, "GET", "https://a.test/", "HTTP/1.1 200 OK\r\nContent-Encoding: lzma\r\n\r\n", "xyz", 200).End(nil)
 	add(s, "GET", "https://a.test/", "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\n\r\n", "not gzip", 200).End(nil)
 	add(s, "GET", "https://a.test/", "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\n\r\n", z.String()[:z.Len()-12], 200).End(nil)
 	eventually(t, func() bool { b, _ := get(t, srv.URL+"/records/4/response"); return len(b) > 0 })
@@ -173,7 +173,7 @@ func TestDecodedBody(t *testing.T) {
 	if b, resp := get(t, srv.URL+"/records/1/response"); b != z.String() || resp.Header.Get("X-Encoding") != "gzip" {
 		t.Error("raw body altered")
 	}
-	if b, resp := get(t, srv.URL+"/records/2/response?decode=1"); b != "xyz" || resp.Header.Get("X-Encoding") != "br" {
+	if b, resp := get(t, srv.URL+"/records/2/response?decode=1"); b != "xyz" || resp.Header.Get("X-Encoding") != "lzma" {
 		t.Errorf("%q, %v", b, resp.Header)
 	}
 	if b, _ := get(t, srv.URL+"/records/3/response?decode=1"); b != "not gzip" {
@@ -201,7 +201,7 @@ func TestEvents(t *testing.T) {
 		t.Fatal("stream ended")
 		return ""
 	}
-	if e := next(); !strings.Contains(e, `"count":0`) || !strings.Contains(e, `"protocol":4`) {
+	if e := next(); !strings.Contains(e, `"count":0`) || !strings.Contains(e, `"protocol":5`) {
 		t.Error(e)
 	}
 	add(s, "GET", "https://a.test/", "", "", 200).End(nil)
@@ -223,4 +223,10 @@ func TestSystemProxyErrorsAreReported(t *testing.T) {
 			t.Errorf("%s: %d, want %d", body, resp.StatusCode, code)
 		}
 	}
+}
+
+func newServer(t *testing.T, e *Engine) string {
+	srv := httptest.NewServer(e.Handler())
+	t.Cleanup(srv.Close)
+	return srv.URL
 }

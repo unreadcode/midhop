@@ -9,11 +9,13 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 
 	"shunt/internal/capture"
 	"shunt/internal/proc"
+	"shunt/internal/rules"
 )
 
 // HTTP/2 framing, flow control and HPACK come entirely from net/http, which
@@ -126,15 +128,28 @@ func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no connection state", http.StatusInternalServerError)
 		return
 	}
-	tx := e.Store.Begin("http", hc.client, r.Method, "https://"+r.Host+r.URL.RequestURI()).From(hc.origin)
+	full := "https://" + r.Host + r.URL.RequestURI()
+	tx := e.Store.Begin("http", hc.client, r.Method, full).From(hc.origin)
+	hit := e.Rules.Match(r.Method, full)
+	noteRules(tx, hit)
+	out := r.Clone(r.Context())
+	editFields(out.Header, hit.Req)
+	host := r.Host
+	if v := out.Header.Get("Host"); v != "" { // only a rule puts it there
+		host = v
+		out.Header.Del("Host")
+	}
 	tx.Edit(func(rec *capture.Record) {
 		rec.Proto = "HTTP/2.0"
-		rec.ReqHeader = pseudo(":method: "+r.Method, ":scheme: https", ":authority: "+r.Host, ":path: "+r.URL.RequestURI()) + headerText(r.Header)
+		rec.ReqHeader = pseudo(":method: "+r.Method, ":scheme: https", ":authority: "+host, ":path: "+r.URL.RequestURI()) + headerText(out.Header)
 	})
-	out := r.Clone(r.Context())
+	if hit.Local != nil {
+		e.answerLocalH2(w, r, hit, tx)
+		return
+	}
 	out.RequestURI = ""
 	out.URL.Scheme, out.URL.Host = "https", hc.addr
-	out.Host = r.Host
+	out.Host = host
 	out.Trailer = r.Trailer // filled in once the body has been read
 	if r.ContentLength == 0 {
 		out.Body = nil
@@ -162,6 +177,7 @@ func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer resp.Body.Close()
+	editFields(resp.Header, hit.Resp)
 	h := w.Header()
 	for k, v := range resp.Header {
 		h[k] = v
@@ -198,4 +214,31 @@ func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	tx.End(nil)
+}
+
+func (e *Engine) answerLocalH2(w http.ResponseWriter, r *http.Request, hit rules.Hit, tx *capture.Tx) {
+	if _, err := io.Copy(tx.ReqBody(), r.Body); err != nil {
+		tx.End(err)
+		panic(http.ErrAbortHandler)
+	}
+	l, lerr := openLocal(hit.Local)
+	defer l.Close()
+	h := w.Header()
+	h.Set("Content-Type", l.mime)
+	h.Set("Content-Length", strconv.FormatInt(l.size, 10))
+	h.Set("Cache-Control", "no-store")
+	editFields(h, hit.Resp)
+	tx.Edit(func(rec *capture.Record) {
+		rec.Status, rec.FirstByte = l.status, tx.Since()
+		rec.RespHeader = pseudo(fmt.Sprintf(":status: %d", l.status)) + headerText(h)
+	})
+	h["Date"] = nil
+	w.WriteHeader(l.status)
+	if r.Method != http.MethodHead {
+		if err := l.send(w, http.NewResponseController(w).Flush, tx); err != nil {
+			tx.End(err)
+			panic(http.ErrAbortHandler)
+		}
+	}
+	tx.End(lerr)
 }

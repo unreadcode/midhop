@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -27,7 +28,8 @@ type Dialer struct {
 	Upstream *url.URL // nil means direct; once in use, change it with Use
 	Bypass   []string // host rules that skip the upstream (NO_PROXY syntax)
 
-	mu sync.RWMutex
+	mu   sync.RWMutex
+	down atomic.Bool
 }
 
 // Current returns the upstream in use, or nil.
@@ -42,7 +44,11 @@ func (d *Dialer) Use(u *url.URL) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.Upstream = u
+	d.down.Store(false)
 }
+
+// Down reports whether the last attempt to reach the upstream itself failed.
+func (d *Dialer) Down() bool { return d.down.Load() }
 
 // Parse reads an upstream address. An empty string or "direct" means none.
 func Parse(s string) (*url.URL, error) {
@@ -88,6 +94,9 @@ func (d *Dialer) Dial(ctx context.Context, addr string) (net.Conn, error) {
 		return nd.DialContext(ctx, "tcp", addr)
 	}
 	c, err := nd.DialContext(ctx, "tcp", up.Host)
+	if d.Current() == up && !errors.Is(err, context.Canceled) {
+		d.down.Store(err != nil)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("upstream proxy %s is unreachable: %w", up.Host, err)
 	}

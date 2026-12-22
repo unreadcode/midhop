@@ -1,0 +1,166 @@
+package control
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"shunt/internal/capture"
+)
+
+type harPair struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+type harMessage struct {
+	Method      string     `json:"method,omitempty"`
+	URL         string     `json:"url,omitempty"`
+	Status      *int       `json:"status,omitempty"`
+	StatusText  *string    `json:"statusText,omitempty"`
+	HTTPVersion string     `json:"httpVersion"`
+	Cookies     []harPair  `json:"cookies"`
+	Headers     []harPair  `json:"headers"`
+	QueryString *[]harPair `json:"queryString,omitempty"`
+	PostData    *harBody   `json:"postData,omitempty"`
+	Content     *harBody   `json:"content,omitempty"`
+	RedirectURL *string    `json:"redirectURL,omitempty"`
+	HeadersSize int        `json:"headersSize"`
+	BodySize    int64      `json:"bodySize"`
+}
+
+type harBody struct {
+	Size     *int64 `json:"size,omitempty"`
+	MimeType string `json:"mimeType"`
+	Text     string `json:"text"`
+	Encoding string `json:"encoding,omitempty"`
+	Comment  string `json:"comment,omitempty"`
+}
+
+type harEntry struct {
+	Started  string     `json:"startedDateTime"`
+	Time     float64    `json:"time"`
+	Request  harMessage `json:"request"`
+	Response harMessage `json:"response"`
+	Cache    struct{}   `json:"cache"`
+	Timings  struct {
+		Send    float64 `json:"send"`
+		Wait    float64 `json:"wait"`
+		Receive float64 `json:"receive"`
+	} `json:"timings"`
+	App   string `json:"_app,omitempty"`
+	Error string `json:"_error,omitempty"`
+}
+
+// har exports the matching requests as an HTTP Archive 1.2, which browsers
+// and other tools can open. It holds one request in memory at a time.
+func (e *Engine) har(w http.ResponseWriter, r *http.Request) {
+	after, err := number(r, "after", 0)
+	if err != nil {
+		fail(w, http.StatusBadRequest, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = io.WriteString(w, `{"log":{"version":"1.2","creator":{"name":"shunt","version":"0.1"},"entries":[`)
+	sep := "\n"
+	for _, id := range e.Store.Match(filter(r, after)) {
+		rec, _, err := e.Store.Get(id)
+		if err != nil || rec.Kind == "tunnel" || rec.Kind == "event" {
+			continue
+		}
+		b, err := json.Marshal(e.harEntry(&rec))
+		if err != nil {
+			continue
+		}
+		if _, err := io.WriteString(w, sep); err != nil {
+			return
+		}
+		_, _ = w.Write(b)
+		sep = ",\n"
+	}
+	_, _ = io.WriteString(w, "\n]}}\n")
+}
+
+func (e *Engine) harEntry(rec *capture.Record) (h harEntry) {
+	h.Started = rec.Start.Format(time.RFC3339Nano)
+	h.Time = float64(rec.Duration) / 1000
+	wait := rec.FirstByte
+	if wait == 0 {
+		wait = rec.Duration
+	}
+	h.Timings.Wait, h.Timings.Receive = float64(wait)/1000, float64(rec.Duration-wait)/1000
+	h.App, h.Error = rec.App, rec.Error
+
+	query, empty, text := []harPair{}, "", http.StatusText(rec.Status)
+	if u, err := url.Parse(rec.URL); err == nil {
+		for _, part := range strings.Split(u.RawQuery, "&") {
+			if part == "" {
+				continue
+			}
+			k, v, _ := strings.Cut(part, "=")
+			query = append(query, harPair{unescape(k), unescape(v)})
+		}
+	}
+	h.Request = harMessage{Method: rec.Method, URL: rec.URL, HTTPVersion: rec.Proto, Cookies: []harPair{},
+		Headers: harHeaders(rec.ReqHeader), QueryString: &query, HeadersSize: -1, BodySize: rec.Req.Size}
+	if rec.Req.Size > 0 {
+		h.Request.PostData = e.harBody(&rec.Req, rec.ReqHeader)
+	}
+	h.Response = harMessage{Status: &rec.Status, StatusText: &text, HTTPVersion: rec.Proto, Cookies: []harPair{},
+		Headers: harHeaders(rec.RespHeader), RedirectURL: &empty, HeadersSize: -1, BodySize: rec.Resp.Size}
+	h.Response.Content = e.harBody(&rec.Resp, rec.RespHeader)
+	size := rec.Resp.Size
+	h.Response.Content.Size = &size
+	return h
+}
+
+func unescape(s string) string {
+	if u, err := url.QueryUnescape(s); err == nil {
+		return u
+	}
+	return s
+}
+
+func harHeaders(block string) []harPair {
+	out := []harPair{}
+	for i, line := range strings.Split(block, "\n") {
+		line = strings.TrimRight(line, "\r")
+		if i == 0 && !strings.HasPrefix(line, ":") {
+			continue // "GET / HTTP/1.1"
+		}
+		from := 0
+		if strings.HasPrefix(line, ":") {
+			from = 1 // ":path: /"
+		}
+		if n := strings.Index(line[from:], ":"); n > 0 {
+			out = append(out, harPair{line[:from+n], strings.TrimSpace(line[from+n+1:])})
+		}
+	}
+	return out
+}
+
+func (e *Engine) harBody(b *capture.Body, header string) *harBody {
+	out := &harBody{MimeType: capture.HeaderValue(header, "Content-Type")}
+	if out.MimeType == "" {
+		out.MimeType = "application/octet-stream"
+	}
+	if b.Truncated != "" {
+		out.Comment = "not kept completely"
+	}
+	data, _, err := e.decoded(b, header, maxInflated)
+	if err != nil {
+		out.Comment = err.Error()
+		return out
+	}
+	if utf8.Valid(data) {
+		out.Text = string(data)
+	} else {
+		out.Text, out.Encoding = base64.StdEncoding.EncodeToString(data), "base64"
+	}
+	return out
+}

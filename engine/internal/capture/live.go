@@ -43,6 +43,9 @@ type state struct {
 	sum Summary
 	off int64
 	n   int
+	// gone marks an ID whose transaction was still running when an earlier
+	// engine crashed.
+	gone bool
 }
 
 type indexed struct {
@@ -215,7 +218,7 @@ func (s *Store) each(after int64, visit func(*Summary)) {
 		if st.tx != nil {
 			v := st.tx.summary()
 			visit(&v)
-		} else {
+		} else if !st.gone {
 			visit(&st.sum)
 		}
 	}
@@ -248,6 +251,33 @@ func (s *Store) List(f Filter, offset, limit int) (page []Summary, total int) {
 	return page, total
 }
 
+// Find returns the first record after the given ID that came from a client
+// address, or 0.
+func (s *Store) Find(after int64, client string) int64 {
+	ss := s.all()
+	for i := after; i < int64(len(ss)); i++ {
+		st := ss[i].state.Load()
+		if st.tx == nil {
+			if r, _, err := s.Get(i + 1); err == nil && r.Client == client {
+				return i + 1
+			}
+		} else if st.tx.r.Client == client { // never changes
+			return i + 1
+		}
+	}
+	return 0
+}
+
+// Match returns the IDs of the matching records, oldest first.
+func (s *Store) Match(f Filter) (ids []int64) {
+	s.each(f.After, func(sum *Summary) {
+		if f.match(sum) {
+			ids = append(ids, sum.ID)
+		}
+	})
+	return ids
+}
+
 // Count returns the highest record ID so far.
 func (s *Store) Count() int64 { return int64(len(s.all())) }
 
@@ -268,6 +298,9 @@ func (s *Store) Get(id int64) (r Record, done bool, err error) {
 	if st.tx != nil {
 		sum := st.tx.summary()
 		return st.tx.snapshot(), sum.Done, nil
+	}
+	if st.gone {
+		return r, true, ErrNoRecord
 	}
 	f, err := os.Open(filepath.Join(s.Dir, "index.jsonl"))
 	if err != nil {

@@ -27,6 +27,7 @@ import (
 	"shunt/internal/dial"
 	"shunt/internal/engine"
 	"shunt/internal/home"
+	"shunt/internal/rules"
 	"shunt/internal/runenv"
 	"shunt/internal/sysproxy"
 )
@@ -91,7 +92,7 @@ type options struct {
 	lan, system, managed                      bool
 }
 
-func parse(name string, args []string) (options, []string, error) {
+func parse(name string, args []string, defaults control.Settings) (options, []string, error) {
 	var o options
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	def := "127.0.0.1:9080"
@@ -99,9 +100,9 @@ func parse(name string, args []string) (options, []string, error) {
 		def = "127.0.0.1:0"
 	}
 	fs.StringVar(&o.listen, "listen", def, "address to listen on")
-	fs.StringVar(&o.upstream, "upstream", "auto", "auto, direct, http://host:port or socks5://host:port")
+	fs.StringVar(&o.upstream, "upstream", defaults.Upstream, "auto, direct, http://host:port or socks5://host:port")
 	fs.StringVar(&o.upstreamCA, "upstream-ca", "", "PEM file with extra roots for servers")
-	fs.StringVar(&o.passthrough, "passthrough", "", "comma-separated hosts to tunnel without decrypting")
+	fs.StringVar(&o.passthrough, "passthrough", strings.Join(defaults.Passthrough, ","), "comma-separated hosts to tunnel without decrypting")
 	fs.BoolVar(&o.lan, "lan", false, "allow listening on a non-loopback address")
 	if name == "serve" {
 		fs.BoolVar(&o.system, "system-proxy", false, "take over the system proxy while running")
@@ -149,16 +150,25 @@ func start(o options, dir string, cur sysproxy.State) (*engine.Engine, error) {
 			return nil, fmt.Errorf("%s holds no certificate", o.upstreamCA)
 		}
 	}
-	store, err := capture.Open(filepath.Join(dir, "sessions"), capture.DefaultLimits)
+	list, err := rules.Load(dir)
+	if err != nil {
+		return nil, err
+	}
+	store, err := openStore(filepath.Join(dir, "sessions"), o.managed)
 	if err != nil {
 		return nil, err
 	}
 	e := &engine.Engine{
-		CA: root, Dialer: &dial.Dialer{Upstream: u, Bypass: bypass}, Store: store, Roots: pool,
+		CA: root, Dialer: &dial.Dialer{Upstream: u, Bypass: bypass}, Store: store, Roots: pool, Rules: list,
 		Passthrough: strings.FieldsFunc(o.passthrough, func(r rune) bool { return r == ',' }),
 		Log:         log.New(os.Stderr, "shunt: ", log.Ltime),
 	}
 	if err := e.Listen(o.listen); err != nil {
+		store.Close()
+		return nil, err
+	}
+	if err := store.Mark(e.ClientAddr(), e.ID, o.managed); err != nil {
+		e.Close()
 		store.Close()
 		return nil, err
 	}
@@ -175,6 +185,24 @@ func start(o options, dir string, cur sysproxy.State) (*engine.Engine, error) {
 	return e, nil
 }
 
+// openStore starts a session. The app continues the one it lost in a crash.
+func openStore(root string, managed bool) (*capture.Store, error) {
+	lim := capture.DefaultLimits
+	if managed {
+		if dir := capture.Crashed(root, sysproxy.Alive); dir != "" {
+			s, err := capture.Reopen(dir, lim)
+			if err == nil {
+				return s, nil
+			}
+			fmt.Fprintln(os.Stderr, "shunt: the previous session cannot be continued:", err)
+		}
+	}
+	if err := capture.Prune(root, lim.Total, sysproxy.Alive); err != nil {
+		fmt.Fprintln(os.Stderr, "shunt: old sessions:", err)
+	}
+	return capture.Open(root, lim)
+}
+
 func systemState() sysproxy.State {
 	b, err := sysproxy.New()
 	if err != nil {
@@ -185,7 +213,7 @@ func systemState() sysproxy.State {
 }
 
 func run(args []string) (int, error) {
-	o, rest, err := parse("run", args)
+	o, rest, err := parse("run", args, control.Settings{Upstream: "auto"})
 	if err != nil {
 		return 2, err
 	}
@@ -200,8 +228,7 @@ func run(args []string) (int, error) {
 	if err != nil {
 		return 1, err
 	}
-	defer e.Store.Close()
-	defer e.Close()
+	defer func() { e.Close(); e.Store.Close(); _ = e.Store.Unmark() }()
 	tmp, err := os.MkdirTemp(dir, "run-")
 	if err != nil {
 		return 1, err
@@ -236,11 +263,15 @@ func run(args []string) (int, error) {
 }
 
 func serve(args []string) error {
-	o, _, err := parse("serve", args)
+	dir, err := home.Dir()
 	if err != nil {
 		return err
 	}
-	dir, err := home.Dir()
+	kept, err := loadSettings(dir)
+	if err != nil {
+		return err
+	}
+	o, _, err := parse("serve", args, kept.Get())
 	if err != nil {
 		return err
 	}
@@ -277,8 +308,23 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer e.Store.Close()
-	defer e.Close()
+	restored := 0
+	if e.Store.Count() > 0 {
+		_, restored = e.Store.List(capture.Filter{}, 0, 0)
+	}
+	quit := false // the user ended the app, as opposed to a logout or a crash
+	defer func() {
+		e.Close()
+		e.Store.Close()
+		switch {
+		case !o.managed:
+			_ = e.Store.Unmark()
+		case quit:
+			if err := e.Store.Remove(); err != nil {
+				fmt.Fprintln(os.Stderr, "shunt: clear the session:", err)
+			}
+		}
+	}()
 
 	sig := make(chan os.Signal, 4)
 	signal.Notify(sig, stopSignals...)
@@ -299,12 +345,24 @@ func serve(args []string) error {
 		api := &control.Engine{
 			Store: e.Store, SetSystemProxy: t.Set, Shutdown: sync.OnceFunc(func() { close(stop) }),
 			Trusted: e.CA.Trusted, Trust: func() error { return trust(e.CA) },
+			Rules: e.Rules, Replay: e.Replay, Settings: kept.Get,
+			SetSettings: func(s control.Settings) error { return kept.Set(s, t, e) },
+			Direct:      func() { e.Dialer.Use(nil) },
+			Certificate: func() control.Certificate {
+				return control.Certificate{Path: e.CA.Path, Fingerprint: e.CA.Fingerprint(), Expires: e.CA.Cert.NotAfter, Trusted: e.CA.Trusted()}
+			},
+			Untrust: func() error {
+				if t.State() == "on" {
+					return errors.New("turn off capturing all apps first")
+				}
+				return untrust(e.CA)
+			},
 			Status: func() control.Status {
 				up := "direct"
 				if u := e.Dialer.Current(); u != nil {
 					up = u.Redacted()
 				}
-				return control.Status{ID: e.ID, Managed: o.managed, Addr: e.ClientAddr(), Upstream: up, SystemProxy: t.State()}
+				return control.Status{ID: e.ID, Managed: o.managed, Addr: e.ClientAddr(), Upstream: up, Down: e.Dialer.Down(), SystemProxy: t.State(), Restored: restored}
 			},
 		}
 		srv := &http.Server{Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second}
@@ -314,6 +372,7 @@ func serve(args []string) error {
 	select {
 	case <-sig:
 	case <-stop:
+		quit = true
 	}
 	return nil
 }

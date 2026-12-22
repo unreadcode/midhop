@@ -35,6 +35,8 @@ open build/macos/Build/Products/Debug/shunt.app
 | `engine/internal/ca` | 根证书与叶子证书，Windows 用 DPAPI 保护私钥 |
 | `engine/internal/sysproxy` | 系统代理接管、日志、回滚；各平台 backend |
 | `engine/internal/runenv` | `shunt run` 的环境变量与证书合并 |
+| `engine/internal/rules` | 改包规则：Map Local、Header Rewrite |
+| `engine/internal/proc` | 按连接端口反查来源程序，不用 cgo |
 | `engine/internal/control` | 给 UI 的本地接口（Unix socket 上的 HTTP），见架构 §3.9 |
 | `lib/engine` | UI 侧：接口客户端、拉起引擎、会话状态、格式化 |
 | `lib/ui` | 界面：工具栏、列表、详情、配色 |
@@ -56,7 +58,7 @@ open build/macos/Build/Products/Debug/shunt.app
 
 ## 约定
 
-- 引擎零第三方依赖；UI 只用 Flutter SDK 自带的 `flutter_localizations` 和 `intl`，以及图标字体 `cupertino_icons`（MIT）。新增依赖前说明理由，并确认与 GPL-3.0 兼容。不参考或复制 AGPL 项目（如 Rockxy）的代码。
+- 引擎只有两个第三方依赖，且只用于查看内容，不在转发路径上：`andybalholm/brotli`（MIT）和 `klauspost/compress` 的 zstd（BSD / MIT / Apache-2.0）。浏览器流量大多用这两种压缩，标准库都不支持。UI 只用 Flutter SDK 自带的 `flutter_localizations` 和 `intl`，以及图标字体 `cupertino_icons`（MIT）。新增依赖前说明理由，并确认与 GPL-3.0 兼容。不参考或复制 AGPL 项目（如 Rockxy）的代码。
 - 代码注释、日志、CLI 文案用英文；UI 三语 en / zh-Hans / zh-Hant，以 en 为基准。
 - 一次性操作给逐条命令，不写脚本。
 - 修 bug 先写能复现的测试。`engine/internal/engine/engine_test.go` 里的 `clash` 是上游替身，会先应答 CONNECT 再连接，与 mihomo 一致。

@@ -234,7 +234,14 @@ func (s *session) exchange(raw []byte, req *http.Request) bool {
 		full = s.scheme + "://" + req.Host + req.URL.RequestURI()
 	}
 	tx := s.begin("http", req.Method, full)
+	hit := s.e.Rules.Match(req.Method, full)
+	noteRules(tx, hit)
+	raw = editHeader(raw, hit.Req)
 	tx.Edit(func(r *capture.Record) { r.Proto, r.ReqHeader = req.Proto, string(raw) })
+
+	if hit.Local != nil {
+		return s.answerLocal(req, hit, tx)
+	}
 
 	drop := []string{"Proxy-Connection", "Proxy-Authorization"}
 	if chunked(req.TransferEncoding) {
@@ -324,6 +331,7 @@ func (s *session) exchange(raw []byte, req *http.Request) bool {
 			return fail(err, true)
 		}
 	}
+	respRaw = editHeader(respRaw, hit.Resp)
 	tx.Edit(func(r *capture.Record) {
 		r.Status, r.RespHeader, r.FirstByte = resp.StatusCode, string(respRaw), tx.Since()
 	})

@@ -19,7 +19,7 @@ class FakeSession extends EngineSession {
       apps: [if (rows.isNotEmpty) Group('Safari', rows.length)],
     );
     status = EngineStatus.fromJson(const {
-      'protocol': 4,
+      'protocol': 5,
       'managed': true,
       'addr': '127.0.0.1:9080',
       'upstream': 'http://127.0.0.1:7890',

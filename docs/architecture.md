@@ -108,7 +108,7 @@ CLI ─────────┼─ 本地 IPC（UDS / Named Pipe）─► 引
 | TUN + 系统代理双开 | 与“已有系统代理”相同：上游为本地代理端口，走回环，不经 TUN |
 | 对方开启“系统代理守护” | 不争抢；提示关闭守护或改用 `run` 模式 |
 | 原为 PAC | v0.1 提示手动指定上游 |
-| 上游中途退出 | 明确报错并给出“一键直连”，不静默直连 |
+| 上游中途退出 | 明确报错并给出“一键直连”，不静默直连。直连只在本次有效，重新接管或保存设置后恢复原来的上游 |
 
 - 有上游时，域名原样交给上游，本地不解析。
 - 直连时**必须使用系统默认 DNS**，否则会绕过 fake-ip。禁止 `netgo` 构建标签、`PreferGo` 和自带 DNS。
@@ -126,9 +126,10 @@ CLI ─────────┼─ 本地 IPC（UDS / Named Pipe）─► 引
 - **有界队列：** 全局 32 MB，满则丢弃抓包内容并标记“已截断”。
 - **默认上限：** 单 body 10 MB，总量 2 GB。
 - **SSE：** 按事件记录偏移与到达时间。
-- **隐私：** 目录仅当前用户可读；默认退出即清除，保存会话需主动操作。
+- **隐私：** 目录仅当前用户可读；默认退出即清除，保存会话需主动操作（导出 HAR）。
 - **何时清除：** 仅限用户明确退出应用。以下情况不得清除：
-  - 异常崩溃后重启：会话目录带“运行中”标记，启动时发现残留标记即视为崩溃，保留并提示恢复。
+  - 异常崩溃后重启：会话目录带“运行中”标记，启动时发现残留标记且其引擎已不在，即视为崩溃，直接续用该会话并提示；崩溃时还没结束的请求会丢失。系统注销等信号退出也按此处理。
+  - 命令行 `run` / `serve` 的会话供 `shunt ls` 查看，不随退出清除；总量超过上限时从最旧的开始删。
   - macOS 仅关闭主窗口：应用仍在运行，不算退出。
 
 ### 3.6 `run` 模式
@@ -157,6 +158,9 @@ CLI ─────────┼─ 本地 IPC（UDS / Named Pipe）─► 引
 - **Map Local：** 匹配的请求直接返回本地文件，不访问服务器；可设状态码与 Content-Type。
 - **基础 Header Rewrite：** 对请求或响应 Header 增、删、改。只动 Header，因此不破坏流式透传。
 - 匹配条件：Method + URL（通配符）。规则按顺序执行，命中情况显示在记录上。
+- 地址不含 `*` 时须完全一致；规则里没写参数的，忽略请求的参数；可省略 `https://`。
+- 引擎记录的是改写之后的 Header。分帧与连接相关的 Header（`Content-Length` 等）不允许改。
+- 服务器连不上时，Map Local 仍会应答（此时只提供 HTTP/1.1）。规则存于数据目录的 `rules.json`，实现见 `engine/internal/rules`。
 - Body 改写、Map Remote、断点留在 v0.2。
 
 ### 3.8 来源程序识别
@@ -182,7 +186,7 @@ CLI ─────────┼─ 本地 IPC（UDS / Named Pipe）─► 引
 
 Go 与 Dart 的标准库都不直接支持 Named Pipe，Windows 通道以 C0 的验证结果为准。回环端口能被本机任何程序连接，安全性全靠令牌，只作最后退路。
 
-**协议：** 在通道上使用 HTTP + JSON，引擎侧由 `net/http` 提供，不新增依赖。实现见 `engine/internal/control`：
+**协议：** 在通道上使用 HTTP + JSON，引擎侧由 `net/http` 提供。实现见 `engine/internal/control`：
 
 | 接口 | 用途 |
 |---|---|
@@ -190,7 +194,15 @@ Go 与 Dart 的标准库都不直接支持 Named Pipe，Windows 通道以 C0 的
 | `GET /records?after=&offset=&limit=&q=&only=&host=&app=` | 取一页列表摘要；`only` 为 `json` / `stream` / `error`，`host`（含端口）与 `app` 须完全一致 |
 | `GET /groups?after=&q=&only=&host=&app=` | 符合过滤条件的请求按域名、来源程序计数，按字母排序，供侧栏使用；域名计数忽略 `host`，程序计数忽略 `app` |
 | `GET /records/{id}` | 单条记录的 Header 与元数据 |
-| `GET /records/{id}/request`、`…/response` | 以原始字节流返回 body，支持 `offset` / `limit`；`decode=1` 解开 gzip 与 deflate，解不开的编码写在 `X-Encoding` |
+| `GET /records/{id}/request`、`…/response` | 以原始字节流返回 body，支持 `offset` / `limit`；`decode=1` 解开 gzip、deflate、br 与 zstd，解不开的编码写在 `X-Encoding` |
+| `GET /records/{id}/messages?offset=&limit=` | SSE 事件或 WebSocket 消息，含到达时间；合并分片并解开 permessage-deflate，单条最多返回 64 KB |
+| `GET /har?…` | 把符合过滤条件的请求导出为 HAR 1.2 |
+| `GET` / `PUT /rules` | 读取、整体替换改包规则 |
+| `POST /replay` | 重新发送一条请求，返回新记录的编号。请求走引擎自己的代理端口，因此同样经过规则与上游并被抓取 |
+| `GET` / `PUT /settings` | 上游（`auto` / `direct` / 地址）与不解密的域名，存于 `settings.json` |
+| `POST /upstream/direct` | 上游失效时改为直连，仅本次有效 |
+| `GET /certificate` | 证书路径、指纹、到期时间、是否受信任 |
+| `DELETE /certificate/trust` | 取消信任；抓取所有应用时拒绝 |
 | `GET /events` | 引擎推送通知，如记录数变化、系统代理被改 |
 | `PUT /system-proxy` | 开关系统代理；证书未受信任时返回 412，除非带 `"untrusted": true` |
 | `POST /certificate/trust` | 请用户信任证书 |

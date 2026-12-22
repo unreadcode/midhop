@@ -78,6 +78,7 @@ type Record struct {
 	Error      string    `json:"error,omitempty"`
 	Req        Body      `json:"req"`
 	Resp       Body      `json:"resp"`
+	Rules      []string  `json:"rules,omitempty"` // names of the rules that changed it
 	Frames     []Frame   `json:"frames,omitempty"`
 	FramesLost int64     `json:"frames_lost,omitempty"`
 }
@@ -134,6 +135,68 @@ func Open(root string, lim Limits) (*Store, error) {
 	}
 	go s.loop()
 	return s, nil
+}
+
+// Reopen continues a session that an earlier engine left behind. Requests
+// that were still running then are lost.
+func Reopen(dir string, lim Limits) (*Store, error) {
+	idx, err := os.OpenFile(filepath.Join(dir, "index.jsonl"), os.O_RDWR|os.O_APPEND, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	s := &Store{Dir: dir, lim: lim, ch: make(chan item, 4096), closed: make(chan struct{}), index: idx, sizes: map[int]int64{}}
+	if err := s.reload(idx); err != nil {
+		idx.Close()
+		return nil, err
+	}
+	if err := s.rotate(); err != nil {
+		idx.Close()
+		return nil, err
+	}
+	go s.loop()
+	return s, nil
+}
+
+func (s *Store) reload(idx *os.File) error {
+	br := bufio.NewReaderSize(idx, 1<<20)
+	for {
+		line, err := br.ReadBytes('\n')
+		if err != nil && !errors.Is(err, io.EOF) {
+			return err
+		}
+		var r Record
+		// A crash can leave a partial last line, which the next one would join.
+		if err != nil || json.Unmarshal(line, &r) != nil || r.ID < 1 {
+			if err := idx.Truncate(s.idxOff); err != nil {
+				return err
+			}
+			break
+		}
+		for int64(len(s.slots)) < r.ID {
+			sl := new(slot)
+			sl.state.Store(&state{gone: true})
+			s.slots = append(s.slots, sl)
+		}
+		s.slots[r.ID-1].state.Store(&state{sum: r.summary(true), off: s.idxOff, n: len(line) - 1})
+		s.idxOff += int64(len(line))
+	}
+	es, err := os.ReadDir(s.Dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range es {
+		var n int
+		if _, err := fmt.Sscanf(e.Name(), "segment-%d.blob", &n); err != nil {
+			continue
+		}
+		fi, err := e.Info()
+		if err != nil {
+			return err
+		}
+		s.sizes[n], s.segNo = fi.Size(), max(s.segNo, n)
+		s.total += fi.Size()
+	}
+	return nil
 }
 
 // Close flushes everything queued, including every transaction that has ended.
