@@ -1,24 +1,25 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../engine/client.dart';
-import '../engine/curl.dart';
 import '../engine/format.dart';
 import '../engine/models.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
+import 'actions.dart';
 import 'body_view.dart';
+import 'commands.dart';
 import 'compose.dart';
 import 'copy_button.dart';
 import 'messages.dart';
 import 'palette.dart';
-import 'rules.dart';
 import 'segments.dart';
 import 'track.dart';
+import 'window.dart';
 
 enum _Tab { response, responseHeaders, request, requestHeaders, messages }
 
@@ -48,7 +49,32 @@ class _DetailPaneState extends State<DetailPane> {
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_key);
     unawaited(_load());
+  }
+
+  /// The tabs as they are now, for the keys.
+  List<_Tab> _tabs = const [];
+
+  bool _key(KeyEvent e) {
+    final i = tabOf(e);
+    if (i == null || i >= _tabs.length || !(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    _show(_tabs[i]);
+    return true;
+  }
+
+  void _show(_Tab tab) => setState(() {
+    _tab = tab;
+    // Streams remember which of their two views was wanted last.
+    if (_tabs.contains(_Tab.messages) && (tab == _Tab.response || tab == _Tab.messages)) {
+      _asMessages = tab == _Tab.messages;
+    }
+  });
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_key);
+    super.dispose();
   }
 
   @override
@@ -123,32 +149,8 @@ class _DetailPaneState extends State<DetailPane> {
     return host.isEmpty ? null : host;
   }
 
-  Future<void> _try(Future<void> Function(EngineClient client) work) async {
-    final client = widget.session.client;
-    if (client == null) return;
-    try {
-      await work(client);
-    } on EngineError catch (e) {
-      _say(e.message);
-    } on IOException {
-      // The session reports a lost engine.
-    }
-  }
-
-  void _say(String text) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-  }
-
-  Future<void> _dontDecrypt(String host) => _try((client) async {
-    final s = await client.settings();
-    await client.saveSettings(
-      Settings(upstream: s.upstream, passthrough: [...s.passthrough, if (!s.passthrough.contains(host)) host]),
-    );
-    if (mounted) _say(AppLocalizations.of(context).willNotDecrypt(host));
-  });
-
   Widget _actions(BuildContext context, Detail d) {
-    final t = AppLocalizations.of(context), p = Palette.of(context);
+    final t = AppLocalizations.of(context), p = Palette.of(context), a = RequestActions(context, widget.session);
     Widget action(String tip, IconData icon, VoidCallback run) => IconButton(
       tooltip: tip,
       icon: Icon(icon, size: 15, color: p.faint),
@@ -157,34 +159,24 @@ class _DetailPaneState extends State<DetailPane> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        action(t.resend, CupertinoIcons.arrow_clockwise, () => unawaited(_try((_) => resend(widget.session, d)))),
         action(
-          t.editResend,
+          '${t.resend}  ${Command.resend.keys}',
+          CupertinoIcons.arrow_clockwise,
+          () => unawaited(a.resendAll([d.id])),
+        ),
+        action(
+          '${t.editResend}  ${Command.editResend.keys}',
           CupertinoIcons.square_pencil,
           () => unawaited(compose(context, widget.session, from: d, body: _request)),
         ),
         action(t.mapThis, CupertinoIcons.doc_on_clipboard, () {
-          final url = d.url.split('?').first;
           unawaited(
-            showRules(
-              context,
-              widget.session,
-              add: Rule(url: url, method: d.method),
-            ),
+            hasFileDialogs ? a.answerFromCopy(d.id) : a.addRule(Rule(url: withoutQuery(d.url), method: d.method)),
           );
         }),
         CopyButton(
-          () => toCurl(
-            method: d.method,
-            url: d.url,
-            headers: [
-              for (final h in fieldsToSend(d, parseHeaders(d.requestHeader)))
-                // The body below is what it held before it was compressed.
-                if (h.$1.toLowerCase() != 'content-encoding' || (_request?.encoding ?? '').isNotEmpty) h,
-            ],
-            body: editableBody(d.request, _request),
-          ),
-          tooltip: t.copyCurl,
+          () => curlOf(d, _request),
+          tooltip: '${t.copyCurl}  ${Command.copyCurl.keys}',
           icon: CupertinoIcons.chevron_left_slash_chevron_right,
         ),
       ],
@@ -207,6 +199,17 @@ class _DetailPaneState extends State<DetailPane> {
       _Tab.response when streams && _asMessages => _Tab.messages,
       _ => _tab,
     };
+    final tabs = [
+      if (streams) (_Tab.messages, socket ? t.messages : t.events),
+      (_Tab.response, t.response),
+      (_Tab.responseHeaders, t.responseHeaders),
+      (_Tab.request, t.request),
+      (_Tab.requestHeaders, t.requestHeaders),
+    ];
+    _tabs = [
+      if (d.kind != 'event')
+        for (final (tab, _) in tabs) tab,
+    ];
     final (_, path) = splitUrl(d.url);
     final color = signalColor(p, status: d.status, failed: d.error.isNotEmpty, done: d.done);
     return LayoutBuilder(
@@ -267,6 +270,16 @@ class _DetailPaneState extends State<DetailPane> {
                       minLines: 1,
                     ),
                   ),
+                  if (d.sentTo.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6, right: 6),
+                      child: SelectableText(
+                        t.sentTo(d.sentTo),
+                        maxLines: 2,
+                        minLines: 1,
+                        style: Type.small.copyWith(color: p.accent),
+                      ),
+                    ),
                   if (d.error.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 6, right: 6),
@@ -278,7 +291,10 @@ class _DetailPaneState extends State<DetailPane> {
                       ),
                     ),
                   if (_refusedHost(d) case final host?)
-                    TextButton(onPressed: () => unawaited(_dontDecrypt(host)), child: Text(t.dontDecrypt(host))),
+                    TextButton(
+                      onPressed: () => unawaited(RequestActions(context, widget.session).dontDecrypt(host)),
+                      child: Text(t.dontDecrypt(host)),
+                    ),
                   if (d.rules.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 6, right: 6),
@@ -302,6 +318,7 @@ class _DetailPaneState extends State<DetailPane> {
                           _Fact(t.waited, formatTime(d.firstByte > Duration.zero ? d.firstByte : d.duration)),
                           if (d.firstByte > Duration.zero) _Fact(t.receivedIn, formatTime(d.duration - d.firstByte)),
                           if (d.proto.isNotEmpty) _Fact(t.protocol, d.proto),
+                          if (d.start case final start?) _Fact(t.started, formatClock(start)),
                         ],
                       ),
                     ),
@@ -318,22 +335,7 @@ class _DetailPaneState extends State<DetailPane> {
                 ),
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: Segments(
-                    options: [
-                      if (streams) (_Tab.messages, socket ? t.messages : t.events),
-                      (_Tab.response, t.response),
-                      (_Tab.responseHeaders, t.responseHeaders),
-                      (_Tab.request, t.request),
-                      (_Tab.requestHeaders, t.requestHeaders),
-                    ],
-                    selected: tab,
-                    onSelect: (value) => setState(() {
-                      _tab = value;
-                      if (value == _Tab.response || value == _Tab.messages) {
-                        if (streams) _asMessages = value == _Tab.messages;
-                      }
-                    }),
-                  ),
+                  child: Segments(options: tabs, selected: tab, onSelect: _show),
                 ),
               ),
               Expanded(

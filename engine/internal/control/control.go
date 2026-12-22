@@ -244,12 +244,12 @@ func (e *Engine) records(w http.ResponseWriter, r *http.Request) {
 	after, err1 := number(r, "after", 0)
 	offset, err2 := number(r, "offset", 0)
 	limit, err3 := number(r, "limit", 100)
-	if err := errors.Join(err1, err2, err3); err != nil {
+	find, err4 := number(r, "find", 0)
+	if err := errors.Join(err1, err2, err3, err4); err != nil {
 		fail(w, http.StatusBadRequest, err)
 		return
 	}
-	page, total, searching := e.Store.Page(filter(r, after), int(offset), int(min(limit, maxPage)))
-	send(w, map[string]any{"total": total, "records": page, "searching": searching})
+	send(w, e.Store.Page(filter(r, after), int(offset), int(min(limit, maxPage)), find))
 }
 
 func filter(r *http.Request, after int64) capture.Filter {

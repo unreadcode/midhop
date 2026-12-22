@@ -23,7 +23,7 @@
   "directly": "connecting directly",
   "allRequests": "All requests",
   "hosts": "Hosts",
-  "filterHint": "Filter by address, method or status",
+  "filterHint": "Filter: words, status:4xx, body:…",
   "all": "All",
   "json": "JSON",
   "streams": "Streams",
@@ -145,7 +145,7 @@
   "bodyReplace": "Write a new one",
   "bodyCut": "The original body was not kept completely. Enter it here if the server needs it.",
   "rules": "Rules",
-  "rulesEmpty": "Rules answer requests from a local file, or change their headers.",
+  "rulesEmpty": "Rules change what matching requests get or where they go.",
   "addLocal": "Answer from a file",
   "addHeader": "Change a header",
   "mapThis": "Answer from a file…",
@@ -274,5 +274,108 @@
   "nextMatch": "Next match",
   "previousMatch": "Previous match",
   "fold": "Collapse",
-  "unfold": "Expand"
+  "unfold": "Expand",
+  "filterKey": "Filter the list",
+  "copyUrl": "Copy address",
+  "copyResponse": "Copy response",
+  "markKey": "Mark or unmark",
+  "mark": "Mark",
+  "unmark": "Remove mark",
+  "markedOnes": "Marked",
+  "compare": "Compare",
+  "compareHelp": "Choose two requests to compare them",
+  "noDifference": "No difference",
+  "sameLines": "{count} equal lines",
+  "@sameLines": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "selectAll": "Select all",
+  "pauseKey": "Pause or resume recording",
+  "pause": "Pause recording",
+  "resume": "Resume recording",
+  "pausedNow": "Recording is paused",
+  "searching": "Searching content…",
+  "shortcuts": "Keyboard shortcuts",
+  "tabsKey": "Switch the view of a request",
+  "moveKey": "Move through the list",
+  "pickKey": "With a click: choose several requests",
+  "escapeKey": "Close the request",
+  "requestCount": "{count, plural, =1{1 request} other{{count} requests}}",
+  "@requestCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chosenCount": "{count} of {total} chosen",
+  "@chosenCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "toNewest": "Go to newest",
+  "exportChosen": "Export chosen as HAR…",
+  "saveResponse": "Response content…",
+  "showOnly": "Show only {name}",
+  "@showOnly": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "hideAll": "Hide {name}",
+  "@hideAll": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "newRule": "New rule",
+  "answerFromCopy": "Save this response and edit it…",
+  "addRemote": "Send to another address",
+  "addBlock": "Block",
+  "addSlow": "Slow down",
+  "addNoCache": "Turn off caching",
+  "newAddress": "New address",
+  "remoteHelp": "Without a path, the request keeps its own. If both addresses end in “*”, only the part before it is replaced.",
+  "blockHelp": "Leave it empty to close the connection without an answer.",
+  "delayMs": "Delay (ms)",
+  "rateKbs": "Speed of the response (kB/s)",
+  "unlimited": "No limit",
+  "noCacheHelp": "The server sends everything again each time, and the program keeps nothing.",
+  "sentTo": "Sent to {address}",
+  "@sentTo": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "started": "Started",
+  "notText": "This content is not text",
+  "helpHost": "Host",
+  "helpPath": "Path and parameters",
+  "helpStatus": "404, 4xx, >=400",
+  "helpMethod": "GET, POST",
+  "helpType": "Kind of response, such as json",
+  "helpApp": "Program that asked",
+  "helpSize": ">10k, <1m",
+  "helpTime": ">1s, <200ms",
+  "helpBody": "Text in the content of either side",
+  "helpHeader": "Text in the headers of either side",
+  "helpIs": "marked, changed, error, running",
+  "helpProto": "HTTP version",
+  "helpUrl": "Whole address. A “-” in front excludes."
 }

@@ -36,6 +36,47 @@ String formatTime(Duration d) {
   return (host, end < 0 ? '' : url.substring(end));
 }
 
+/// The host, with the port unless it is the usual one.
+String hostOf(String url) => splitUrl(url).$1;
+
+String hostWithoutPort(String host) => host.replaceFirst(RegExp(r':\d+$'), '');
+
+/// The value of Content-Type in a header block, or empty.
+String contentType(String header) =>
+    parseHeaders(header).where((h) => h.$1.toLowerCase() == 'content-type').firstOrNull?.$2 ?? '';
+
+/// The time of day, to the millisecond.
+String formatClock(DateTime t) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(t.hour)}:${two(t.minute)}:${two(t.second)}.${t.millisecond.toString().padLeft(3, '0')}';
+}
+
+String decodeText(Uint8List bytes) => utf8.decode(bytes, allowMalformed: true);
+
+/// A name for saving what an address returned.
+String fileName(String url, String type) {
+  final (host, rest) = splitUrl(url);
+  final path = rest.split(RegExp('[?#]')).first;
+  var name = path.split('/').lastWhere((p) => p.isNotEmpty, orElse: () => host);
+  name = name.replaceAll(RegExp(r'[^\w.\-]+'), '_');
+  if (name.length > 80) name = name.substring(0, 80);
+  if (name.contains('.') && name != host) return name;
+  final media = type.split(';').first.trim().toLowerCase();
+  final ending = switch (media) {
+    _ when media.endsWith('json') => 'json',
+    'text/html' => 'html',
+    'text/css' => 'css',
+    'text/plain' => 'txt',
+    'image/jpeg' => 'jpg',
+    'image/svg+xml' => 'svg',
+    _ when media.endsWith('javascript') => 'js',
+    _ when media.endsWith('xml') => 'xml',
+    _ when media.startsWith('image/') => media.substring(6),
+    _ => 'bin',
+  };
+  return '$name.$ending';
+}
+
 List<(String, String)> parseHeaders(String block) => [
   for (final line in const LineSplitter().convert(block))
     if (line.startsWith(':'))

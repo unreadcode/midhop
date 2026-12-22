@@ -109,7 +109,7 @@ void main() {
       final base = 'http://127.0.0.1:${server.port}';
       await client.saveRules([
         Rule(name: 'mock', url: '$base/mock', file: file.path, status: 201),
-        Rule(name: 'head', local: false, url: '*', response: true, field: 'X-Added', value: 'yes'),
+        Rule(name: 'head', kind: RuleKind.header, url: '*', response: true, field: 'X-Added', value: 'yes'),
       ]);
       expect([for (final r in await client.rules()) r.name], ['mock', 'head']);
       await expectLater(client.saveRules([Rule(url: '*', file: 'relative')]), throwsA(isA<EngineError>()));

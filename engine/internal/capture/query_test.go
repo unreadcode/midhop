@@ -88,8 +88,8 @@ func ids(page []Summary) string {
 func find(t *testing.T, s *Store, q string) string {
 	t.Helper()
 	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(2 * time.Millisecond) {
-		if page, _, searching := s.Page(Filter{Terms: Parse(q)}, 0, 1000); !searching {
-			return ids(page)
+		if p := s.Page(Filter{Terms: Parse(q)}, 0, 1000, 0); !p.Searching {
+			return ids(p.Records)
 		}
 	}
 	t.Fatalf("%q: the search does not end", q)
@@ -166,6 +166,14 @@ func TestSort(t *testing.T) {
 		if got := ids(page); got != want || total != 4 {
 			t.Errorf("%q: got %q", sort, got)
 		}
+	}
+	for id, want := range map[int64]int{3: 3, 2: 0, 9: -1, 0: -1} {
+		if p := s.Page(Filter{Sort: "status"}, 1, 1, id); p.Index != want {
+			t.Errorf("record %d is at %d, want %d", id, p.Index, want)
+		}
+	}
+	if p := s.Page(Filter{Terms: Parse("/300")}, 0, 1, 3); p.Index != 1 {
+		t.Errorf("found at %d", p.Index)
 	}
 	if page, total := s.List(Filter{Sort: "status"}, 1, 2); ids(page) != "4 1" || total != 4 {
 		t.Errorf("second page: %v", ids(page))

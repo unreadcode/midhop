@@ -13,6 +13,15 @@ import 'segments.dart';
 import 'sheet.dart';
 import 'window.dart';
 
+String ruleName(AppLocalizations t, RuleKind k) => switch (k) {
+  RuleKind.local => t.addLocal,
+  RuleKind.remote => t.addRemote,
+  RuleKind.block => t.addBlock,
+  RuleKind.slow => t.addSlow,
+  RuleKind.noCache => t.addNoCache,
+  RuleKind.header => t.addHeader,
+};
+
 /// Opens the list of rules, with [add] as a new one at its end.
 Future<void> showRules(BuildContext context, EngineSession session, {Rule? add}) async {
   final client = session.client;
@@ -113,8 +122,17 @@ class _RulesSheetState extends State<RulesSheet> {
                   padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
                   child: Row(
                     children: [
-                      tool(t.addLocal, CupertinoIcons.doc_on_clipboard, () => _add(Rule())),
-                      tool(t.addHeader, CupertinoIcons.text_badge_plus, () => _add(Rule(local: false))),
+                      MenuAnchor(
+                        menuChildren: [
+                          for (final k in RuleKind.values)
+                            MenuItemButton(
+                              onPressed: () => _add(Rule(kind: k)),
+                              child: Text(ruleName(t, k)),
+                            ),
+                        ],
+                        builder: (_, menu, _) =>
+                            tool(t.newRule, CupertinoIcons.plus, () => menu.isOpen ? menu.close() : menu.open()),
+                      ),
                       const Spacer(),
                       tool(t.moveUp, CupertinoIcons.arrow_up, _at > 0 && rule != null ? () => _move(-1) : null),
                       tool(t.moveDown, CupertinoIcons.arrow_down, _at + 1 < _rules.length ? () => _move(1) : null),
@@ -148,8 +166,11 @@ class _RulesSheetState extends State<RulesSheet> {
                             style: TextStyle(color: p.faint),
                           ),
                           const SizedBox(height: 12),
-                          TextButton(onPressed: () => _add(Rule()), child: Text(t.addLocal)),
-                          TextButton(onPressed: () => _add(Rule(local: false)), child: Text(t.addHeader)),
+                          for (final k in RuleKind.values)
+                            TextButton(
+                              onPressed: () => _add(Rule(kind: k)),
+                              child: Text(ruleName(t, k)),
+                            ),
                         ],
                       ),
                     ),
@@ -188,7 +209,7 @@ class _RulesSheetState extends State<RulesSheet> {
                       style: TextStyle(color: r.on ? p.ink : p.faint),
                     ),
                     Text(
-                      r.local ? t.addLocal : t.addHeader,
+                      ruleName(t, r.kind),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Type.caption.copyWith(color: p.faint),
@@ -238,10 +259,13 @@ class _RuleFormState extends State<_RuleForm> {
   late final _type = TextEditingController(text: r.type);
   late final _field = TextEditingController(text: r.field);
   late final _value = TextEditingController(text: r.value);
+  late final _to = TextEditingController(text: r.to);
+  late final _delay = TextEditingController(text: r.delay == 0 ? '' : '${r.delay}');
+  late final _rate = TextEditingController(text: r.rate == 0 ? '' : '${r.rate}');
 
   @override
   void dispose() {
-    for (final c in [_name, _method, _url, _file, _status, _type, _field, _value]) {
+    for (final c in [_name, _method, _url, _file, _status, _type, _field, _value, _to, _delay, _rate]) {
       c.dispose();
     }
     super.dispose();
@@ -278,6 +302,13 @@ class _RuleFormState extends State<_RuleForm> {
       widget.changed();
     }
 
+    // What is not a number becomes one that the engine refuses, so that it says so.
+    int number(String v) => v.isEmpty ? 0 : int.tryParse(v) ?? -1;
+    Widget note(String text) => Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Text(text, style: Type.small.copyWith(color: Palette.of(context).faint)),
+    );
+
     const gap = SizedBox(height: 12), space = SizedBox(width: 10);
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
@@ -298,52 +329,65 @@ class _RuleFormState extends State<_RuleForm> {
           ],
         ),
         gap,
-        if (r.local) ...[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(child: field(hasFileDialogs ? t.file : t.openFile, _file, (v) => r.file = v, mono: true)),
-              if (hasFileDialogs) ...[space, TextButton(onPressed: () => unawaited(_pick()), child: Text(t.choose))],
-            ],
-          ),
-          gap,
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              SizedBox(
-                width: 120,
-                child: field(
-                  t.statusCode,
-                  _status,
-                  (v) => r.status = v.isEmpty ? 0 : int.tryParse(v) ?? -1,
-                  hint: '200',
+        ...switch (r.kind) {
+          RuleKind.local => [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(child: field(hasFileDialogs ? t.file : t.openFile, _file, (v) => r.file = v, mono: true)),
+                if (hasFileDialogs) ...[space, TextButton(onPressed: () => unawaited(_pick()), child: Text(t.choose))],
+              ],
+            ),
+            gap,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                SizedBox(width: 120, child: field(t.statusCode, _status, (v) => r.status = number(v), hint: '200')),
+                space,
+                Expanded(child: field(t.contentType, _type, (v) => r.type = v, hint: t.byFile)),
+              ],
+            ),
+          ],
+          RuleKind.remote => [
+            field(t.newAddress, _to, (v) => r.to = v, hint: 'http://localhost:3000', mono: true),
+            note(t.remoteHelp),
+          ],
+          RuleKind.block => [
+            SizedBox(width: 120, child: field(t.statusCode, _status, (v) => r.status = number(v), hint: '403')),
+            note(t.blockHelp),
+          ],
+          RuleKind.slow => [
+            Row(
+              children: [
+                Expanded(child: field(t.delayMs, _delay, (v) => r.delay = number(v), hint: '0')),
+                space,
+                Expanded(child: field(t.rateKbs, _rate, (v) => r.rate = number(v), hint: t.unlimited)),
+              ],
+            ),
+          ],
+          RuleKind.noCache => [note(t.noCacheHelp)],
+          RuleKind.header => [
+            Wrap(
+              spacing: 16,
+              runSpacing: 12,
+              children: [
+                Segments(
+                  options: [(false, t.request), (true, t.response)],
+                  selected: r.response,
+                  onSelect: (v) => choose(() => r.response = v),
                 ),
-              ),
-              space,
-              Expanded(child: field(t.contentType, _type, (v) => r.type = v, hint: t.byFile)),
-            ],
-          ),
-        ] else ...[
-          Wrap(
-            spacing: 16,
-            runSpacing: 12,
-            children: [
-              Segments(
-                options: [(false, t.request), (true, t.response)],
-                selected: r.response,
-                onSelect: (v) => choose(() => r.response = v),
-              ),
-              Segments(
-                options: [('set', t.opSet), ('add', t.opAdd), ('remove', t.opRemove)],
-                selected: r.op,
-                onSelect: (v) => choose(() => r.op = v),
-              ),
-            ],
-          ),
-          gap,
-          field(t.fieldName, _field, (v) => r.field = v, hint: 'Authorization', mono: true),
-          if (r.op != 'remove') ...[gap, field(t.fieldValue, _value, (v) => r.value = v, mono: true)],
-        ],
+                Segments(
+                  options: [('set', t.opSet), ('add', t.opAdd), ('remove', t.opRemove)],
+                  selected: r.op,
+                  onSelect: (v) => choose(() => r.op = v),
+                ),
+              ],
+            ),
+            gap,
+            field(t.fieldName, _field, (v) => r.field = v, hint: 'Authorization', mono: true),
+            if (r.op != 'remove') ...[gap, field(t.fieldValue, _value, (v) => r.value = v, mono: true)],
+          ],
+        },
       ],
     );
   }

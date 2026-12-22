@@ -26,7 +26,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: 'record $id');
       }
-      s.fake.kept = [Rule(name: 'a'), Rule(url: '*', local: false)];
+      s.fake.kept = [Rule(name: 'a'), Rule(url: '*', kind: RuleKind.header)];
       for (final icon in [CupertinoIcons.plus, CupertinoIcons.slider_horizontal_3, CupertinoIcons.gear_alt]) {
         await tester.tap(find.byIcon(icon));
         await tester.pumpAndSettle();
@@ -40,7 +40,7 @@ void main() {
 
   testWidgets('a captured request is sent again as it was', (tester) async {
     final s = await open(tester, 2);
-    await tester.tap(find.byTooltip('Send again'));
+    await tester.tap(tip('Send again'));
     await tester.pumpAndSettle();
     expect(s.fake.sent.single, {
       'method': 'POST',
@@ -54,7 +54,7 @@ void main() {
 
   testWidgets('a request can be changed before it is sent', (tester) async {
     final s = await open(tester, 2);
-    await tester.tap(find.byTooltip('Edit and send again'));
+    await tester.tap(tip('Edit and send again'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).at(2), 'https://api.example.com/refused');
     await tester.tap(find.text('Send'));
@@ -76,7 +76,7 @@ void main() {
       return call.method == 'Clipboard.getData' ? {'text': "curl https://a.test/p -H 'X: 1' -d hello"} : null;
     });
     final s = await open(tester, 1);
-    await tester.tap(find.byTooltip('New request'));
+    await tester.tap(tip('New request'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Paste curl command'));
     await tester.pumpAndSettle();
@@ -93,7 +93,7 @@ void main() {
 
   testWidgets('a rule starts from a captured request', (tester) async {
     final s = await open(tester, 1);
-    await tester.tap(find.byTooltip('Answer from a file…'));
+    await tester.tap(tip('Answer from a file…'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.descendant(of: find.byType(Dialog), matching: find.byType(TextField)).at(3),
@@ -107,16 +107,16 @@ void main() {
 
   testWidgets('rules can be reordered and removed', (tester) async {
     final s = await open(tester, 1);
-    s.fake.kept = [Rule(name: 'one'), Rule(name: 'two', local: false), Rule(name: 'three')];
-    await tester.tap(find.byTooltip('Rules'));
+    s.fake.kept = [Rule(name: 'one'), Rule(name: 'two', kind: RuleKind.header), Rule(name: 'three')];
+    await tester.tap(tip('Rules'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('two'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Move up'));
+    await tester.tap(tip('Move up'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('three'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Delete'));
+    await tester.tap(tip('Delete'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
@@ -151,7 +151,7 @@ void main() {
 
   testWidgets('settings keep what was not changed', (tester) async {
     final s = await open(tester, 1);
-    await tester.tap(find.byTooltip('Settings'));
+    await tester.tap(tip('Settings'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Address').last);
     await tester.pumpAndSettle();
@@ -169,7 +169,7 @@ void main() {
       return call.method == 'Clipboard.getData' ? {'text': command} : null;
     });
     final s = await open(tester, 1);
-    await tester.tap(find.byTooltip('New request'));
+    await tester.tap(tip('New request'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).at(2), command);
     await tester.pumpAndSettle();
@@ -181,17 +181,17 @@ void main() {
   testWidgets('dialogs keep what was typed when the engine is gone', (tester) async {
     final s = await open(tester, 1);
     s.fake.kept = [Rule(name: 'mine')];
-    for (final (tip, button) in [('New request', 'Send'), ('Rules', 'Save'), ('Settings', 'Save')]) {
+    for (final (name, button) in [('New request', 'Send'), ('Rules', 'Save'), ('Settings', 'Save')]) {
       s.fake.gone = false;
-      await tester.tap(find.byTooltip(tip));
+      await tester.tap(tip(name));
       await tester.pumpAndSettle();
       s.fake.gone = true;
       await tester.tapAt(const Offset(5, 5)); // beside the dialog
       await tester.pumpAndSettle();
       await tester.tap(find.text(button));
       await tester.pumpAndSettle();
-      expect(find.byType(Dialog), findsOneWidget, reason: tip);
-      expect(find.text('The engine is not running'), findsOneWidget, reason: tip);
+      expect(find.byType(Dialog), findsOneWidget, reason: name);
+      expect(find.text('The engine is not running'), findsOneWidget, reason: name);
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(find.byType(Dialog), findsNothing);
@@ -201,7 +201,7 @@ void main() {
   testWidgets('saving twice or cancelling meanwhile closes only the dialog', (tester) async {
     final s = await open(tester, 1);
     s.fake.delay = const Duration(milliseconds: 100);
-    await tester.tap(find.byTooltip('Rules'));
+    await tester.tap(tip('Rules'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save'));
     await tester.pump(const Duration(milliseconds: 50));
@@ -210,7 +210,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 60));
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsNothing);
-    expect(find.byTooltip('Rules'), findsOneWidget);
+    expect(tip('Rules'), findsOneWidget);
   });
 
   testWidgets('a record whose body is gone still shows its headers', (tester) async {

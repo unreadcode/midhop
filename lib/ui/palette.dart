@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 /// All colours of the app. Neutral like a system utility: grey around the
@@ -21,6 +22,10 @@ class Palette extends ThemeExtension<Palette> {
     required this.codeText,
     required this.codeValue,
     required this.found,
+    required this.removed,
+    required this.removedWord,
+    required this.added,
+    required this.addedWord,
   });
 
   // Every text colour reaches a contrast of 4.5 on chrome, sheet and selection.
@@ -42,6 +47,10 @@ class Palette extends ThemeExtension<Palette> {
     codeText: Color(0xFF0B6E75),
     codeValue: Color(0xFF0A60D0),
     found: Color(0xFFFFE9A3),
+    removed: Color(0xFFFDEEEC),
+    removedWord: Color(0xFFF9CFCA),
+    added: Color(0xFFEAF6ED),
+    addedWord: Color(0xFFBFE5CA),
   );
 
   static const dark = Palette(
@@ -62,6 +71,10 @@ class Palette extends ThemeExtension<Palette> {
     codeText: Color(0xFF7FD1C9),
     codeValue: Color(0xFF8DBEFF),
     found: Color(0xFF574500),
+    removed: Color(0xFF3A2523),
+    removedWord: Color(0xFF66302B),
+    added: Color(0xFF1F3527),
+    addedWord: Color(0xFF285C3B),
   );
 
   /// The surface of the sidebar and the toolbar.
@@ -81,6 +94,10 @@ class Palette extends ThemeExtension<Palette> {
 
   /// Behind the places a search found.
   final Color found;
+
+  /// Behind lines that differ in a comparison, and behind the part of them
+  /// that does.
+  final Color removed, removedWord, added, addedWord;
   final Color ink, faint, line, accent, onAccent, selection, success, warning, danger;
 
   static Palette of(BuildContext context) => Theme.of(context).extension<Palette>()!;
@@ -94,10 +111,12 @@ class Palette extends ThemeExtension<Palette> {
 
 /// All sizes that more than one place uses, in logical pixels.
 abstract final class Sizes {
-  static const sidebar = 212.0;
   static const toolbar = 52.0;
   static const row = 30.0;
   static const header = 28.0;
+
+  /// The line under the list.
+  static const footer = 30.0;
 
   /// Height of fields, segments and sidebar entries.
   static const control = 28.0;
@@ -156,6 +175,34 @@ ThemeData buildTheme(Brightness brightness) {
     dialogTheme: const DialogThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
     ),
+    // A line instead of a shadow sets menus off from what is below them.
+    menuTheme: MenuThemeData(
+      submenuIcon: WidgetStatePropertyAll(Icon(CupertinoIcons.chevron_right, size: 10, color: p.faint)),
+      style: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(p.sheet),
+        elevation: const WidgetStatePropertyAll(0),
+        padding: const WidgetStatePropertyAll(EdgeInsets.all(5)),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: Sizes.radius,
+            side: BorderSide(color: p.line),
+          ),
+        ),
+      ),
+    ),
+    menuButtonTheme: MenuButtonThemeData(
+      style: ButtonStyle(
+        visualDensity: VisualDensity.standard,
+        minimumSize: const WidgetStatePropertyAll(Size(180, 26)),
+        maximumSize: const WidgetStatePropertyAll(Size(360, 26)),
+        padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10)),
+        shape: const WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: Sizes.innerRadius)),
+        textStyle: WidgetStatePropertyAll(base.textTheme.bodyMedium!.merge(Type.body)),
+        foregroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.disabled) ? p.faint : p.ink),
+        overlayColor: WidgetStatePropertyAll(p.accent.withValues(alpha: .14)),
+      ),
+    ),
+    snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating, width: 420),
     tooltipTheme: const TooltipThemeData(waitDuration: Duration(milliseconds: 500)),
   );
 }

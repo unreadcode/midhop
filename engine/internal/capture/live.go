@@ -283,39 +283,51 @@ func (s *Store) all() []*slot {
 // List returns one page of the matching records and how many match in total.
 // limit 0 only counts.
 func (s *Store) List(f Filter, offset, limit int) (page []Summary, total int) {
-	page, total, _ = s.Page(f, offset, limit)
-	return page, total
+	p := s.Page(f, offset, limit, 0)
+	return p.Records, p.Total
 }
 
-// Page is List, and also tells whether more may turn up because the content of
-// some records is still being searched.
-func (s *Store) Page(f Filter, offset, limit int) (page []Summary, total int, searching bool) {
-	page = []Summary{}
+// Page is a part of a list.
+type Page struct {
+	Records []Summary `json:"records"`
+	Total   int       `json:"total"`
+	// Searching tells that more may turn up, because the content of some
+	// records is still being searched.
+	Searching bool `json:"searching"`
+	// Index is where the record that was asked for stands in the whole list,
+	// or -1.
+	Index int `json:"index"`
+}
+
+// Page returns records from offset on, and finds the place of one record.
+func (s *Store) Page(f Filter, offset, limit int, find int64) Page {
+	p := Page{Records: []Summary{}, Index: -1}
 	add := func(sum *Summary, mark bool) {
-		page = append(page, *sum)
-		page[len(page)-1].Marked = mark
+		if sum.ID == find {
+			p.Index = p.Total
+		}
+		if p.Total >= offset && len(p.Records) < limit {
+			p.Records = append(p.Records, *sum)
+			p.Records[len(p.Records)-1].Marked = mark
+		}
+		p.Total++
 	}
 	compare := order(f.Sort)
 	if compare == nil {
-		searching = s.chosen(f, func(sum *Summary, mark bool) {
-			if total >= offset && len(page) < limit {
-				add(sum, mark)
-			}
-			total++
-		})
-		return page, total, searching
+		p.Searching = s.chosen(f, add)
+		return p
 	}
 	type entry struct {
 		sum  *Summary
 		mark bool
 	}
 	var all []entry
-	searching = s.chosen(f, func(sum *Summary, mark bool) { all = append(all, entry{sum, mark}) })
+	p.Searching = s.chosen(f, func(sum *Summary, mark bool) { all = append(all, entry{sum, mark}) })
 	slices.SortFunc(all, func(a, b entry) int { return cmp.Or(compare(a.sum, b.sum), cmp.Compare(a.sum.ID, b.sum.ID)) })
-	for _, e := range all[min(offset, len(all)):min(offset+limit, len(all))] {
+	for _, e := range all {
 		add(e.sum, e.mark)
 	}
-	return page, len(all), searching
+	return p
 }
 
 // order returns nil for the order of arrival.

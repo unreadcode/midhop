@@ -8,6 +8,8 @@ class Summary {
       kind = j['kind'] as String,
       method = j['method'] as String? ?? '',
       url = j['url'] as String,
+      changed = j['changed'] as bool? ?? false,
+      marked = j['marked'] as bool? ?? false,
       status = j['status'] as int? ?? 0,
       type = j['type'] as String? ?? '',
       size = j['resp_size'] as int,
@@ -31,6 +33,12 @@ class Summary {
 
   /// The program that asked, or empty.
   final String app;
+
+  /// By a rule.
+  final bool changed;
+
+  /// By the user.
+  final bool marked;
 }
 
 /// What was kept of a request or response body.
@@ -83,17 +91,33 @@ class Message {
   };
 }
 
-/// Answers requests from a file, or changes a header field.
+/// What a rule does. The names are the engine's.
+enum RuleKind {
+  local('map_local'),
+  remote('map_remote'),
+  block('block'),
+  slow('slow'),
+  noCache('no_cache'),
+  header('header');
+
+  const RuleKind(this.wire);
+  final String wire;
+}
+
+/// Changes chosen requests or their answers.
 class Rule {
   Rule({
     this.name = '',
     this.on = true,
-    this.local = true,
+    this.kind = RuleKind.local,
     this.method = '',
     this.url = '',
     this.file = '',
     this.status = 0,
     this.type = '',
+    this.to = '',
+    this.delay = 0,
+    this.rate = 0,
     this.response = false,
     this.op = 'set',
     this.field = '',
@@ -103,12 +127,15 @@ class Rule {
   Rule.fromJson(Map<String, dynamic> j)
     : name = j['name'] as String? ?? '',
       on = j['on'] as bool? ?? false,
-      local = j['kind'] == 'map_local',
+      kind = RuleKind.values.firstWhere((k) => k.wire == j['kind']),
       method = j['method'] as String? ?? '',
       url = j['url'] as String? ?? '',
       file = j['file'] as String? ?? '',
       status = j['status'] as int? ?? 0,
       type = j['type'] as String? ?? '',
+      to = j['to'] as String? ?? '',
+      delay = j['delay_ms'] as int? ?? 0,
+      rate = j['rate_kbs'] as int? ?? 0,
       response = j['response'] as bool? ?? false,
       op = j['op'] as String? ?? 'set',
       field = j['field'] as String? ?? '',
@@ -117,10 +144,20 @@ class Rule {
   String name, method, url;
   bool on;
 
-  /// Whether it answers from [file]. Otherwise it changes [field].
-  final bool local;
+  final RuleKind kind;
+
+  /// To answer from [file], with [status] and [type] if they are given. 0 is
+  /// 200 there, and hangs up for a rule that blocks.
   String file, type;
   int status;
+
+  /// The address to send to instead.
+  String to;
+
+  /// In milliseconds, and in kB per second or 0 for no limit.
+  int delay, rate;
+
+  /// To change a [field] of the response, not of the request.
   bool response;
 
   /// "set", "add" or "remove".
@@ -130,18 +167,16 @@ class Rule {
   Map<String, dynamic> toJson() => {
     'name': name,
     'on': on,
-    'kind': local ? 'map_local' : 'header',
+    'kind': kind.wire,
     'method': method,
     'url': url,
-    if (local) ...{
-      'file': file,
-      'status': status,
-      'type': type,
-    } else ...{
-      'response': response,
-      'op': op,
-      'field': field,
-      'value': op == 'remove' ? '' : value,
+    ...switch (kind) {
+      RuleKind.local => {'file': file, 'status': status, 'type': type},
+      RuleKind.remote => {'to': to},
+      RuleKind.block => {'status': status},
+      RuleKind.slow => {'delay_ms': delay, 'rate_kbs': rate},
+      RuleKind.noCache => const {},
+      RuleKind.header => {'response': response, 'op': op, 'field': field, 'value': op == 'remove' ? '' : value},
     },
   };
 }
@@ -191,7 +226,9 @@ class Detail {
       duration = Duration(microseconds: j['duration_us'] as int),
       request = BodyInfo.fromJson(j['req'] as Map<String, dynamic>),
       response = BodyInfo.fromJson(j['resp'] as Map<String, dynamic>),
-      rules = (j['rules'] as List? ?? const []).cast<String>();
+      rules = (j['rules'] as List? ?? const []).cast<String>(),
+      sentTo = j['sent_to'] as String? ?? '',
+      start = DateTime.tryParse(j['start'] as String? ?? '')?.toLocal();
 
   final int id;
   final String kind;
@@ -212,6 +249,10 @@ class Detail {
 
   /// The names of the rules that changed it.
   final List<String> rules;
+
+  /// The address that a rule put in place of [url], or empty.
+  final String sentTo;
+  final DateTime? start;
 }
 
 class EngineStatus {
@@ -222,6 +263,7 @@ class EngineStatus {
       upstream = j['upstream'] as String,
       upstreamDown = j['upstream_down'] as bool? ?? false,
       restored = j['restored'] as int? ?? 0,
+      paused = j['paused'] as bool? ?? false,
       systemProxy = j['system_proxy'] as String;
 
   final int protocol;
@@ -237,14 +279,23 @@ class EngineStatus {
   /// How many requests a crashed engine left behind.
   final int restored;
 
+  /// Requests pass without being recorded.
+  final bool paused;
+
   /// "off", "on" or "lost".
   final String systemProxy;
 }
 
 class Page {
-  Page(this.total, this.records);
+  Page(this.total, this.records, {this.searching = false, this.index = -1});
   final int total;
   final List<Summary> records;
+
+  /// More may turn up, because the content is still being searched.
+  final bool searching;
+
+  /// Where the record that was asked for stands in the whole list, or -1.
+  final int index;
 }
 
 /// How many requests went to one host or came from one program.
@@ -255,15 +306,24 @@ class Group {
 }
 
 class Groups {
-  const Groups({this.total = 0, this.hosts = const [], this.apps = const []});
-  final int total;
+  const Groups({this.total = 0, this.marked = 0, this.hosts = const [], this.apps = const []});
+  final int total, marked;
   final List<Group> hosts;
   final List<Group> apps;
 }
 
 class Filter {
-  const Filter({this.query = '', this.only = '', this.host = '', this.app = '', this.after = 0});
+  const Filter({
+    this.query = '',
+    this.only = '',
+    this.host = '',
+    this.app = '',
+    this.after = 0,
+    this.marked = false,
+    this.sort = '',
+  });
 
+  /// Words and conditions, see engine/internal/capture/query.go.
   final String query;
 
   /// "json", "stream", "error" or empty.
@@ -278,13 +338,23 @@ class Filter {
   /// Hides records up to this ID.
   final int after;
 
-  bool get isActive => query.trim().isNotEmpty || only.isNotEmpty || host.isNotEmpty || app.isNotEmpty;
+  /// Marked records only, those before [after] included.
+  final bool marked;
 
-  Filter copyWith({String? query, String? only, String? host, String? app, int? after}) => Filter(
-    query: query ?? this.query,
-    only: only ?? this.only,
-    host: host ?? this.host,
-    app: app ?? this.app,
-    after: after ?? this.after,
-  );
+  /// A column, with "-" in front for descending order. Empty for the order of
+  /// arrival.
+  final String sort;
+
+  bool get isActive => query.trim().isNotEmpty || only.isNotEmpty || host.isNotEmpty || app.isNotEmpty || marked;
+
+  Filter copyWith({String? query, String? only, String? host, String? app, int? after, bool? marked, String? sort}) =>
+      Filter(
+        query: query ?? this.query,
+        only: only ?? this.only,
+        host: host ?? this.host,
+        app: app ?? this.app,
+        after: after ?? this.after,
+        marked: marked ?? this.marked,
+        sort: sort ?? this.sort,
+      );
 }

@@ -181,7 +181,7 @@ CLI ─────────┼─ 本地 IPC（UDS / Named Pipe）─► 引
 
 抓包工具的主要问题不是抓不到，而是太多。对比 Proxyman、Reqable、Charles、Fiddler、HTTP Toolkit 之后，选定以下做法：
 
-- **一个输入框，不做条件编辑器。** 普通词直接匹配地址、方法、状态；需要时写条件：`host:` `path:` `url:` `type:` `app:` `proto:` `method:` `status:4xx` `size:>10k` `time:>1s` `is:marked|changed|error|running` `header:` `body:`，前面加 `-` 取反，逗号表示“或”，`=` 表示完全相等。看不懂的条件按普通文字查找。语法见 `engine/internal/capture/query.go`。右键菜单里的“只看 / 隐藏”会写进同一个输入框，因此看得见、改得了。
+- **一个输入框，不做条件编辑器。** 普通词直接匹配地址、方法、状态；需要时写条件：`host:` `path:` `url:` `type:` `app:` `proto:` `method:` `status:4xx` `size:>10k` `time:>1s` `is:marked|changed|error|running` `header:` `body:`，前面加 `-` 取反，逗号表示“或”，`=` 表示完全相等。看不懂的条件按普通文字查找。语法见 `engine/internal/capture/query.go`。右键菜单里的“隐藏”写进同一个输入框，“只看”选中侧栏里的对应项，因此当前的过滤条件始终看得见、改得动。输入时提示可用的条件、已有的域名与程序，以及最近用过的过滤。
 - **正文与头信息查找在后台进行，** 从新到旧，结果边找边出现；每条记录对同一段文字只读一次。正文先解压；非 ASCII 文字同时匹配 JSON 的 `\uXXXX` 写法。图片、音视频和字体不查；未结束的请求结束后才查。
 - **标记：** 标记过的请求在清空列表后仍可从侧栏打开，崩溃后也保留。
 - **暂停记录：** 流量照常转发，只是不记。从本应用重放的请求例外。
@@ -215,7 +215,7 @@ Go 与 Dart 的标准库都不直接支持 Named Pipe，Windows 通道以 C0 的
 | 接口 | 用途 |
 |---|---|
 | `GET /status` | 协议版本、监听地址、上游、系统代理状态（`off` / `on` / `lost`） |
-| `GET /records?after=&offset=&limit=&q=&only=&host=&app=&marked=&sort=` | 取一页列表摘要；`only` 为 `json` / `stream` / `error`，`host`（含端口）与 `app` 须完全一致；`q` 与 `sort` 见 §3.7.1。`searching` 表示正文还在查找，结果可能增加 |
+| `GET /records?after=&offset=&limit=&q=&only=&host=&app=&marked=&sort=` | 取一页列表摘要；`only` 为 `json` / `stream` / `error`，`host`（含端口）与 `app` 须完全一致；`q` 与 `sort` 见 §3.7.1。`searching` 表示正文还在查找，结果可能增加；`find=` 给出某条记录在整个列表里的位置，用来在条件变化后保持选中的行可见 |
 | `GET /groups?after=&q=&only=&host=&app=` | 符合过滤条件的请求按域名、来源程序计数，按字母排序，供侧栏使用；域名计数忽略 `host`，程序计数忽略 `app` |
 | `GET /records/{id}` | 单条记录的 Header 与元数据 |
 | `GET /records/{id}/request`、`…/response` | 以原始字节流返回 body，支持 `offset` / `limit`；`decode=1` 解开 gzip、deflate、br 与 zstd，解不开的编码写在 `X-Encoding` |
@@ -262,7 +262,9 @@ CLI 目前仍直接读取会话文件，后续改走同一接口；引擎未运�
 - **状态不能只靠颜色表达：** 状态点旁始终有状态码或“失败”。
 - 不用模糊、阴影和列表动画，以满足 C2 的帧时间要求。
 - **内容查看：** 最多载入 16 MB；响应未结束时只载入前 1 MB，避免反复读取。超过 200 KB 在后台 isolate 里解析。JSON 可折叠，可查找并跳到任意一处匹配。
-- **快捷键**（macOS 为 ⌘，其他平台为 Ctrl）：F 过滤列表，Shift+F 在内容中查找，N 新建请求，K 清空，逗号打开设置。
+- **快捷键**（macOS 为 ⌘，其他平台为 Ctrl）：F 过滤列表，Shift+F 在内容中查找，N 新建请求，R 重发，E 编辑后重发，D 标记，Shift+D 对比两条，C 复制地址，Shift+C 复制为 curl，A 全选，P 暂停，K 清空，L 规则，1–5 切换详情标签，逗号打开设置，/ 列出全部快捷键。只在 `lib/ui/commands.dart` 定义，菜单和提示从那里取。
+- **列表操作：** 单击查看，⌘/Ctrl 单击逐条增减，Shift 单击或 Shift+方向键选一段；右键菜单作用于所选的全部请求，右键本身不打开详情。点列标题排序，再点反向，第三次恢复到达顺序；排序时不自动滚到最新。
+- **记住的界面状态**（栏宽、最近的过滤）存在数据目录的 `ui.json`，丢了也不影响使用。
 - macOS 与 Windows 用同一套布局，只有开关等控件跟随平台外观。
 
 ## 4. $0 分发方案

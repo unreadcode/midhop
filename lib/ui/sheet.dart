@@ -58,27 +58,28 @@ class Sheet extends StatelessWidget {
               ),
             ),
             Expanded(child: child),
-            Container(
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: p.line)),
-              ),
-              padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
-              child: Row(
-                children: [
-                  ?leading,
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      error,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Type.small.copyWith(color: p.danger),
+            if (leading != null || actions.isNotEmpty || error.isNotEmpty)
+              Container(
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: p.line)),
+                ),
+                padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
+                child: Row(
+                  children: [
+                    ?leading,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        error,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Type.small.copyWith(color: p.danger),
+                      ),
                     ),
-                  ),
-                  for (final a in actions) Padding(padding: const EdgeInsets.only(left: 8), child: a),
-                ],
+                    for (final a in actions) Padding(padding: const EdgeInsets.only(left: 8), child: a),
+                  ],
+                ),
               ),
-            ),
           ],
         ),
       ),

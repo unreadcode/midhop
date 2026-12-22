@@ -10,6 +10,7 @@ import '../engine/client.dart';
 import '../engine/format.dart';
 import '../engine/models.dart';
 import '../l10n/app_localizations.dart';
+import 'commands.dart';
 import 'copy_button.dart';
 import 'palette.dart';
 import 'segments.dart';
@@ -109,9 +110,7 @@ class _BodyViewState extends State<BodyView> {
   Lines? get _lines => _mode == _Mode.formatted ? _body?.json : _body?.plain;
 
   bool _key(KeyEvent e) {
-    final keys = HardwareKeyboard.instance;
-    final command = defaultTargetPlatform == TargetPlatform.macOS ? keys.isMetaPressed : keys.isControlPressed;
-    if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.keyF || !command || !keys.isShiftPressed) return false;
+    if (Command.of(e) != Command.findInBody) return false;
     if (_lines == null || !(ModalRoute.of(context)?.isCurrent ?? true)) return false;
     _find(true);
     return true;

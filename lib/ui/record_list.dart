@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/foundation.dart' hide Summary;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -7,15 +10,20 @@ import '../engine/format.dart';
 import '../engine/models.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
+import 'actions.dart';
+import 'commands.dart';
+import 'context_menu.dart';
 import 'palette.dart';
 import 'track.dart';
+import 'window.dart';
 
 const _rowHeight = Sizes.row;
 
 class RecordList extends StatefulWidget {
-  const RecordList({super.key, required this.session});
+  const RecordList({super.key, required this.session, required this.focus});
 
   final EngineSession session;
+  final FocusNode focus;
 
   @override
   State<RecordList> createState() => _RecordListState();
@@ -23,10 +31,14 @@ class RecordList extends StatefulWidget {
 
 class _RecordListState extends State<RecordList> {
   final _scroll = ScrollController();
-  final _focus = FocusNode();
+  final _menu = GlobalKey<ContextMenuState>();
   int _total = 0;
-  int? _index; // of the selected row
+  late int _reveal = widget.session.reveal;
   bool _follow = true; // stay at the newest request
+  int? _anchor; // where a range of chosen rows starts
+  int? _clicked; // the row under the open menu
+
+  EngineSession get s => widget.session;
 
   @override
   void initState() {
@@ -37,121 +49,272 @@ class _RecordListState extends State<RecordList> {
   @override
   void dispose() {
     _scroll.dispose();
-    _focus.dispose();
     super.dispose();
   }
 
   void _scrolled() {
-    final pos = _scroll.position;
-    _follow = pos.pixels >= pos.maxScrollExtent - _rowHeight;
+    final pos = _scroll.position, follow = pos.pixels >= pos.maxScrollExtent - _rowHeight;
+    if (follow != _follow) setState(() => _follow = follow);
     _report();
   }
 
   void _report() {
     if (!_scroll.hasClients || !_scroll.position.hasViewportDimension) return;
     final first = max(0, _scroll.offset ~/ _rowHeight - 5);
-    widget.session.show(first, first + _scroll.position.viewportDimension ~/ _rowHeight + 10);
+    s.show(first, first + _scroll.position.viewportDimension ~/ _rowHeight + 10);
   }
 
   void _afterLayout() {
     if (!mounted || !_scroll.hasClients) return;
-    if (_follow) _scroll.jumpTo(_scroll.position.maxScrollExtent);
+    // The newest request is last only in the order of arrival.
+    if (_follow && s.filter.sort.isEmpty) _scroll.jumpTo(_scroll.position.maxScrollExtent);
     _report();
   }
 
+  void _toEnd() {
+    _follow = true;
+    _afterLayout();
+  }
+
+  /// Scrolls no further than needed, but shows a far row in the middle.
+  void _bring(int index) {
+    if (!_scroll.hasClients) return;
+    final pos = _scroll.position, view = pos.viewportDimension, top = index * _rowHeight;
+    if (top >= pos.pixels && top + _rowHeight <= pos.pixels + view) return;
+    final near = top >= pos.pixels - view && top <= pos.pixels + 2 * view;
+    final to = !near
+        ? top - view / 2
+        : top < pos.pixels
+        ? top
+        : top + _rowHeight - view;
+    _scroll.jumpTo(to.clamp(0, max(pos.maxScrollExtent, 0)));
+  }
+
+  int? get _index {
+    final i = s.selectedIndex;
+    return i != null && i < s.total ? i : null;
+  }
+
   void _select(int index) {
-    final row = widget.session.row(index);
-    if (row == null) return;
-    _index = index;
-    widget.session.select(row.id);
-    _focus.requestFocus();
-    final top = index * _rowHeight, view = _scroll.position.viewportDimension;
-    if (top < _scroll.offset) {
-      _scroll.jumpTo(top);
-    } else if (top + _rowHeight > _scroll.offset + view) {
-      _scroll.jumpTo(top + _rowHeight - view);
+    final row = s.row(index);
+    if (row == null) {
+      // Far away and not loaded yet.
+      _bring(index);
+      unawaited(s.pickRange(index, index).then((_) => _anchor = index));
+      return;
+    }
+    _anchor = index;
+    s.select(row.id, index: index);
+    _bring(index);
+  }
+
+  void _tap(int index, Summary r) {
+    widget.focus.requestFocus();
+    final keys = HardwareKeyboard.instance;
+    final add = defaultTargetPlatform == TargetPlatform.macOS ? keys.isMetaPressed : keys.isControlPressed;
+    if (keys.isShiftPressed && (_anchor ?? _index) != null) {
+      unawaited(s.pickRange(_anchor ??= _index!, index));
+    } else if (add) {
+      s.toggle(r.id, index);
+      _anchor = index;
+    } else {
+      _select(index);
     }
   }
+
+  void _openMenu(int index, Summary r, Offset global) {
+    widget.focus.requestFocus();
+    setState(() => _clicked = r.id);
+    final box = _menu.currentContext!.findRenderObject()! as RenderBox;
+    _menuFor = r;
+    _menu.currentState!.open(box.globalToLocal(global));
+  }
+
+  Summary? _menuFor;
 
   KeyEventResult _key(FocusNode _, KeyEvent e) {
     if (e is KeyUpEvent) return KeyEventResult.ignored;
-    final s = widget.session;
-    var i = _index ?? -1;
-    if (i < 0 || s.row(i)?.id != s.selected) i = -1;
-    switch (e.logicalKey) {
-      case LogicalKeyboardKey.arrowDown:
-        if (i + 1 < s.total) {
-          _select(i + 1);
-        }
-      case LogicalKeyboardKey.arrowUp:
-        if (i > 0) {
-          _select(i - 1);
-        }
-      case LogicalKeyboardKey.escape:
-        s.select(null);
+    switch (Command.of(e)) {
+      case Command.copyUrl:
+        unawaited(RequestActions(context, s).copyUrls(s.picked));
+        return KeyEventResult.handled;
+      case Command.selectAll:
+        if (s.total > 0) unawaited(s.pickRange(0, s.total - 1));
+        return KeyEventResult.handled;
       default:
-        return KeyEventResult.ignored;
+        break;
     }
-    return KeyEventResult.handled;
+    if (HardwareKeyboard.instance.isMetaPressed || HardwareKeyboard.instance.isControlPressed) {
+      return KeyEventResult.ignored;
+    }
+    final page = _scroll.hasClients ? max(1, _scroll.position.viewportDimension ~/ _rowHeight - 1) : 1;
+    final last = s.total - 1, at = _cursor ?? _index;
+    // Without a selection, start with what is on screen.
+    final top = _scroll.hasClients ? (_scroll.offset / _rowHeight).ceil() : 0;
+    final to = switch (e.logicalKey) {
+      LogicalKeyboardKey.arrowDown => at == null ? top : at + 1,
+      LogicalKeyboardKey.arrowUp => at == null ? top + page - 1 : at - 1,
+      LogicalKeyboardKey.pageDown => (at ?? top) + page,
+      LogicalKeyboardKey.pageUp => (at ?? top) - page,
+      LogicalKeyboardKey.home => 0,
+      LogicalKeyboardKey.end => last,
+      _ => null,
+    };
+    if (to != null) {
+      if (last < 0) return KeyEventResult.handled;
+      final index = to.clamp(0, last);
+      if (HardwareKeyboard.instance.isShiftPressed && at != null) {
+        _anchor ??= at;
+        _cursor = index;
+        _bring(index);
+        unawaited(s.pickRange(_anchor!, index));
+      } else if (index != at || s.picked.length > 1) {
+        _cursor = null;
+        _select(index);
+      }
+      return KeyEventResult.handled;
+    }
+    if (e.logicalKey == LogicalKeyboardKey.escape) {
+      s.picked.length > 1 && s.selected != null ? s.select(s.selected, index: _index) : s.select(null);
+      _cursor = _anchor = null;
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
+
+  /// The far end of a range that grows with the arrow keys.
+  int? _cursor;
 
   @override
   Widget build(BuildContext context) {
-    final s = widget.session, p = Palette.of(context);
-    if (s.total != _total) {
+    final p = Palette.of(context);
+    if (s.picked.length <= 1) _cursor = null;
+    if (s.total != _total || s.reveal != _reveal) {
+      final reveal = s.reveal != _reveal && s.selected != null;
+      // The place of the row arrives after the wish to see it.
+      if (!reveal || _index != null) _reveal = s.reveal;
       _total = s.total;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _afterLayout());
-    }
-    if (s.total == 0) {
-      return ColoredBox(
-        color: p.sheet,
-        child: _Empty(session: s),
-      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _afterLayout();
+        if (mounted && reveal && _index != null) _bring(_index!);
+      });
     }
     return ColoredBox(
       color: p.sheet,
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final wide = box.maxWidth > 720;
-          return Column(
-            children: [
-              _Header(wide: wide),
-              Expanded(
-                child: Focus(
-                  focusNode: _focus,
-                  onKeyEvent: _key,
-                  child: Scrollbar(
-                    controller: _scroll,
-                    child: NotificationListener<ScrollMetricsNotification>(
-                      onNotification: (_) {
-                        WidgetsBinding.instance.addPostFrameCallback((_) => _afterLayout());
-                        return false;
-                      },
-                      child: ListView.builder(
-                        controller: _scroll,
-                        itemExtent: _rowHeight,
-                        itemCount: s.total,
-                        itemBuilder: (context, i) {
-                          final r = s.row(i);
-                          return r == null
-                              ? const SizedBox()
-                              : _Row(
-                                  key: ValueKey(r.id),
-                                  record: r,
-                                  wide: wide,
-                                  showHost: s.filter.host.isEmpty,
-                                  selected: r.id == s.selected,
-                                  onTap: () => _select(i),
-                                );
-                        },
-                      ),
-                    ),
-                  ),
-                ),
+      child: Focus(
+        focusNode: widget.focus,
+        autofocus: true,
+        onKeyEvent: _key,
+        child: Column(
+          children: [
+            Expanded(
+              child: s.total == 0
+                  ? _Empty(session: s)
+                  : LayoutBuilder(builder: (context, box) => _table(box.maxWidth > 720)),
+            ),
+            _Footer(session: s, toEnd: _follow || s.filter.sort.isNotEmpty || s.total == 0 ? null : _toEnd),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _table(bool wide) => Column(
+    children: [
+      _Header(session: s, wide: wide),
+      Expanded(
+        child: ContextMenu(
+          key: _menu,
+          byClick: false,
+          onClose: () => setState(() => _clicked = null),
+          items: () {
+            final r = _menuFor!;
+            return requestMenu(context, s, r, s.picked.contains(r.id) ? s.picked : {r.id});
+          },
+          child: Scrollbar(
+            controller: _scroll,
+            child: NotificationListener<ScrollMetricsNotification>(
+              onNotification: (_) {
+                WidgetsBinding.instance.addPostFrameCallback((_) => _afterLayout());
+                return false;
+              },
+              child: ListView.builder(
+                controller: _scroll,
+                itemExtent: _rowHeight,
+                itemCount: s.total,
+                itemBuilder: (context, i) {
+                  final r = s.row(i);
+                  return r == null
+                      ? const SizedBox()
+                      : _Row(
+                          key: ValueKey(r.id),
+                          record: r,
+                          wide: wide,
+                          showHost: s.filter.host.isEmpty,
+                          selected: s.picked.contains(r.id),
+                          clicked: r.id == _clicked,
+                          onTap: () => _tap(i, r),
+                          onMenu: (at) => _openMenu(i, r, at),
+                        );
+                },
               ),
-            ],
-          );
-        },
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+/// What the list shows, and what can be done with the chosen requests.
+class _Footer extends StatelessWidget {
+  const _Footer({required this.session, required this.toEnd});
+
+  final EngineSession session;
+
+  /// Null while the list already follows the newest request.
+  final VoidCallback? toEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = session, t = AppLocalizations.of(context), p = Palette.of(context), ids = s.picked;
+    final faint = Type.small.copyWith(color: p.faint);
+    Widget action(String label, VoidCallback run) => TextButton(
+      style: ButtonStyle(
+        textStyle: WidgetStatePropertyAll(Theme.of(context).textTheme.bodyMedium!.merge(Type.small)),
+        padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)),
+        minimumSize: const WidgetStatePropertyAll(Size(0, 24)),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      onPressed: run,
+      child: Text(label),
+    );
+    final paused = s.status?.paused ?? false;
+    return Container(
+      height: Sizes.footer,
+      padding: const EdgeInsets.only(left: 14, right: 6),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: p.line)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              [
+                if (ids.length > 1) t.chosenCount(ids.length, s.total) else t.requestCount(s.total),
+                if (s.searching) t.searching,
+                if (paused) t.pausedNow,
+              ].join('   '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Type.figures.merge(faint),
+            ),
+          ),
+          if (ids.length == 2) action(t.compare, () => unawaited(RequestActions(context, s).compare(ids))),
+          if (ids.length > 1 && hasFileDialogs)
+            action(t.exportChosen, () => unawaited(RequestActions(context, s).export(ids))),
+          if (toEnd != null && ids.length < 2) action(t.toNewest, toEnd!),
+        ],
       ),
     );
   }
@@ -194,13 +357,65 @@ class _Cells extends StatelessWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.wide});
+  const _Header({required this.session, required this.wide});
+  final EngineSession session;
   final bool wide;
+
+  /// First the way that is usually wanted, then the other, then the order of
+  /// arrival again.
+  void _sort(String column, bool down) {
+    final f = session.filter, ways = down ? ['-$column', column] : [column, '-$column'];
+    final at = ways.indexOf(f.sort);
+    session.setFilter(
+      f.copyWith(
+        sort: at < 0
+            ? ways[0]
+            : at == 0
+            ? ways[1]
+            : '',
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context), p = Palette.of(context);
-    Widget label(String s) => Text(s, style: Type.caption.copyWith(color: p.faint), maxLines: 1);
+    Widget label(String s, String column, {bool down = false}) {
+      final sort = session.filter.sort, on = sort == column || sort == '-$column';
+      return Semantics(
+        button: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _sort(column, down),
+            child: SizedBox(
+              height: Sizes.header,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      s,
+                      style: Type.caption.copyWith(color: on ? p.accent : p.faint),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (on)
+                    Icon(
+                      sort == column ? CupertinoIcons.chevron_up : CupertinoIcons.chevron_down,
+                      size: 9,
+                      color: p.accent,
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Container(
       height: Sizes.header,
       margin: const EdgeInsets.symmetric(horizontal: 6),
@@ -209,14 +424,14 @@ class _Header extends StatelessWidget {
       ),
       child: _Cells(
         wide: wide,
-        status: label(t.status),
-        method: label(t.method),
-        address: label(t.address),
-        type: label(t.type),
-        size: label(t.size),
+        status: label(t.status, 'status'),
+        method: label(t.method, 'method'),
+        address: Align(alignment: Alignment.centerLeft, child: label(t.address, 'url')),
+        type: label(t.type, 'type'),
+        size: label(t.size, 'size', down: true),
         time: Align(
           alignment: wide ? Alignment.centerLeft : Alignment.centerRight,
-          child: Tooltip(message: t.timeHelp, child: label(t.time)),
+          child: Tooltip(message: t.timeHelp, child: label(t.time, 'time', down: true)),
         ),
       ),
     );
@@ -230,12 +445,18 @@ class _Row extends StatefulWidget {
     required this.wide,
     required this.showHost,
     required this.selected,
+    required this.clicked,
     required this.onTap,
+    required this.onMenu,
   });
 
   final Summary record;
   final bool wide, showHost, selected;
+
+  /// The open menu belongs to this row.
+  final bool clicked;
   final VoidCallback onTap;
+  final ValueChanged<Offset> onMenu;
 
   @override
   State<_Row> createState() => _RowState();
@@ -264,6 +485,7 @@ class _RowState extends State<_Row> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapDown: (_) => widget.onTap(),
+          onSecondaryTapDown: (d) => widget.onMenu(d.globalPosition),
           child: Container(
             margin: const EdgeInsets.symmetric(horizontal: 6),
             decoration: BoxDecoration(
@@ -273,6 +495,7 @@ class _RowState extends State<_Row> {
                   ? p.hover
                   : null,
               borderRadius: Sizes.radius,
+              border: widget.clicked ? Border.all(color: p.accent) : null,
             ),
             child: _Cells(
               wide: wide,
@@ -304,19 +527,36 @@ class _RowState extends State<_Row> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              address: Text.rich(
-                TextSpan(
-                  children: [
-                    if (widget.showHost || path.isEmpty)
+              address: Row(
+                children: [
+                  Expanded(
+                    child: Text.rich(
                       TextSpan(
-                        text: host,
-                        style: TextStyle(color: p.faint),
+                        children: [
+                          if (widget.showHost || path.isEmpty)
+                            TextSpan(
+                              text: host,
+                              style: TextStyle(color: p.faint),
+                            ),
+                          TextSpan(text: path),
+                        ],
                       ),
-                    TextSpan(text: path),
-                  ],
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (r.changed) Icon(CupertinoIcons.slider_horizontal_3, size: 12, color: p.accent),
+                  if (r.marked)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4),
+                      child: Icon(
+                        CupertinoIcons.bookmark_fill,
+                        size: 12,
+                        color: p.warning,
+                        semanticLabel: AppLocalizations.of(context).markedOnes,
+                      ),
+                    ),
+                ],
               ),
               type: Text(
                 switch (r.kind) {
@@ -371,11 +611,19 @@ class _Empty extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(filtered ? t.noMatch : t.emptyTitle, style: Type.heading),
+            Text(
+              !filtered
+                  ? t.emptyTitle
+                  : session.searching
+                  ? t.searching
+                  : t.noMatch,
+              style: Type.heading,
+            ),
             const SizedBox(height: 8),
             if (filtered)
               TextButton(
-                onPressed: () => session.setFilter(session.filter.copyWith(query: '', only: '', host: '', app: '')),
+                onPressed: () =>
+                    session.setFilter(session.filter.copyWith(query: '', only: '', host: '', app: '', marked: false)),
                 child: Text(t.resetFilter),
               )
             else

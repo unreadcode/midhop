@@ -1,12 +1,18 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
+import 'actions.dart';
+import 'commands.dart';
+import 'compose.dart';
 import 'detail.dart';
 import 'palette.dart';
 import 'record_list.dart';
+import 'rules.dart';
+import 'settings.dart';
 import 'sidebar.dart';
 import 'toolbar.dart';
 import 'window.dart';
@@ -21,8 +27,62 @@ class Home extends StatefulWidget {
 }
 
 class _HomeState extends State<Home> {
-  double _share = .42; // of the width, for the detail
   bool _restoredSeen = false;
+  final _query = FocusNode(), _list = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_key);
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_key);
+    _query.dispose();
+    _list.dispose();
+    widget.session.prefs.saveNow();
+    super.dispose();
+  }
+
+  bool _key(KeyEvent e) {
+    final s = widget.session, command = Command.of(e);
+    // A dialog on top has the keyboard to itself.
+    if (command == null || s.phase != Phase.ready || !(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    final ids = s.picked, id = s.selected, a = RequestActions(context, s);
+    switch (command) {
+      case Command.filter:
+        _query.requestFocus();
+      case Command.compose:
+        unawaited(compose(context, s));
+      case Command.resend:
+        unawaited(a.resendAll(ids));
+      case Command.editResend:
+        if (id != null) unawaited(a.edit(id));
+      case Command.copyCurl:
+        if (id != null) unawaited(a.copyCurl(id));
+      case Command.mark:
+        // Marks all, or none if they all are.
+        final rows = [for (final id in ids) s.known(id)];
+        unawaited(a.mark(ids, rows.any((r) => r != null && !r.marked)));
+      case Command.compare:
+        unawaited(a.compare(ids));
+      case Command.pause:
+        unawaited(a.pause());
+      case Command.clear:
+        s.clear();
+      case Command.rules:
+        unawaited(showRules(context, s));
+      case Command.settings:
+        unawaited(showSettings(context, s));
+      case Command.help:
+        unawaited(showShortcuts(context));
+      // These depend on where the focus is.
+      case Command.findInBody || Command.copyUrl || Command.selectAll:
+        return false;
+    }
+    return true;
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -47,7 +107,7 @@ class _HomeState extends State<Home> {
     final s = widget.session, p = Palette.of(context), t = AppLocalizations.of(context);
     final main = Column(
       children: [
-        Toolbar(session: s),
+        Toolbar(session: s, query: _query, onQueryDone: _list.requestFocus),
         if (s.status?.systemProxy == 'lost') _Notice(t.lost),
         if (s.status case final status? when status.upstreamDown)
           _Notice(
@@ -61,26 +121,15 @@ class _HomeState extends State<Home> {
           child: LayoutBuilder(
             builder: (context, box) {
               final open = s.selected != null;
-              final width = (box.maxWidth * _share).clamp(320.0, box.maxWidth - 320);
-              return Row(
+              final width = (box.maxWidth * s.prefs.detail).clamp(320.0, box.maxWidth - 320);
+              final row = Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(child: RecordList(session: s)),
+                  Expanded(
+                    child: RecordList(session: s, focus: _list),
+                  ),
                   if (open) ...[
-                    MouseRegion(
-                      cursor: SystemMouseCursors.resizeColumn,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onHorizontalDragUpdate: (d) =>
-                            setState(() => _share = ((width - d.delta.dx) / box.maxWidth).clamp(.2, .8)),
-                        child: Container(
-                          width: 7,
-                          color: p.sheet,
-                          alignment: Alignment.centerRight,
-                          child: Container(width: 1, color: p.line),
-                        ),
-                      ),
-                    ),
+                    Container(width: 1, color: p.line),
                     SizedBox(
                       width: width,
                       child: DetailPane(session: s, id: s.selected!),
@@ -88,19 +137,77 @@ class _HomeState extends State<Home> {
                   ],
                 ],
               );
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  row,
+                  if (open)
+                    _Handle(
+                      right: width - 3,
+                      onDrag: (by) => setState(() {
+                        s.prefs
+                          ..detail = ((width - by) / box.maxWidth).clamp(.2, .8)
+                          ..save();
+                      }),
+                    ),
+                ],
+              );
             },
           ),
         ),
       ],
     );
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final sidebar = s.prefs.sidebar.clamp(_narrow, _broad);
+    return Stack(
+      fit: StackFit.expand,
       children: [
-        Sidebar(session: s),
-        Expanded(child: main),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: sidebar,
+              child: Sidebar(session: s),
+            ),
+            Container(width: 1, color: p.line),
+            Expanded(child: main),
+          ],
+        ),
+        _Handle(
+          left: sidebar - 3,
+          onDrag: (by) => setState(() {
+            s.prefs
+              ..sidebar = (sidebar + by).clamp(_narrow, _broad)
+              ..save();
+          }),
+        ),
       ],
     );
   }
+}
+
+// For the sidebar. The traffic lights and the capture switch need some room.
+const _narrow = 180.0, _broad = 400.0;
+
+/// Where the line between two panes can be grabbed, which is wider than the
+/// line itself.
+class _Handle extends StatelessWidget {
+  const _Handle({this.left, this.right, required this.onDrag});
+
+  final double? left, right;
+  final ValueChanged<double> onDrag;
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+    left: left,
+    right: right,
+    top: 0,
+    bottom: 0,
+    width: 7,
+    child: MouseRegion(
+      cursor: SystemMouseCursors.resizeColumn,
+      child: GestureDetector(behavior: HitTestBehavior.opaque, onHorizontalDragUpdate: (d) => onDrag(d.delta.dx)),
+    ),
+  );
 }
 
 class _Notice extends StatelessWidget {

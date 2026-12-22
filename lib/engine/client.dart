@@ -82,13 +82,29 @@ class EngineClient {
     if (filter.only.isNotEmpty) 'only': filter.only,
     if (filter.host.isNotEmpty) 'host': filter.host,
     if (filter.app.isNotEmpty) 'app': filter.app,
+    if (filter.marked) 'marked': '1',
+    if (filter.sort.isNotEmpty) 'sort': filter.sort,
     'after': '${filter.after}',
   };
 
-  Future<Page> records(Filter filter, {required int offset, required int limit}) async {
-    final j = await _json('GET', _uri('/records', {..._query(filter), 'offset': '$offset', 'limit': '$limit'}));
-    return Page(j['total'] as int, [for (final r in j['records'] as List) Summary.fromJson(r as Map<String, dynamic>)]);
+  /// Up to 500 rows of the list. [find] asks where a record stands in it.
+  Future<Page> records(Filter filter, {required int offset, required int limit, int? find}) async {
+    final j = await _json(
+      'GET',
+      _uri('/records', {..._query(filter), 'offset': '$offset', 'limit': '$limit', if (find != null) 'find': '$find'}),
+    );
+    return Page(
+      j['total'] as int,
+      [for (final r in j['records'] as List) Summary.fromJson(r as Map<String, dynamic>)],
+      searching: j['searching'] as bool,
+      index: j['index'] as int,
+    );
   }
+
+  Future<void> mark(Iterable<int> ids, bool on) => _json('PUT', _uri('/marks'), {'ids': ids.toList(), 'on': on});
+
+  /// Lets requests pass without recording them, or ends that.
+  Future<void> setRecording(bool on) => _json('PUT', _uri('/recording'), {'on': on});
 
   /// The matching requests by host and by program. Each list disregards the
   /// filter's own choice in it, and the total disregards both.
@@ -97,7 +113,12 @@ class EngineClient {
     List<Group> read(String list, String name) => [
       for (final g in (j[list] as List).cast<Map<String, dynamic>>()) Group(g[name] as String, g['count'] as int),
     ];
-    return Groups(total: j['total'] as int, hosts: read('hosts', 'host'), apps: read('apps', 'app'));
+    return Groups(
+      total: j['total'] as int,
+      marked: j['marked'] as int,
+      hosts: read('hosts', 'host'),
+      apps: read('apps', 'app'),
+    );
   }
 
   Future<Detail> record(int id) async => Detail.fromJson(await _json('GET', _uri('/records/$id')));
@@ -146,9 +167,9 @@ class EngineClient {
 
   Future<void> untrustCertificate() => _json('DELETE', _uri('/certificate/trust'));
 
-  /// Writes the matching requests to a file.
-  Future<void> export(Filter filter, File to) async {
-    final r = await _send('GET', _uri('/har', _query(filter)));
+  /// Writes the matching requests to a file, or only the ones named.
+  Future<void> export(Filter filter, File to, {Iterable<int>? ids}) async {
+    final r = await _send('GET', _uri('/har', ids == null ? _query(filter) : {'ids': ids.join(',')}));
     await r.pipe(to.openWrite());
   }
 

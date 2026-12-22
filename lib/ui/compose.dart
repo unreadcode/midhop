@@ -21,17 +21,14 @@ Future<void> compose(BuildContext context, EngineSession session, {Detail? from,
   builder: (_) => _Compose(session: session, from: from, body: body),
 );
 
-/// Sends a captured request again as it was, and selects the new record.
-Future<void> resend(EngineSession session, Detail d) async {
-  final id = await session.client?.replay(
-    method: d.method,
-    url: d.url,
-    headers: Draft(headers: fieldsToSend(d, parseHeaders(d.requestHeader))).headerText,
-    bodyFrom: d.request.size > 0 ? d.id : 0,
-    http1: d.proto.startsWith('HTTP/1'),
-  );
-  if (id != null) session.select(id);
-}
+/// Sends a captured request again as it was, and returns the new record.
+Future<int?> resend(EngineSession session, Detail d) async => session.client?.replay(
+  method: d.method,
+  url: d.url,
+  headers: Draft(headers: fieldsToSend(d, parseHeaders(d.requestHeader))).headerText,
+  bodyFrom: d.request.size > 0 ? d.id : 0,
+  http1: d.proto.startsWith('HTTP/1'),
+);
 
 /// The text of a body, or null if it is not text or not all there.
 String? editableBody(BodyInfo info, BodyData? data) {

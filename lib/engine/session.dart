@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' hide Summary;
 import 'client.dart';
 import 'launcher.dart';
 import 'models.dart';
+import 'prefs.dart';
 
 enum Phase { starting, ready, stopped }
 
@@ -15,9 +16,12 @@ enum StopReason { unknown, crashed, missing, silent, otherVersion }
 /// The app's view of the engine: connection, list and selection. Only rows
 /// near the visible part of the list are held here.
 class EngineSession extends ChangeNotifier {
-  EngineSession(this._launcher);
+  EngineSession(this._launcher) : prefs = Prefs('${_launcher.directory}${Platform.pathSeparator}ui.json');
 
-  static const protocol = 5;
+  /// What the user arranged, kept between runs.
+  final Prefs prefs;
+
+  static const protocol = 6;
   static const pageSize = 100;
   static const _maxPages = 40;
 
@@ -40,12 +44,23 @@ class EngineSession extends ChangeNotifier {
   final _pages = <int, List<Summary>>{};
   int _first = 0, _last = 0;
   bool _loading = false, _again = false;
+  Filter? _shown; // what the pages were loaded with
+
+  /// The content of some requests is still being searched.
+  bool searching = false;
 
   /// The hosts and programs behind the requests that the filter lets through.
   Groups groups = const Groups();
   (int, Filter)? _groupsAt; // what they were counted at
 
-  int? selected;
+  /// The request whose detail is open, and its row if the filter shows it.
+  int? selected, selectedIndex;
+
+  /// All chosen requests, [selected] among them.
+  Set<int> picked = const {};
+
+  /// Grows when the list should bring the selected row into view.
+  int reveal = 0;
 
   /// Grows whenever the engine reports a change.
   int tick = 0;
@@ -56,6 +71,16 @@ class EngineSession extends ChangeNotifier {
     final page = _pages[index ~/ pageSize];
     final i = index % pageSize;
     return page != null && i < page.length ? page[i] : null;
+  }
+
+  /// A row by its ID, if it is loaded.
+  Summary? known(int id) {
+    for (final page in _pages.values) {
+      for (final r in page) {
+        if (r.id == id) return r;
+      }
+    }
+    return null;
   }
 
   /// Uses a running engine, or starts one.
@@ -84,8 +109,8 @@ class EngineSession extends ChangeNotifier {
     if (_disposed) return;
     if (status.protocol != protocol) return _stop(StopReason.otherVersion);
     this.status = status;
-    filter = Filter(query: filter.query, only: filter.only, host: filter.host, app: filter.app); // IDs start over
-    selected = null;
+    filter = filter.copyWith(after: 0, marked: false); // IDs start over
+    _unselect();
     phase = Phase.ready;
     _events = client.events().listen(
       (e) {
@@ -132,6 +157,8 @@ class EngineSession extends ChangeNotifier {
     _client = null;
     status = null;
     _pages.clear();
+    _shown = null;
+    searching = false;
     total = 0;
     groups = const Groups();
     _groupsAt = null;
@@ -146,19 +173,78 @@ class EngineSession extends ChangeNotifier {
   }
 
   void setFilter(Filter f) {
+    // The rows on screen stay until the new ones are here.
     filter = f;
-    _pages.clear();
     _notify();
     unawaited(refresh());
   }
 
   void clear() {
-    selected = null;
-    setFilter(filter.copyWith(after: count));
+    _unselect();
+    setFilter(filter.copyWith(after: count, marked: false));
   }
 
-  void select(int? id) {
-    selected = id;
+  void _unselect() {
+    selected = selectedIndex = null;
+    picked = const {};
+  }
+
+  void select(int? id, {int? index}) {
+    _unselect();
+    if (id != null) {
+      selected = id;
+      selectedIndex = index;
+      picked = {id};
+      if (index == null) {
+        reveal++;
+        unawaited(refresh()); // finds the row
+      }
+    }
+    _notify();
+  }
+
+  /// Adds one request to the chosen ones, or takes it out.
+  void toggle(int id, int index) {
+    picked = picked.contains(id) ? ({...picked}..remove(id)) : {...picked, id};
+    if (picked.contains(id)) {
+      selected = id;
+      selectedIndex = index;
+    } else if (selected == id) {
+      selected = picked.isEmpty ? null : picked.last;
+      selectedIndex = null;
+    }
+    _notify();
+  }
+
+  /// More than this at once would only be slow.
+  static const mostPicked = 5000;
+
+  /// Chooses the rows between two others, both included. The detail stays at
+  /// the request it shows, if that is one of them.
+  Future<void> pickRange(int from, int to) async {
+    final client = this.client, wanted = filter;
+    if (client == null) return;
+    final first = max(0, min(from, to)), end = min(max(from, to) + 1, first + mostPicked);
+    final ids = <int>{};
+    try {
+      while (first + ids.length < end) {
+        final got = await client.records(wanted, offset: first + ids.length, limit: min(500, end - first - ids.length));
+        final before = ids.length;
+        ids.addAll(got.records.map((r) => r.id));
+        if (ids.length == before) break;
+      }
+    } on EngineError catch (e) {
+      debugPrint('range: $e');
+      return;
+    } on IOException {
+      return; // the event stream reports a lost engine
+    }
+    if (ids.isEmpty || wanted != filter || client != this.client) return;
+    picked = ids;
+    if (!ids.contains(selected)) {
+      selected = to >= from ? ids.last : ids.first;
+      selectedIndex = null;
+    }
     _notify();
   }
 
@@ -180,11 +266,11 @@ class EngineSession extends ChangeNotifier {
   }
 
   Future<void> _load() async {
-    final client = _client, wanted = filter;
+    final client = _client, wanted = filter, asked = selected;
     if (client == null) return;
     final from = _first ~/ pageSize, to = max(from, _last ~/ pageSize);
     try {
-      final got = await client.records(wanted, offset: from * pageSize, limit: (to - from + 1) * pageSize);
+      final got = await client.records(wanted, offset: from * pageSize, limit: (to - from + 1) * pageSize, find: asked);
       if (client != _client || wanted != filter) return;
       // Scrolling does not change the groups.
       final at = (tick, wanted);
@@ -194,7 +280,14 @@ class EngineSession extends ChangeNotifier {
         groups = counts;
         _groupsAt = at;
       }
+      if (wanted != _shown) {
+        _pages.clear();
+        if (_shown != null && selected != null) reveal++;
+        _shown = wanted;
+      }
       total = got.total;
+      searching = got.searching;
+      if (asked != null && asked == selected) selectedIndex = got.index < 0 ? null : got.index;
       for (var p = from; p <= to; p++) {
         final start = min((p - from) * pageSize, got.records.length);
         _pages[p] = got.records.sublist(start, min(start + pageSize, got.records.length));

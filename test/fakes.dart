@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Page;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shunt/engine/client.dart';
 import 'package:shunt/engine/launcher.dart';
@@ -17,6 +17,20 @@ class FakeClient extends EngineClient {
   FakeClient() : super('/none');
 
   final sent = <Map<String, Object>>[];
+
+  List<Summary> rows = [];
+  final marks = <(List<int>, bool)>[];
+  bool? recording;
+
+  @override
+  Future<Page> records(Filter filter, {required int offset, required int limit, int? find}) async =>
+      Page(rows.length, rows.skip(offset).take(limit).toList(), index: rows.indexWhere((r) => r.id == find));
+
+  @override
+  Future<void> mark(Iterable<int> ids, bool on) async => marks.add((ids.toList(), on));
+
+  @override
+  Future<void> setRecording(bool on) async => recording = on;
   List<Rule> kept = [];
 
   /// Set to behave like an engine that is gone.
@@ -126,6 +140,7 @@ class FakeClient extends EngineClient {
 
 class FakeSession extends EngineSession {
   FakeSession(this.rows) : super(EngineLauncher(environment: const {'HOME': '/none'})) {
+    fake.rows = rows;
     phase = Phase.ready;
     total = rows.length;
     groups = Groups(
@@ -134,7 +149,7 @@ class FakeSession extends EngineSession {
       apps: [if (rows.isNotEmpty) Group('Safari', rows.length)],
     );
     status = EngineStatus.fromJson(const {
-      'protocol': 5,
+      'protocol': 6,
       'managed': true,
       'addr': '127.0.0.1:9080',
       'upstream': 'http://127.0.0.1:7890',
@@ -153,10 +168,13 @@ class FakeSession extends EngineSession {
   Summary? row(int index) => index < rows.length ? rows[index] : null;
 
   @override
+  Summary? known(int id) => rows.where((r) => r.id == id).firstOrNull;
+
+  @override
   Future<void> refresh() async {}
 }
 
-Summary record(int id, int status, {bool done = true, String error = ''}) => Summary.fromJson({
+Summary record(int id, int status, {bool done = true, String error = '', bool marked = false}) => Summary.fromJson({
   'id': id,
   'kind': 'http',
   'method': 'GET',
@@ -168,6 +186,8 @@ Summary record(int id, int status, {bool done = true, String error = ''}) => Sum
   'duration_us': 250000,
   'done': done,
   'error': error,
+  'app': 'Safari',
+  'marked': marked,
 });
 
 Future<void> pump(WidgetTester tester, EngineSession s, Locale locale, Brightness b, Size size) async {
@@ -186,3 +206,6 @@ Future<void> pump(WidgetTester tester, EngineSession s, Locale locale, Brightnes
   );
   await tester.pump();
 }
+
+/// Finds a button by its tooltip, which may name a key as well.
+Finder tip(String name) => find.byTooltip(RegExp('^${RegExp.escape(name)}(  .+)?\$'));
