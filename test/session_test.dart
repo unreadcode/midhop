@@ -78,7 +78,7 @@ void main() {
       await until(() => session.total == 1);
       expect(session.row(0)!.url, endsWith('/bad'));
 
-      expect(session.hostTotal, 3);
+      expect(session.hostTotal, 1, reason: 'the sidebar counts what the filter lets through');
       expect(session.hosts.single.host, '127.0.0.1:${server.port}');
 
       session.setFilter(const Filter(host: 'other.test'));

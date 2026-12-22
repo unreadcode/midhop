@@ -17,6 +17,33 @@ void main() {
     expect(indentJson('{"cut": tru'), isNull);
   });
 
+  test('colouring JSON loses no text and tells names from strings', () {
+    const line = r'  "a\"b": ["x: y", -1.5e3, true, "c"],';
+    final parts = jsonParts(line);
+    expect(parts.map((p) => p.$2).join(), line);
+    expect(
+      [
+        for (final (kind, text) in parts)
+          if (kind == JsonPart.name) text,
+      ],
+      [r'"a\"b"'],
+    );
+    expect(
+      [
+        for (final (kind, text) in parts)
+          if (kind == JsonPart.text) text,
+      ],
+      ['"x: y"', '"c"'],
+    );
+    expect(
+      [
+        for (final (kind, text) in parts)
+          if (kind == JsonPart.value) text,
+      ],
+      ['-1.5e3', 'true'],
+    );
+  });
+
   test('sizes and times', () {
     expect([0, 999, 1000, 12345, 999600, 5000000].map(formatSize), [
       '0 B',
@@ -40,6 +67,8 @@ void main() {
   test('addresses', () {
     expect(splitUrl('https://a.test:1/b?c'), ('a.test:1', '/b?c'));
     expect(splitUrl('a.test:443'), ('a.test:443', ''));
+    expect(splitUrl('https://a.test:443/'), ('a.test', '/'));
+    expect(splitUrl('http://a.test:443?q=/'), ('a.test:443', '?q=/'));
   });
 
   test('binary data and hex', () {

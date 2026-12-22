@@ -37,7 +37,7 @@ class Segments<T> extends StatelessWidget {
                       ? Colors.transparent
                       : quiet
                       ? p.line
-                      : p.sheet,
+                      : p.raised,
                   borderRadius: Sizes.innerRadius,
                   child: InkWell(
                     onTap: () => onSelect(value),
@@ -52,7 +52,7 @@ class Segments<T> extends StatelessWidget {
                             label,
                             maxLines: 1,
                             style: Type.small.copyWith(
-                              color: p.ink,
+                              color: value == selected ? p.ink : p.faint,
                               fontWeight: value == selected ? FontWeight.w500 : null,
                             ),
                           ),

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../engine/client.dart';
@@ -9,6 +10,7 @@ import '../engine/models.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
 import 'body_view.dart';
+import 'copy_button.dart';
 import 'palette.dart';
 import 'segments.dart';
 import 'track.dart';
@@ -46,7 +48,7 @@ class _DetailPaneState extends State<DetailPane> {
   @override
   void didUpdateWidget(DetailPane old) {
     super.didUpdateWidget(old);
-    if (_tick != widget.session.tick && !(_detail?.done ?? false)) unawaited(_load());
+    if (old.id != widget.id || _tick != widget.session.tick && !(_detail?.done ?? false)) unawaited(_load());
   }
 
   Future<void> _load() async {
@@ -61,15 +63,20 @@ class _DetailPaneState extends State<DetailPane> {
       final client = widget.session.client;
       if (client == null) break;
       try {
-        final before = _detail;
-        final d = await client.record(widget.id);
+        // The last request stays on screen until the next one is here.
+        final id = widget.id, before = _detail?.id == id ? _detail : null;
+        final d = await client.record(id);
         final request = before?.request.stored == d.request.stored && _request != null
             ? _request
-            : await client.body(widget.id, response: false, limit: _limit);
+            : await client.body(id, response: false, limit: _limit);
         final response = before?.response.stored == d.response.stored && _response != null
             ? _response
-            : await client.body(widget.id, response: true, limit: _limit);
+            : await client.body(id, response: true, limit: _limit);
         if (!mounted) return;
+        if (widget.id != id) {
+          _again = true;
+          continue;
+        }
         setState(() {
           _detail = d;
           _request = request;
@@ -77,7 +84,11 @@ class _DetailPaneState extends State<DetailPane> {
           _error = '';
         });
       } on EngineError catch (e) {
-        if (mounted) setState(() => _error = e.message);
+        if (!mounted) return;
+        setState(() {
+          _error = e.message;
+          if (_detail?.id != widget.id) _detail = null;
+        });
       } on IOException {
         // The session reports a lost engine.
       }
@@ -95,7 +106,7 @@ class _DetailPaneState extends State<DetailPane> {
       );
     }
     final tab = _tab == _Tab.messages && d.kind != 'websocket' ? _Tab.response : _tab;
-    final (host, path) = splitUrl(d.url);
+    final (_, path) = splitUrl(d.url);
     final color = signalColor(p, status: d.status, failed: d.error.isNotEmpty, done: d.done);
     return ColoredBox(
       color: p.sheet,
@@ -103,103 +114,148 @@ class _DetailPaneState extends State<DetailPane> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 10),
-            child: Row(
+            padding: const EdgeInsets.fromLTRB(16, 10, 10, 12),
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 5),
-                      Text(path.isEmpty ? host : path, maxLines: 1, overflow: TextOverflow.ellipsis, style: Type.title),
-                      const SizedBox(height: 3),
-                      Text.rich(
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text.rich(
                         TextSpan(
                           children: [
-                            TextSpan(text: d.method),
-                            if (d.status > 0) ...[
-                              const TextSpan(text: ' · '),
+                            if (d.status > 0)
                               TextSpan(
-                                text: '${d.status}',
-                                style: TextStyle(color: color, fontWeight: FontWeight.w600),
+                                text: '${d.status}  ',
+                                style: TextStyle(color: color),
                               ),
-                            ],
-                            if (d.proto.isNotEmpty) TextSpan(text: ' · ${d.proto}'),
-                            TextSpan(text: ' · ${formatSize(d.response.size)}'),
+                            TextSpan(text: d.method),
                             if (!d.done)
                               TextSpan(
-                                text: ' · ${t.receiving}',
-                                style: TextStyle(color: p.accent),
+                                text: '  ${t.receiving}',
+                                style: Type.small.copyWith(color: p.accent, fontWeight: FontWeight.w400),
                               ),
                           ],
                         ),
-                        style: Type.small.copyWith(color: p.faint),
+                        style: Type.title.merge(Type.figures),
+                        maxLines: 1,
                       ),
-                      const SizedBox(height: 3),
-                      SelectableText(d.url, maxLines: 3, minLines: 1, style: Type.small),
-                      if (d.error.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: SelectableText(d.error, maxLines: 4, minLines: 1, style: TextStyle(color: p.danger)),
+                    ),
+                    IconButton(
+                      tooltip: t.close,
+                      icon: Icon(CupertinoIcons.xmark, size: 14, color: p.faint),
+                      onPressed: () => widget.session.select(null),
+                    ),
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 2, right: 6),
+                  child: SelectableText.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: d.url.substring(0, d.url.length - path.length),
+                          style: TextStyle(color: p.faint),
                         ),
-                    ],
+                        TextSpan(text: path),
+                      ],
+                    ),
+                    maxLines: 3,
+                    minLines: 1,
                   ),
                 ),
-                IconButton(
-                  tooltip: t.close,
-                  icon: const Icon(Icons.close, size: 18),
-                  onPressed: () => widget.session.select(null),
-                ),
+                if (d.error.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6, right: 6),
+                    child: SelectableText(
+                      d.error,
+                      maxLines: 4,
+                      minLines: 1,
+                      style: Type.small.copyWith(color: p.danger),
+                    ),
+                  ),
+                if (d.kind != 'event')
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Wrap(
+                      spacing: 24,
+                      runSpacing: 8,
+                      children: [
+                        _Fact(t.size, formatSize(d.response.size)),
+                        _Fact(t.waited, formatTime(d.firstByte > Duration.zero ? d.firstByte : d.duration)),
+                        if (d.firstByte > Duration.zero) _Fact(t.receivedIn, formatTime(d.duration - d.firstByte)),
+                        if (d.proto.isNotEmpty) _Fact(t.protocol, d.proto),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: p.line)),
-            ),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Segments(
-                options: [
-                  (_Tab.response, t.response),
-                  (_Tab.responseHeaders, t.responseHeaders),
-                  (_Tab.request, t.request),
-                  (_Tab.requestHeaders, t.requestHeaders),
-                  if (d.kind == 'websocket') (_Tab.messages, t.messages),
-                ],
-                selected: tab,
-                onSelect: (value) => setState(() => _tab = value),
+          // A refused connection has neither headers nor content.
+          if (d.kind != 'event') ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: p.line)),
+              ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Segments(
+                  options: [
+                    (_Tab.response, t.response),
+                    (_Tab.responseHeaders, t.responseHeaders),
+                    (_Tab.request, t.request),
+                    (_Tab.requestHeaders, t.requestHeaders),
+                    if (d.kind == 'websocket') (_Tab.messages, t.messages),
+                  ],
+                  selected: tab,
+                  onSelect: (value) => setState(() => _tab = value),
+                ),
               ),
             ),
-          ),
-          Expanded(
-            child: switch (tab) {
-              _Tab.response => BodyView(
-                key: const ValueKey('response'),
-                info: d.response,
-                data: _response!,
-                header: d.responseHeader,
-                running: !d.done,
-              ),
-              _Tab.request => BodyView(
-                key: const ValueKey('request'),
-                info: d.request,
-                data: _request!,
-                header: d.requestHeader,
-                running: !d.done,
-              ),
-              _Tab.responseHeaders => _Headers(d.responseHeader),
-              _Tab.requestHeaders => _Headers(d.requestHeader),
-              _Tab.messages => _Messages(d.frames),
-            },
-          ),
+            Expanded(
+              child: switch (tab) {
+                _Tab.response => BodyView(
+                  key: ValueKey(('response', d.id)),
+                  info: d.response,
+                  data: _response!,
+                  header: d.responseHeader,
+                  running: !d.done,
+                ),
+                _Tab.request => BodyView(
+                  key: ValueKey(('request', d.id)),
+                  info: d.request,
+                  data: _request!,
+                  header: d.requestHeader,
+                  running: !d.done,
+                ),
+                _Tab.responseHeaders => _Headers(d.responseHeader),
+                _Tab.requestHeaders => _Headers(d.requestHeader),
+                _Tab.messages => _Messages(d.frames),
+              },
+            ),
+          ],
         ],
       ),
     );
   }
+}
+
+/// A figure under its name.
+class _Fact extends StatelessWidget {
+  const _Fact(this.name, this.value);
+  final String name, value;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(name, style: Type.caption.copyWith(color: Palette.of(context).faint)),
+      const SizedBox(height: 1),
+      Text(value, style: Type.small.merge(Type.figures)),
+    ],
+  );
 }
 
 class _Headers extends StatelessWidget {
@@ -208,36 +264,42 @@ class _Headers extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = Palette.of(context), rows = parseHeaders(block);
+    final t = AppLocalizations.of(context), p = Palette.of(context), rows = parseHeaders(block);
     if (rows.isEmpty) {
       return Center(
-        child: Text(AppLocalizations.of(context).noHeaders, style: TextStyle(color: p.faint)),
+        child: Text(t.noHeaders, style: TextStyle(color: p.faint)),
       );
     }
-    return SelectionArea(
-      child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-        itemCount: rows.length,
-        itemBuilder: (context, i) {
-          final (name, value) = rows[i];
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 3),
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  if (name.isNotEmpty)
-                    TextSpan(
-                      text: '$name: ',
-                      style: TextStyle(color: p.accent),
-                    ),
-                  TextSpan(text: value),
-                ],
-              ),
-              style: Type.mono,
-            ),
-          );
-        },
-      ),
+    return Stack(
+      children: [
+        SelectionArea(
+          child: ListView.builder(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+            itemCount: rows.length,
+            itemBuilder: (context, i) {
+              final (name, value) = rows[i];
+              return Padding(
+                // Keeps the first line clear of the copy button.
+                padding: EdgeInsets.only(bottom: 6, right: i == 0 ? 28 : 0),
+                child: name.isEmpty
+                    ? Text(value, style: Type.mono.copyWith(color: p.faint))
+                    : Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            width: 150,
+                            child: Text(name, style: Type.mono.copyWith(color: p.codeName)),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(child: Text(value, style: Type.mono)),
+                        ],
+                      ),
+              );
+            },
+          ),
+        ),
+        Positioned(top: 5, right: 10, child: CopyButton(() => block.trim())),
+      ],
     );
   }
 }

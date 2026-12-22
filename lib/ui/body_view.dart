@@ -1,13 +1,12 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../engine/client.dart';
 import '../engine/format.dart';
 import '../engine/models.dart';
 import '../l10n/app_localizations.dart';
+import 'copy_button.dart';
 import 'palette.dart';
 import 'segments.dart';
 
@@ -31,7 +30,6 @@ class _BodyViewState extends State<BodyView> {
   late String _text;
   String? _json;
   List<String> _lines = const [];
-  bool _copied = false;
 
   @override
   void initState() {
@@ -73,18 +71,37 @@ class _BodyViewState extends State<BodyView> {
     _Mode.hex,
   ];
 
-  Future<void> _copy() async {
+  String _shown() {
     final bytes = widget.data.bytes;
-    final text = _mode == _Mode.hex || _binary
-        ? [for (var i = 0; i * 16 < bytes.length; i++) hexLine(bytes, i)].join('\n')
-        : _mode == _Mode.formatted
-        ? _json ?? _text
-        : _text;
-    await Clipboard.setData(ClipboardData(text: text));
-    if (!mounted) return;
-    setState(() => _copied = true);
-    await Future<void>.delayed(const Duration(seconds: 1));
-    if (mounted) setState(() => _copied = false);
+    return switch (_mode) {
+      _Mode.formatted => _json ?? _text,
+      _Mode.text => _text,
+      _Mode.hex => [for (var i = 0; i * 16 < bytes.length; i++) hexLine(bytes, i)].join('\n'),
+    };
+  }
+
+  Widget _line(Palette p, int i, _Mode mode) {
+    if (mode == _Mode.hex) return Text(hexLine(widget.data.bytes, i), style: Type.mono, maxLines: 1, softWrap: false);
+    if (mode == _Mode.text) return Text(_lines[i], style: Type.mono);
+    return Text.rich(
+      TextSpan(
+        children: [
+          for (final (part, text) in jsonParts(_lines[i]))
+            TextSpan(
+              text: text,
+              style: TextStyle(
+                color: switch (part) {
+                  JsonPart.name => p.codeName,
+                  JsonPart.text => p.codeText,
+                  JsonPart.value => p.codeValue,
+                  JsonPart.mark => p.faint,
+                },
+              ),
+            ),
+        ],
+      ),
+      style: Type.mono,
+    );
   }
 
   @override
@@ -107,7 +124,7 @@ class _BodyViewState extends State<BodyView> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 8, 8, 0),
+          padding: const EdgeInsets.fromLTRB(14, 8, 10, 0),
           child: Row(
             children: [
               Expanded(
@@ -134,7 +151,8 @@ class _BodyViewState extends State<BodyView> {
                   ),
                 ),
               ),
-              TextButton(onPressed: () => unawaited(_copy()), child: Text(_copied ? t.copied : t.copy)),
+              // An image has no text to copy.
+              if (mode != _Mode.formatted || _json != null) CopyButton(_shown),
             ],
           ),
         ),
@@ -160,9 +178,7 @@ class _BodyViewState extends State<BodyView> {
                   child: ListView.builder(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                     itemCount: mode == _Mode.hex ? (bytes.length + 15) ~/ 16 : _lines.length,
-                    itemBuilder: (_, i) => mode == _Mode.hex
-                        ? Text(hexLine(bytes, i), style: Type.mono, maxLines: 1, softWrap: false)
-                        : Text(_lines[i], style: Type.mono),
+                    itemBuilder: (_, i) => _line(p, i, mode),
                   ),
                 ),
         ),

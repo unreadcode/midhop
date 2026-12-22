@@ -21,12 +21,19 @@ String formatTime(Duration d) {
   return '${d.inMinutes} min ${d.inSeconds % 60} s';
 }
 
-/// Splits an address for display: the host, and the rest.
+/// Splits an address for display: the host, without the usual port, and the rest.
 (String, String) splitUrl(String url) {
   final scheme = url.indexOf('://');
   final from = scheme < 0 ? 0 : scheme + 3;
-  final slash = url.indexOf('/', from);
-  return slash < 0 ? (url.substring(from), '') : (url.substring(from, slash), url.substring(slash));
+  final end = url.indexOf(RegExp('[/?#]'), from);
+  var host = end < 0 ? url.substring(from) : url.substring(from, end);
+  final usual = switch (scheme < 0 ? '' : url.substring(0, scheme)) {
+    'https' || 'wss' => ':443',
+    'http' || 'ws' => ':80',
+    _ => null,
+  };
+  if (usual != null && host.endsWith(usual)) host = host.substring(0, host.length - usual.length);
+  return (host, end < 0 ? '' : url.substring(end));
 }
 
 List<(String, String)> parseHeaders(String block) => [
@@ -94,6 +101,29 @@ String? indentJson(String text) {
     i++;
   }
   return out.toString();
+}
+
+enum JsonPart { name, text, value, mark }
+
+final _jsonToken = RegExp(r'"(?:[^"\\]|\\.)*"|-?\d[\d.eE+-]*|\b(?:true|false|null)\b');
+
+/// Splits one line of indented JSON for colouring.
+List<(JsonPart, String)> jsonParts(String line) {
+  final out = <(JsonPart, String)>[];
+  var at = 0;
+  for (final m in _jsonToken.allMatches(line)) {
+    if (m.start > at) out.add((JsonPart.mark, line.substring(at, m.start)));
+    final token = m[0]!;
+    final part = !token.startsWith('"')
+        ? JsonPart.value
+        : line.startsWith(':', m.end)
+        ? JsonPart.name
+        : JsonPart.text;
+    out.add((part, token));
+    at = m.end;
+  }
+  if (at < line.length) out.add((JsonPart.mark, line.substring(at)));
+  return out;
 }
 
 /// Whether the bytes are something other than text.

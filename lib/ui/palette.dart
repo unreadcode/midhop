@@ -9,12 +9,17 @@ class Palette extends ThemeExtension<Palette> {
     required this.ink,
     required this.faint,
     required this.line,
+    required this.raised,
+    required this.hover,
     required this.accent,
     required this.onAccent,
     required this.selection,
     required this.success,
     required this.warning,
     required this.danger,
+    required this.codeName,
+    required this.codeText,
+    required this.codeValue,
   });
 
   // Every text colour reaches a contrast of 4.5 on chrome, sheet and selection.
@@ -24,12 +29,17 @@ class Palette extends ThemeExtension<Palette> {
     ink: Color(0xFF1D1D1F),
     faint: Color(0xFF62626A),
     line: Color(0xFFDCDCE0),
+    raised: Color(0xFFFFFFFF),
+    hover: Color(0x0A000000),
     accent: Color(0xFF0A60D0),
     onAccent: Color(0xFFFFFFFF),
     selection: Color(0xFFE3EDFC),
     success: Color(0xFF1B7A3D),
     warning: Color(0xFF8F5600),
     danger: Color(0xFFC4281C),
+    codeName: Color(0xFF7A3E9D),
+    codeText: Color(0xFF0B6E75),
+    codeValue: Color(0xFF0A60D0),
   );
 
   static const dark = Palette(
@@ -38,12 +48,17 @@ class Palette extends ThemeExtension<Palette> {
     ink: Color(0xFFF0F0F2),
     faint: Color(0xFFA6A6AE),
     line: Color(0xFF3C3C41),
+    raised: Color(0xFF636369),
+    hover: Color(0x0DFFFFFF),
     accent: Color(0xFF6CB0FF),
     onAccent: Color(0xFF0B1E36),
     selection: Color(0xFF223B59),
     success: Color(0xFF62CC86),
     warning: Color(0xFFF0B252),
     danger: Color(0xFFFF938A),
+    codeName: Color(0xFFCBA9F2),
+    codeText: Color(0xFF7FD1C9),
+    codeValue: Color(0xFF8DBEFF),
   );
 
   /// The surface of the sidebar and the toolbar.
@@ -51,6 +66,15 @@ class Palette extends ThemeExtension<Palette> {
 
   /// The surface of the list and the detail.
   final Color sheet;
+
+  /// The selected one of several segments. Always lighter than [line] around it.
+  final Color raised;
+
+  /// Laid over the line under the pointer.
+  final Color hover;
+
+  /// Names, strings and other values in JSON.
+  final Color codeName, codeText, codeValue;
   final Color ink, faint, line, accent, onAccent, selection, success, warning, danger;
 
   static Palette of(BuildContext context) => Theme.of(context).extension<Palette>()!;
@@ -64,7 +88,7 @@ class Palette extends ThemeExtension<Palette> {
 
 /// All sizes that more than one place uses, in logical pixels.
 abstract final class Sizes {
-  static const sidebar = 196.0;
+  static const sidebar = 212.0;
   static const toolbar = 52.0;
   static const row = 30.0;
   static const header = 28.0;
@@ -89,8 +113,8 @@ abstract final class Type {
   static const strong = TextStyle(fontWeight: FontWeight.w600);
   static const figures = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
   static const mono = TextStyle(
-    fontFamily: 'Menlo',
-    fontFamilyFallback: ['Consolas', 'monospace'],
+    fontFamily: '.AppleSystemUIFontMonospaced',
+    fontFamilyFallback: ['Menlo', 'Consolas', 'monospace'],
     fontSize: 12,
     height: 1.6,
   );

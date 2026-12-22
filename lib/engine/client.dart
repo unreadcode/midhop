@@ -85,9 +85,17 @@ class EngineClient {
     return Page(j['total'] as int, [for (final r in j['records'] as List) Summary.fromJson(r as Map<String, dynamic>)]);
   }
 
-  /// The hosts of all requests after an ID, and how many requests that are.
-  Future<(int, List<HostCount>)> hosts(int after) async {
-    final j = await _json('GET', _uri('/hosts', {'after': '$after'}));
+  /// The hosts of the matching requests, whatever host the filter names, and how
+  /// many requests that are.
+  Future<(int, List<HostCount>)> hosts(Filter filter) async {
+    final j = await _json(
+      'GET',
+      _uri('/hosts', {
+        if (filter.query.trim().isNotEmpty) 'q': filter.query,
+        if (filter.only.isNotEmpty) 'only': filter.only,
+        'after': '${filter.after}',
+      }),
+    );
     return (
       j['total'] as int,
       [

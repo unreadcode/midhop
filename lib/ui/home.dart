@@ -7,6 +7,7 @@ import 'palette.dart';
 import 'record_list.dart';
 import 'sidebar.dart';
 import 'toolbar.dart';
+import 'window.dart';
 
 class Home extends StatefulWidget {
   const Home({super.key, required this.session});
@@ -25,11 +26,18 @@ class _HomeState extends State<Home> {
     body: ListenableBuilder(
       listenable: widget.session,
       builder: (context, _) => switch (widget.session.phase) {
-        Phase.starting => Center(child: Text(AppLocalizations.of(context).starting)),
-        Phase.stopped => _Stopped(session: widget.session),
+        Phase.starting => _alone(Center(child: Text(AppLocalizations.of(context).starting))),
+        Phase.stopped => _alone(_Stopped(session: widget.session)),
         Phase.ready => _ready(context),
       },
     ),
+  );
+
+  Widget _alone(Widget child) => Stack(
+    children: [
+      const SizedBox(height: Sizes.toolbar, child: WindowBar()),
+      child,
+    ],
   );
 
   Widget _ready(BuildContext context) {
@@ -64,7 +72,7 @@ class _HomeState extends State<Home> {
                     ),
                     SizedBox(
                       width: width,
-                      child: DetailPane(key: ValueKey(s.selected), session: s, id: s.selected!),
+                      child: DetailPane(session: s, id: s.selected!),
                     ),
                   ],
                 ],

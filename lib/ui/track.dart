@@ -35,17 +35,18 @@ class _TrackPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final y = size.height / 2;
-    canvas.drawLine(Offset(0, y), Offset(size.width, y), Paint()..color = bed);
+    void bar(double from, double to, double half, Color color) =>
+        canvas.drawRRect(RRect.fromLTRBR(from, y - half, to, y + half, Radius.circular(half)), Paint()..color = color);
+    bar(0, size.width, 1, bed);
     final ms = t.total.inMicroseconds / 1000;
     final length = max(4.0, min(1, log(1 + ms) / log(1 + 60000)) * size.width);
     // Before the first byte, everything so far was waiting.
     final waited = t.wait == Duration.zero || ms == 0 ? 1.0 : min(1.0, t.wait.inMicroseconds / 1000 / ms);
     final change = length * waited;
-    final paint = Paint()..color = t.color;
-    canvas.drawRect(Rect.fromLTRB(0, y - 1, change, y + 1), paint);
-    if (length > change) canvas.drawRect(Rect.fromLTRB(change, y - 4, length, y + 4), paint);
+    bar(0, max(change, 2), 1, t.color);
+    if (length - change > 1) bar(min(change, length - 6), length, 3, t.color);
     if (t.running) {
-      canvas.drawCircle(Offset(min(length + 5, size.width - 3), y), 3, paint);
+      canvas.drawCircle(Offset(min(length + 6, size.width - 2), y), 2, Paint()..color = t.color);
     }
   }
 

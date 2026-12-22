@@ -5,6 +5,7 @@ import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
 import 'capture_switch.dart';
 import 'palette.dart';
+import 'window.dart';
 
 /// Narrows the list to one host. Source programs get a section above the hosts
 /// once the engine reports them.
@@ -31,8 +32,10 @@ class Sidebar extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Room for the traffic lights.
+          if (drawsTitleBar) const SizedBox(height: Sizes.toolbar, child: WindowBar()),
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 12, 10, 0),
+            padding: EdgeInsets.fromLTRB(10, drawsTitleBar ? 0 : 12, 10, 0),
             child: _Entry(label: t.allRequests, count: s.hostTotal, selected: chosen.isEmpty, onTap: () => choose('')),
           ),
           Padding(
@@ -52,8 +55,11 @@ class Sidebar extends StatelessWidget {
               ),
             ),
           ),
-          Padding(
+          Container(
             padding: const EdgeInsets.fromLTRB(14, 10, 10, 12),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: p.line)),
+            ),
             child: CaptureSwitch(session: s),
           ),
         ],
@@ -81,6 +87,7 @@ class _Entry extends StatelessWidget {
         borderRadius: Sizes.radius,
         child: InkWell(
           onTap: onTap,
+          hoverColor: p.hover,
           borderRadius: Sizes.radius,
           child: SizedBox(
             height: Sizes.control,

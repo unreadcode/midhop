@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' hide Summary;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,7 +16,7 @@ class FakeSession extends EngineSession {
     hostTotal = rows.length;
     hosts = [if (rows.isNotEmpty) HostCount('api.example.com', rows.length)];
     status = EngineStatus.fromJson(const {
-      'protocol': 2,
+      'protocol': 3,
       'managed': true,
       'addr': '127.0.0.1:9080',
       'upstream': 'http://127.0.0.1:7890',
@@ -119,6 +120,22 @@ void main() {
     expect(find.text('users'), findsNothing);
   });
 
+  test('the selected segment stands out from its trough', () {
+    for (final p in [Palette.light, Palette.dark]) {
+      expect(p.raised.computeLuminance(), greaterThan(p.line.computeLuminance()));
+      expect((p.ink.computeLuminance() - p.raised.computeLuminance()).abs(), greaterThan(.4));
+    }
+  });
+
+  testWidgets('the list can be cleared while the filter hides everything', (tester) async {
+    final s = FakeSession([])..count = 5;
+    await pump(tester, s, const Locale('en'), Brightness.light, const Size(1280, 700));
+    await tester.tap(find.byTooltip('Clear list'));
+    await tester.pump();
+    expect(s.filter.after, 5);
+    expect(tester.widget<IconButton>(find.byType(IconButton)).onPressed, isNull);
+  });
+
   testWidgets('a host in the sidebar narrows the list', (tester) async {
     final s = FakeSession([record(1, 200)]);
     await pump(tester, s, const Locale('en'), Brightness.light, const Size(1280, 700));
@@ -133,5 +150,23 @@ void main() {
     expect(find.text('api.example.com'), findsOneWidget);
     await tester.tap(find.text('All requests'));
     expect(s.filter.host, isEmpty);
+  });
+
+  testWidgets('command-F goes to the filter, and its button empties it', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    final s = FakeSession([record(1, 200)]);
+    await pump(tester, s, const Locale('en'), Brightness.light, const Size(960, 480));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pump();
+    expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus, isTrue);
+    await tester.enterText(find.byType(TextField), 'users');
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.byTooltip('Clear filter'));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(s.filter.isActive, isFalse);
+    expect(tester.takeException(), isNull);
+    debugDefaultTargetPlatformOverride = null;
   });
 }

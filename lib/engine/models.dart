@@ -77,6 +77,8 @@ class Detail {
       responseHeader = (j['resp_header'] as String? ?? '') + (j['resp_trailer'] as String? ?? ''),
       error = j['error'] as String? ?? '',
       done = j['done'] as bool,
+      firstByte = Duration(microseconds: j['first_byte_us'] as int? ?? 0),
+      duration = Duration(microseconds: j['duration_us'] as int),
       request = BodyInfo.fromJson(j['req'] as Map<String, dynamic>),
       response = BodyInfo.fromJson(j['resp'] as Map<String, dynamic>),
       frames = [for (final f in j['frames'] as List? ?? const []) Frame.fromJson(f as Map<String, dynamic>)];
@@ -91,6 +93,8 @@ class Detail {
   final String responseHeader;
   final String error;
   final bool done;
+  final Duration firstByte;
+  final Duration duration;
   final BodyInfo request;
   final BodyInfo response;
   final List<Frame> frames;

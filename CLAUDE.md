@@ -56,7 +56,7 @@ open build/macos/Build/Products/Debug/shunt.app
 
 ## 约定
 
-- 引擎零第三方依赖；UI 只用 Flutter SDK 自带的 `flutter_localizations` 和 `intl`。新增依赖前说明理由，并确认与 GPL-3.0 兼容。不参考或复制 AGPL 项目（如 Rockxy）的代码。
+- 引擎零第三方依赖；UI 只用 Flutter SDK 自带的 `flutter_localizations` 和 `intl`，以及图标字体 `cupertino_icons`（MIT）。新增依赖前说明理由，并确认与 GPL-3.0 兼容。不参考或复制 AGPL 项目（如 Rockxy）的代码。
 - 代码注释、日志、CLI 文案用英文；UI 三语 en / zh-Hans / zh-Hant，以 en 为基准。
 - 一次性操作给逐条命令，不写脚本。
 - 修 bug 先写能复现的测试。`engine/internal/engine/engine_test.go` 里的 `clash` 是上游替身，会先应答 CONNECT 再连接，与 mihomo 一致。

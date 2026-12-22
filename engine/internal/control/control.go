@@ -22,7 +22,7 @@ import (
 )
 
 // Protocol is raised when a change would confuse an older UI.
-const Protocol = 2
+const Protocol = 3
 
 // Path returns the socket file.
 func Path(dir string) string { return filepath.Join(dir, "control.sock") }
@@ -115,11 +115,15 @@ func (e *Engine) records(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, err)
 		return
 	}
-	q := r.URL.Query()
-	page, total := e.Store.List(capture.Filter{
-		After: after, Words: strings.Fields(strings.ToLower(q.Get("q"))), Only: q.Get("only"), Host: q.Get("host"),
-	}, int(offset), int(min(limit, maxPage)))
+	page, total := e.Store.List(filter(r, after), int(offset), int(min(limit, maxPage)))
 	send(w, map[string]any{"total": total, "records": page})
+}
+
+func filter(r *http.Request, after int64) capture.Filter {
+	q := r.URL.Query()
+	return capture.Filter{
+		After: after, Words: strings.Fields(strings.ToLower(q.Get("q"))), Only: q.Get("only"), Host: q.Get("host"),
+	}
 }
 
 func (e *Engine) hosts(w http.ResponseWriter, r *http.Request) {
@@ -128,7 +132,7 @@ func (e *Engine) hosts(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, err)
 		return
 	}
-	hosts, total := e.Store.Hosts(after)
+	hosts, total := e.Store.Hosts(filter(r, after))
 	send(w, map[string]any{"total": total, "hosts": hosts})
 }
 

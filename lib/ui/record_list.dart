@@ -135,7 +135,14 @@ class _RecordListState extends State<RecordList> {
                           final r = s.row(i);
                           return r == null
                               ? const SizedBox()
-                              : _Row(record: r, wide: wide, selected: r.id == s.selected, onTap: () => _select(i));
+                              : _Row(
+                                  key: ValueKey(r.id),
+                                  record: r,
+                                  wide: wide,
+                                  showHost: s.filter.host.isEmpty,
+                                  selected: r.id == s.selected,
+                                  onTap: () => _select(i),
+                                );
                         },
                       ),
                     ),
@@ -216,91 +223,133 @@ class _Header extends StatelessWidget {
   }
 }
 
-class _Row extends StatelessWidget {
-  const _Row({required this.record, required this.wide, required this.selected, required this.onTap});
+class _Row extends StatefulWidget {
+  const _Row({
+    super.key,
+    required this.record,
+    required this.wide,
+    required this.showHost,
+    required this.selected,
+    required this.onTap,
+  });
 
   final Summary record;
-  final bool wide, selected;
+  final bool wide, showHost, selected;
   final VoidCallback onTap;
 
   @override
+  State<_Row> createState() => _RowState();
+}
+
+class _RowState extends State<_Row> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
-    final p = Palette.of(context), r = record;
+    final p = Palette.of(context), r = widget.record;
+    final wide = widget.wide, selected = widget.selected;
     final color = signalColor(p, status: r.status, failed: r.error.isNotEmpty, done: r.done);
     final (host, path) = splitUrl(r.url);
-    final time = Text(formatTime(r.duration), style: Type.small.merge(Type.figures), maxLines: 1);
+    final time = Text(
+      r.kind == 'event' ? '' : formatTime(r.duration),
+      style: Type.small.merge(Type.figures).copyWith(color: p.faint),
+      maxLines: 1,
+    );
     return Semantics(
       selected: selected,
       button: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (_) => onTap(),
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 6),
-          decoration: BoxDecoration(color: selected ? p.selection : null, borderRadius: Sizes.radius),
-          child: _Cells(
-            wide: wide,
-            status: Row(
-              children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-                ),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: Text(
-                    r.status > 0
-                        ? '${r.status}'
-                        : r.done && r.error.isNotEmpty
-                        ? AppLocalizations.of(context).failed
-                        : '',
-                    style: Type.figures,
-                    maxLines: 1,
-                    softWrap: false,
-                  ),
-                ),
-              ],
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (_) => widget.onTap(),
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 6),
+            decoration: BoxDecoration(
+              color: selected
+                  ? p.selection
+                  : _hovered
+                  ? p.hover
+                  : null,
+              borderRadius: Sizes.radius,
             ),
-            method: Text(
-              r.method,
-              style: TextStyle(color: p.faint),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            address: Text.rich(
-              TextSpan(
+            child: _Cells(
+              wide: wide,
+              status: Row(
                 children: [
-                  TextSpan(
-                    text: host,
-                    style: TextStyle(color: p.faint),
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
                   ),
-                  TextSpan(text: path),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      r.status > 0
+                          ? '${r.status}'
+                          : r.done && r.error.isNotEmpty
+                          ? AppLocalizations.of(context).failed
+                          : '',
+                      style: Type.figures,
+                      maxLines: 1,
+                      softWrap: false,
+                    ),
+                  ),
                 ],
               ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            type: Text(
-              r.kind == 'http' ? r.type : r.kind,
-              style: Type.small.copyWith(color: p.faint),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            size: Text(formatSize(r.size), style: Type.small.merge(Type.figures), maxLines: 1),
-            time: wide
-                ? Row(
-                    children: [
-                      Expanded(
-                        child: Track(wait: r.firstByte, total: r.duration, color: color, running: !r.done),
+              method: Text(
+                r.method,
+                style: Type.small.copyWith(color: p.faint),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              address: Text.rich(
+                TextSpan(
+                  children: [
+                    if (widget.showHost || path.isEmpty)
+                      TextSpan(
+                        text: host,
+                        style: TextStyle(color: p.faint),
                       ),
-                      SizedBox(
-                        width: 70,
-                        child: Align(alignment: Alignment.centerRight, child: time),
-                      ),
-                    ],
-                  )
-                : Align(alignment: Alignment.centerRight, child: time),
+                    TextSpan(text: path),
+                  ],
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              type: Text(
+                switch (r.kind) {
+                  'http' => r.type,
+                  'websocket' => 'WebSocket',
+                  'event' => '',
+                  final kind => kind,
+                },
+                style: Type.small.copyWith(color: p.faint),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              size: Text(
+                r.kind == 'event' ? '' : formatSize(r.size),
+                style: Type.small.merge(Type.figures).copyWith(color: p.faint),
+                maxLines: 1,
+              ),
+              time: wide
+                  ? Row(
+                      children: [
+                        Expanded(
+                          child: r.kind == 'event'
+                              ? const SizedBox()
+                              : Track(wait: r.firstByte, total: r.duration, color: color, running: !r.done),
+                        ),
+                        SizedBox(
+                          width: 70,
+                          child: Align(alignment: Alignment.centerRight, child: time),
+                        ),
+                      ],
+                    )
+                  : Align(alignment: Alignment.centerRight, child: time),
+            ),
           ),
         ),
       ),

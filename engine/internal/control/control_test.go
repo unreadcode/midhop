@@ -105,13 +105,23 @@ func TestRecordsAndFilters(t *testing.T) {
 
 func TestHosts(t *testing.T) {
 	s, srv := newAPI(t)
-	for _, u := range []string{"https://b.test/1", "http://a.test:8080?q=//x", "https://b.test", "https://c.test/#/y"} {
-		add(s, "GET", u, "", "", 200).End(nil)
+	for _, u := range []string{"https://b.test/1", "http://a.test:8080?q=//x", "https://b.test", "https://c.test:443/#/y"} {
+		status := 200
+		if u == "https://b.test" {
+			status = 404
+		}
+		add(s, "GET", u, "", "", status).End(nil)
 	}
 	for q, want := range map[string]string{
 		"":         `{"hosts":[{"host":"a.test:8080","count":1},{"host":"b.test","count":2},{"host":"c.test","count":1}],"total":4}`,
 		"?after=2": `{"hosts":[{"host":"b.test","count":1},{"host":"c.test","count":1}],"total":2}`,
 		"?after=9": `{"hosts":[],"total":0}`,
+		// The counts tell what choosing a host would show. The chosen host
+		// itself must not hide the others.
+		"?only=error":        `{"hosts":[{"host":"b.test","count":1}],"total":1}`,
+		"?q=GET+a.test":      `{"hosts":[{"host":"a.test:8080","count":1}],"total":1}`,
+		"?q=b.&host=c.test":  `{"hosts":[{"host":"b.test","count":2}],"total":2}`,
+		"?only=json&after=1": `{"hosts":[],"total":0}`,
 	} {
 		if got, _ := get(t, srv.URL+"/hosts"+q); strings.TrimSpace(got) != want {
 			t.Errorf("%q: got %s, want %s", q, got, want)
@@ -191,7 +201,7 @@ func TestEvents(t *testing.T) {
 		t.Fatal("stream ended")
 		return ""
 	}
-	if e := next(); !strings.Contains(e, `"count":0`) || !strings.Contains(e, `"protocol":2`) {
+	if e := next(); !strings.Contains(e, `"count":0`) || !strings.Contains(e, `"protocol":3`) {
 		t.Error(e)
 	}
 	add(s, "GET", "https://a.test/", "", "", 200).End(nil)

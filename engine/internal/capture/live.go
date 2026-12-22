@@ -127,14 +127,22 @@ func (f Filter) match(s *Summary) bool {
 	return true
 }
 
-// hostOf cuts the host and port out of a URL without parsing all of it,
+// hostOf cuts the host, and the port unless it is the usual one, out of a URL.
+// It does not parse all of it,
 // because it runs over every record.
 func hostOf(url string) string {
-	if _, rest, ok := strings.Cut(url, "://"); ok {
+	scheme, rest, ok := strings.Cut(url, "://")
+	if ok {
 		url = rest
 	}
 	if i := strings.IndexAny(url, "/?#"); i >= 0 {
 		url = url[:i]
+	}
+	switch scheme {
+	case "https", "wss":
+		return strings.TrimSuffix(url, ":443")
+	case "http", "ws":
+		return strings.TrimSuffix(url, ":80")
 	}
 	return url
 }
@@ -145,18 +153,24 @@ type HostCount struct {
 	Count int    `json:"count"`
 }
 
-// Hosts counts the records after the given ID by host, in alphabetical order
-// so that a list of them does not jump around while requests arrive.
-func (s *Store) Hosts(after int64) (hosts []HostCount, total int) {
+// Hosts counts the matching records by host, whatever host the filter names.
+// The order is alphabetical, so that a list of them does not jump around while
+// requests arrive.
+func (s *Store) Hosts(f Filter) (hosts []HostCount, total int) {
 	ss := s.all()
 	counts := map[string]int{}
-	for _, sl := range ss[min(max(after, 0), int64(len(ss))):] {
+	f.Host = ""
+	for _, sl := range ss[min(max(f.After, 0), int64(len(ss))):] {
 		st := sl.state.Load()
-		url := st.sum.URL
+		sum := &st.sum
 		if st.tx != nil {
-			url = st.tx.summary().URL
+			v := st.tx.summary()
+			sum = &v
 		}
-		counts[hostOf(url)]++
+		if !f.match(sum) {
+			continue
+		}
+		counts[hostOf(sum.URL)]++
 		total++
 	}
 	hosts = make([]HostCount, 0, len(counts))

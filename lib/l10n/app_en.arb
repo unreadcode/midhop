@@ -112,5 +112,9 @@
   "lost": "Another program changed the system proxy, so capture stopped. Turn off that program’s proxy guard, then turn capture on again.",
   "sent": "Sent",
   "received": "Received",
-  "engineCrashed": "The engine stopped unexpectedly. If it was capturing all apps, the system proxy is given back automatically."
+  "engineCrashed": "The engine stopped unexpectedly. If it was capturing all apps, the system proxy is given back automatically.",
+  "waited": "Waiting",
+  "receivedIn": "Receiving",
+  "protocol": "Protocol",
+  "clearFilter": "Clear filter"
 }

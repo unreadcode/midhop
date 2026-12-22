@@ -17,7 +17,7 @@ enum StopReason { unknown, crashed, missing, silent, otherVersion }
 class EngineSession extends ChangeNotifier {
   EngineSession(this._launcher);
 
-  static const protocol = 2;
+  static const protocol = 3;
   static const pageSize = 100;
   static const _maxPages = 40;
 
@@ -38,10 +38,10 @@ class EngineSession extends ChangeNotifier {
   int _first = 0, _last = 0;
   bool _loading = false, _again = false;
 
-  /// All hosts since the list was cleared, whatever the filter shows.
+  /// The hosts that the filter lets through, not regarding the chosen host.
   List<HostCount> hosts = const [];
   int hostTotal = 0;
-  (int, int)? _hostsAt; // tick and first ID they were counted at
+  (int, Filter)? _hostsAt; // what they were counted at
 
   int? selected;
 
@@ -186,9 +186,9 @@ class EngineSession extends ChangeNotifier {
       final got = await client.records(wanted, offset: from * pageSize, limit: (to - from + 1) * pageSize);
       if (client != _client || wanted != filter) return;
       // Scrolling does not change the hosts.
-      final at = (tick, wanted.after);
+      final at = (tick, wanted);
       if (at != _hostsAt) {
-        final (all, counts) = await client.hosts(wanted.after);
+        final (all, counts) = await client.hosts(wanted);
         if (client != _client || wanted != filter) return;
         hostTotal = all;
         hosts = counts;
