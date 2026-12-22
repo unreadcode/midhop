@@ -41,9 +41,13 @@ const usage = `Usage:
   shunt status                          show the system proxy and any pending takeover
   shunt recover                         give back the system proxy after a crash
   shunt login install|uninstall         run "recover" at every login
+  shunt version                         print the version
 
 Run "shunt serve -h" for flags.
 `
+
+// version is set by the release build.
+var version = "dev"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -71,6 +75,8 @@ func main() {
 		err = recoverCmd()
 	case "login":
 		err = login(args)
+	case "version":
+		fmt.Println("shunt", version)
 	default:
 		fmt.Fprint(os.Stderr, usage)
 		code = 2

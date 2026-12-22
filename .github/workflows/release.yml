@@ -1,0 +1,119 @@
+# Builds everything that is offered for download, from a tag. Nothing is
+# uploaded from a personal computer, and each file can be traced to this run:
+#   gh attestation verify <file> -R <owner>/<repository>
+# The release is a draft until someone has tried it.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.44.3
+  CGO_ENABLED: 0
+
+jobs:
+  windows:
+    # The app cannot reach its engine on Windows yet, so this is the command line only.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: engine/go.mod
+          cache: false
+      - name: Build
+        run: |
+          mkdir -p dist/shunt
+          GOOS=windows GOARCH=amd64 go -C engine build -trimpath -ldflags "-s -w -X main.version=$GITHUB_REF_NAME" -o ../dist/shunt/shunt.exe ./cmd/shunt
+          cp LICENSE dist/shunt/LICENSE.txt
+          cp "$(go -C engine list -m -f '{{.Dir}}' github.com/andybalholm/brotli)/LICENSE" dist/shunt/LICENSE-brotli.txt
+          cp "$(go -C engine list -m -f '{{.Dir}}' github.com/klauspost/compress)/LICENSE" dist/shunt/LICENSE-compress.txt
+          cp "$(go env GOROOT)/LICENSE" dist/shunt/LICENSE-go.txt
+          (cd dist && zip -r "shunt-$GITHUB_REF_NAME-windows-x64-cli.zip" shunt)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: dist/*.zip
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        include:
+          - { arch: arm64, go: arm64 }
+          - { arch: x86_64, go: amd64 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: engine/go.mod
+          cache: false
+      - run: |
+          git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build the engine
+        run: |
+          mkdir -p dist/shunt
+          GOOS=darwin GOARCH=${{ matrix.go }} go -C engine build -trimpath -ldflags "-s -w -X main.version=$GITHUB_REF_NAME" -o ../dist/shunt/shunt ./cmd/shunt
+          codesign --force --sign - dist/shunt/shunt
+          cp LICENSE dist/shunt/LICENSE.txt
+          cp "$(go -C engine list -m -f '{{.Dir}}' github.com/andybalholm/brotli)/LICENSE" dist/shunt/LICENSE-brotli.txt
+          cp "$(go -C engine list -m -f '{{.Dir}}' github.com/klauspost/compress)/LICENSE" dist/shunt/LICENSE-compress.txt
+          cp "$(go env GOROOT)/LICENSE" dist/shunt/LICENSE-go.txt
+          tar -C dist -czf "dist/shunt-$GITHUB_REF_NAME-macos-${{ matrix.arch }}-cli.tar.gz" shunt
+      # One architecture at a time: Flutter's check of universal builds fails with
+      # the lipo of recent Xcode versions, which takes a single architecture.
+      - name: Build the app
+        env:
+          FLUTTER_XCODE_ARCHS: ${{ matrix.arch }}
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter build macos --release --build-name "${GITHUB_REF_NAME#v}"
+      # Apple chips refuse to run unsigned programs. This signature costs nothing
+      # and says nothing about who made it.
+      - name: Put the engine into the app and sign it
+        run: |
+          APP=build/macos/Build/Products/Release/shunt.app
+          cp dist/shunt/shunt "$APP/Contents/Resources/shunt"
+          mkdir "$APP/Contents/Resources/licenses"
+          cp dist/shunt/LICENSE*.txt "$APP/Contents/Resources/licenses/"
+          codesign --force --sign - --entitlements macos/Runner/Release.entitlements "$APP"
+          codesign --verify --deep --strict "$APP"
+      - name: Pack
+        run: |
+          mkdir stage
+          cp -R build/macos/Build/Products/Release/shunt.app stage/
+          ln -s /Applications stage/Applications
+          hdiutil create -volname shunt -srcfolder stage -format UDZO "dist/shunt-$GITHUB_REF_NAME-macos-${{ matrix.arch }}.dmg"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-${{ matrix.arch }}
+          path: |
+            dist/*.dmg
+            dist/*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - run: cd dist && sha256sum -- * > SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
