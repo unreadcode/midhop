@@ -80,6 +80,17 @@ void main() {
     expect(find.byType(TextField), findsNothing);
   });
 
+  testWidgets('a match in the last line of a folded part is shown', (tester) async {
+    await show(tester, '{"a":[${List.filled(300, 1).join(',')}],"b":2}');
+    await tester.tap(find.byIcon(CupertinoIcons.chevron_down).at(1));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Find in content'));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), '],');
+    await tester.pumpAndSettle();
+    expect(line('"b"').hitTestable(), findsOneWidget);
+  });
+
   testWidgets('a long body is read aside', (tester) async {
     await tester.runAsync(() async {
       await show(tester, jsonEncode([for (var i = 0; i < 30000; i++) 'value $i']));

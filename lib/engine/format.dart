@@ -51,14 +51,15 @@ List<(String, String)> parseHeaders(String block) => [
 ];
 
 /// Indents JSON without touching its values: long numbers, repeated keys and
-/// escapes stay as they were sent. Returns null if [text] is not JSON.
+/// escapes stay as they were sent. Returns null if [text] is not JSON, or so
+/// deeply nested that the indentation would dwarf it.
 String? indentJson(String text) {
   try {
     jsonDecode(text);
   } on FormatException {
     return null;
   }
-  final out = StringBuffer();
+  final out = StringBuffer(), most = min(40 * text.length + 1000000, 200000000);
   var depth = 0, i = 0;
   void newline() {
     out.write('\n');
@@ -69,6 +70,7 @@ String? indentJson(String text) {
 
   bool blank(int c) => c == 0x20 || c == 0x0a || c == 0x0d || c == 0x09;
   while (i < text.length) {
+    if (out.length > most) return null;
     switch (text.codeUnitAt(i)) {
       case 0x22: // a string
         var end = i + 1;

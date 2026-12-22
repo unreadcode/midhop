@@ -24,11 +24,14 @@ class EngineEvent {
 }
 
 class BodyData {
-  BodyData(this.bytes, this.encoding);
+  BodyData(this.bytes, this.encoding, {this.problem = ''});
   final Uint8List bytes;
 
   /// The content encoding that is still applied, or empty.
   final String encoding;
+
+  /// Why there are no bytes, although there were some.
+  final String problem;
 }
 
 /// Talks HTTP to the engine through its local socket.
@@ -45,7 +48,12 @@ class EngineClient {
       Uri(scheme: 'http', host: 'engine', path: path, queryParameters: query);
 
   Future<HttpClientResponse> _send(String method, Uri uri, [Object? body]) async {
-    final request = await _http.openUrl(method, uri);
+    final HttpClientRequest request;
+    try {
+      request = await _http.openUrl(method, uri);
+    } on StateError {
+      throw const SocketException('the engine is gone'); // closed by the session
+    }
     if (body != null) {
       final bytes = utf8.encode(jsonEncode(body));
       request

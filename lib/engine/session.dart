@@ -23,6 +23,9 @@ class EngineSession extends ChangeNotifier {
 
   final EngineLauncher _launcher;
   EngineClient? _client;
+
+  /// The client, for work that cannot be left out silently.
+  EngineClient get connected => client ?? (throw const SocketException('no engine'));
   StreamSubscription<EngineEvent>? _events;
   bool _disposed = false;
 

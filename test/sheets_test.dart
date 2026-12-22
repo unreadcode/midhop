@@ -162,4 +162,65 @@ void main() {
     expect(s.fake.settingsNow.upstream, 'socks5://127.0.0.1:1');
     expect(s.fake.settingsNow.passthrough, ['bank.example.com']);
   });
+
+  testWidgets('a command pasted as the address keeps its line breaks', (tester) async {
+    const command = "curl 'https://a.test/p' \\\n  -H 'X: 1' \\\n  -d hello";
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      return call.method == 'Clipboard.getData' ? {'text': command} : null;
+    });
+    final s = await open(tester, 1);
+    await tester.tap(find.byTooltip('New request'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(2), command);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Send'));
+    await tester.pumpAndSettle();
+    expect((s.fake.sent.single['url'], s.fake.sent.single['body']), ('https://a.test/p', 'hello'));
+  });
+
+  testWidgets('dialogs keep what was typed when the engine is gone', (tester) async {
+    final s = await open(tester, 1);
+    s.fake.kept = [Rule(name: 'mine')];
+    for (final (tip, button) in [('New request', 'Send'), ('Rules', 'Save'), ('Settings', 'Save')]) {
+      s.fake.gone = false;
+      await tester.tap(find.byTooltip(tip));
+      await tester.pumpAndSettle();
+      s.fake.gone = true;
+      await tester.tapAt(const Offset(5, 5)); // beside the dialog
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(button));
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsOneWidget, reason: tip);
+      expect(find.text('The engine is not running'), findsOneWidget, reason: tip);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsNothing);
+    }
+  });
+
+  testWidgets('saving twice or cancelling meanwhile closes only the dialog', (tester) async {
+    final s = await open(tester, 1);
+    s.fake.delay = const Duration(milliseconds: 100);
+    await tester.tap(find.byTooltip('Rules'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Cancel'));
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    expect(find.byTooltip('Rules'), findsOneWidget);
+  });
+
+  testWidgets('a record whose body is gone still shows its headers', (tester) async {
+    final s = await open(tester, 2);
+    s.fake.evicted = true;
+    s.select(1);
+    await tester.pumpAndSettle();
+    expect(find.text('this body was removed'), findsOneWidget);
+    await tester.tap(find.text('Response headers'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('application/json'), findsWidgets);
+  });
 }

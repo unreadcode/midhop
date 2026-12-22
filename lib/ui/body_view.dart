@@ -142,7 +142,7 @@ class _BodyViewState extends State<BodyView> {
     final lines = _lines!;
     setState(() {
       final before = _folded.length;
-      _folded.removeWhere((i) => i < line && lines.folds[i]! > line);
+      _folded.removeWhere((i) => i < line && lines.folds[i]! >= line);
       if (_folded.length != before) _unfold(lines);
       final visible = _visible;
       _anchor = visible == null ? line : max(0, visible.indexOf(line));
@@ -387,7 +387,14 @@ class _BodyViewState extends State<BodyView> {
     final info = widget.info, bytes = widget.data.bytes;
     if (bytes.isEmpty) {
       return Center(
-        child: Text(widget.running ? t.waiting : t.noBody, style: TextStyle(color: p.faint)),
+        child: Text(
+          widget.data.problem.isNotEmpty
+              ? widget.data.problem
+              : widget.running
+              ? t.waiting
+              : t.noBody,
+          style: TextStyle(color: p.faint),
+        ),
       );
     }
     final notes = [

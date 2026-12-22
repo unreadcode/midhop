@@ -4,6 +4,11 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import 'palette.dart';
 
+/// Closes the dialog that [context] belongs to, unless it is closing already.
+void closeSheet(BuildContext context) {
+  if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.pop(context);
+}
+
 /// A window within the window: title, content, and buttons at the bottom.
 class Sheet extends StatelessWidget {
   const Sheet({
@@ -47,7 +52,7 @@ class Sheet extends StatelessWidget {
                   IconButton(
                     tooltip: t.close,
                     icon: Icon(CupertinoIcons.xmark, size: 14, color: p.faint),
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: () => closeSheet(context),
                   ),
                 ],
               ),

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
@@ -73,12 +74,12 @@ class _DetailPaneState extends State<DetailPane> {
         final d = await client.record(id);
         final request = before?.request.stored == d.request.stored && _request != null
             ? _request
-            : await client.body(id, response: false, limit: shownLimit);
+            : await _body(client, id, response: false, limit: shownLimit);
         // Loading all of a long response over and over while it grows costs too much.
         final whole = d.done == before?.done || (_response?.bytes.length ?? 0) < liveLimit;
         final response = before?.response.stored == d.response.stored && _response != null && whole
             ? _response
-            : await client.body(id, response: true, limit: d.done ? shownLimit : liveLimit);
+            : await _body(client, id, response: true, limit: d.done ? shownLimit : liveLimit);
         if (!mounted) return;
         if (widget.id != id) {
           _again = true;
@@ -101,6 +102,15 @@ class _DetailPaneState extends State<DetailPane> {
       }
     } while (_again && mounted);
     _loading = false;
+  }
+
+  /// Old bodies make room for new ones, while the rest of the record stays.
+  Future<BodyData> _body(EngineClient client, int id, {required bool response, required int limit}) async {
+    try {
+      return await client.body(id, response: response, limit: limit);
+    } on EngineError catch (e) {
+      return BodyData(Uint8List(0), '', problem: e.message);
+    }
   }
 
   bool _isEventStream(String header) =>
@@ -167,7 +177,11 @@ class _DetailPaneState extends State<DetailPane> {
           () => toCurl(
             method: d.method,
             url: d.url,
-            headers: fieldsToSend(d, parseHeaders(d.requestHeader)),
+            headers: [
+              for (final h in fieldsToSend(d, parseHeaders(d.requestHeader)))
+                // The body below is what it held before it was compressed.
+                if (h.$1.toLowerCase() != 'content-encoding' || (_request?.encoding ?? '').isNotEmpty) h,
+            ],
             body: editableBody(d.request, _request),
           ),
           tooltip: t.copyCurl,

@@ -20,7 +20,8 @@ class CurlError implements Exception {
   final String what;
 }
 
-/// Splits a command the way a POSIX shell does, without running anything.
+/// Splits a command the way a POSIX shell does, without running anything. It
+/// ends where the shell would start another command or redirect the output.
 List<String> shellWords(String s) {
   final out = <String>[];
   final word = StringBuffer();
@@ -62,6 +63,15 @@ List<String> shellWords(String s) {
           word.write(s[i]);
         }
         if (i >= s.length) throw CurlError('"');
+      case '|' || '>' || '<':
+        if (RegExp(r'^\d$').hasMatch(word.toString())) started = false; // "2>"
+        end();
+        return out;
+      case '&' || ';':
+        // Inside a word it is more likely an address that lacks its quotes.
+        if (i + 1 < s.length && !' \t\r\n&'.contains(s[i + 1])) throw CurlError(c);
+        end();
+        return out;
       default:
         started = true;
         word.write(c);
@@ -113,32 +123,109 @@ int _ansi(String s, int i, StringBuffer out) {
   return i;
 }
 
-// Options with a value that do not change what is sent, or not in a way that
-// matters here.
+const _short = {
+  'X': '--request',
+  'H': '--header',
+  'd': '--data',
+  'A': '--user-agent',
+  'e': '--referer',
+  'b': '--cookie',
+  'u': '--user',
+  'r': '--range',
+  'G': '--get',
+  'I': '--head',
+  'o': '--output',
+  'm': '--max-time',
+  'x': '--proxy',
+  'w': '--write-out',
+  'c': '--cookie-jar',
+  'D': '--dump-header',
+};
+
+const _withValue = {
+  '--request',
+  '--header',
+  '--data',
+  '--data-ascii',
+  '--data-binary',
+  '--data-raw',
+  '--data-urlencode',
+  '--json',
+  '--user-agent',
+  '--referer',
+  '--cookie',
+  '--user',
+  '--range',
+  '--url',
+};
+
+// These do not change what is sent, or not in a way that matters here.
 const _ignoredWithValue = {
-  '-o',
   '--output',
-  '-m',
+  '--output-dir',
   '--max-time',
   '--connect-timeout',
   '--retry',
-  '-x',
+  '--retry-delay',
+  '--retry-max-time',
   '--proxy',
   '--cacert',
-  '-w',
+  '--capath',
   '--write-out',
-  '-c',
   '--cookie-jar',
   '--resolve',
+  '--connect-to',
   '--max-redirs',
   '--noproxy',
-  '-D',
   '--dump-header',
-  '--retry-delay',
   '--limit-rate',
+  '--ciphers',
+  '--tls-max',
+  '--keepalive-time',
+  '--stderr',
+  '--trace',
+  '--trace-ascii',
+};
+const _ignoredShort = 'sSLkivfgjNOJ#012346';
+const _ignored = {
+  '--silent',
+  '--show-error',
+  '--location',
+  '--insecure',
+  '--include',
+  '--verbose',
+  '--fail',
+  '--fail-with-body',
+  '--globoff',
+  '--progress-bar',
+  '--remote-name',
+  '--remote-header-name',
+  '--http1.0',
+  '--http1.1',
+  '--http2',
+  '--http2-prior-knowledge',
+  '--http3',
+  '--http3-only',
+  '--tlsv1',
+  '--tlsv1.0',
+  '--tlsv1.1',
+  '--tlsv1.2',
+  '--tlsv1.3',
+  '--ipv4',
+  '--ipv6',
+  '--basic',
+  '--path-as-is',
+  '--create-dirs',
+  '--retry-all-errors',
+  '--retry-connrefused',
+  '--ssl-no-revoke',
+  '--no-buffer',
+  '--no-keepalive',
+  '--no-progress-meter',
 };
 
-/// Reads a curl command as browsers and API documentation offer them.
+/// Reads a curl command as browsers and API documentation offer them. What it
+/// does not know is an error: guessing would send something else.
 Draft parseCurl(String command) {
   final words = shellWords(command.trim());
   if (words.isEmpty || !RegExp(r'(^|/)curl(\.exe)?$').hasMatch(words.first)) throw CurlError('curl');
@@ -146,86 +233,88 @@ Draft parseCurl(String command) {
   var get = false, json = false;
   final headers = <(String, String)>[], data = <String>[];
   bool has(String name) => headers.any((h) => h.$1.toLowerCase() == name);
-  // "-XPOST" and "--url=…" carry their value with them.
-  final args = <String>[];
-  for (final w in words.skip(1)) {
-    if (RegExp(r'^-[XHdbAeuFoxmwcD].').hasMatch(w)) {
-      args
-        ..add(w.substring(0, 2))
-        ..add(w.substring(2));
-    } else if (RegExp(r'^-[a-zA-Z]{2,}$').hasMatch(w)) {
-      args.addAll([for (final c in w.substring(1).split('')) '-$c']); // "-sSL"
-    } else if (RegExp(r'^--[a-z0-9.-]+=').hasMatch(w)) {
-      final at = w.indexOf('=');
-      args
-        ..add(w.substring(0, at))
-        ..add(w.substring(at + 1));
-    } else {
-      args.add(w);
-    }
+  void address(String s) {
+    if (url.isNotEmpty) throw CurlError(s); // one request at a time
+    url = s;
   }
-  for (var i = 0; i < args.length; i++) {
-    final a = args[i];
-    String value() => ++i < args.length ? args[i] : throw CurlError(a);
-    String content() {
-      final v = value();
-      if (v.startsWith('@')) throw CurlError('$a $v'); // would need the file
-      return v;
-    }
 
-    switch (a) {
-      case '-X' || '--request':
+  final rest = words.iterator..moveNext();
+  String next(String option) => rest.moveNext() ? rest.current : throw CurlError(option);
+  void apply(String option, String Function() value) {
+    // Would need the file.
+    String content(String v) => v.startsWith('@') ? throw CurlError('$option $v') : v;
+    switch (option) {
+      case '--request':
         method = value();
-      case '-H' || '--header':
+      case '--header':
         final h = value(), at = h.indexOf(':');
+        if (h.startsWith('@')) throw CurlError('$option $h');
         if (at > 0) {
           headers.add((h.substring(0, at).trim(), h.substring(at + 1).trim()));
         } else if (h.endsWith(';')) {
           headers.add((h.substring(0, h.length - 1), ''));
         }
-      case '-d' || '--data' || '--data-ascii' || '--data-binary':
-        data.add(content());
+      case '--data' || '--data-ascii' || '--data-binary':
+        data.add(content(value()));
       case '--data-raw':
         data.add(value());
       case '--data-urlencode':
-        final v = content(), at = v.indexOf('=');
-        data.add(
-          at < 0
-              ? Uri.encodeQueryComponent(v)
-              : '${v.substring(0, at + 1)}${Uri.encodeQueryComponent(v.substring(at + 1))}'.replaceFirst(
-                  RegExp('^='),
-                  '',
-                ),
-        );
+        final v = content(value()), at = v.indexOf('=');
+        final name = at < 1 ? '' : v.substring(0, at + 1);
+        data.add('$name${Uri.encodeQueryComponent(v.substring(at + 1))}');
       case '--json':
         json = true;
-        data.add(content());
-      case '-A' || '--user-agent':
+        data.add(content(value()));
+      case '--user-agent':
         headers.add(('User-Agent', value()));
-      case '-e' || '--referer':
+      case '--referer':
         headers.add(('Referer', value()));
-      case '-b' || '--cookie':
+      case '--cookie':
         final v = value();
-        if (!v.contains('=')) throw CurlError('$a $v'); // a file
+        if (!v.contains('=')) throw CurlError('$option $v'); // a file
         headers.add(('Cookie', v));
-      case '-u' || '--user':
+      case '--user':
         headers.add(('Authorization', 'Basic ${base64.encode(utf8.encode(value()))}'));
-      case '-G' || '--get':
+      case '--range':
+        headers.add(('Range', 'bytes=${value()}'));
+      case '--url':
+        address(value());
+      case '--get':
         get = true;
-      case '-I' || '--head':
+      case '--head':
         method = 'HEAD';
       case '--compressed':
         if (!has('accept-encoding')) headers.add(('Accept-Encoding', 'gzip, deflate, br, zstd'));
-      case '--url':
-        url = value();
-      case '-F' || '--form' || '--form-string' || '-T' || '--upload-file' || '-K' || '--config':
-        throw CurlError(a);
-      case _ when _ignoredWithValue.contains(a):
+      case _ when _ignoredWithValue.contains(option):
         value();
-      case _ when a.startsWith('-') && a.length > 1:
-        break; // -s, -k, -L and other switches
-      default:
-        url = a;
+      case _ when !_ignored.contains(option):
+        throw CurlError(option);
+    }
+  }
+
+  while (rest.moveNext()) {
+    final w = rest.current;
+    if (w.startsWith('--')) {
+      final at = w.indexOf('='), name = at < 0 ? w : w.substring(0, at);
+      if (at > 0 && !_withValue.contains(name) && !_ignoredWithValue.contains(name)) throw CurlError(w);
+      apply(name, () => at < 0 ? next(name) : w.substring(at + 1));
+    } else if (w.startsWith('-') && w.length > 1) {
+      // Several letters may share a dash; the rest after an option that takes
+      // a value is that value: "-sXPOST".
+      for (var i = 1; i < w.length; i++) {
+        final name = _short[w[i]];
+        if (name == null) {
+          if (!_ignoredShort.contains(w[i])) throw CurlError('-${w[i]}');
+          continue;
+        }
+        final from = i + 1;
+        apply(name, () {
+          i = w.length;
+          return from < w.length ? w.substring(from) : next('-${w[from - 1]}');
+        });
+      }
+    } else {
+      address(w);
     }
   }
   if (url.isEmpty) throw CurlError('URL');
@@ -273,7 +362,8 @@ List<(String, String)> fieldsToSend(Detail d, List<(String, String)> captured) {
 }
 
 String _quote(String s) {
-  if (RegExp(r'^[\w@%+=:,./-]+$').hasMatch(s)) return s;
+  // zsh replaces a word such as "=ls".
+  if (RegExp(r'^[\w@%+:,./-][\w@%+=:,./-]*$').hasMatch(s)) return s;
   return "'${s.replaceAll("'", r"'\''")}'";
 }
 
@@ -290,6 +380,7 @@ String toCurl({
     [
       'curl',
       if (method == 'HEAD') '-I' else if (method != (hasBody ? 'POST' : 'GET')) '-X ${_quote(method)}',
+      if (url.contains(RegExp(r'[\[\]{}]'))) '-g', // or curl expands them
       _quote(url),
     ].join(' '),
     for (final (name, value) in headers)

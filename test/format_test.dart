@@ -122,4 +122,9 @@ void main() {
     expect(findAll('aaaa', 'a', most: 2), [0, 1]);
     expect(findAll('abc', ''), isEmpty);
   });
+
+  test('deep nesting does not blow up', () {
+    expect(indentJson('${'[' * 8000}${']' * 8000}'), isNull);
+    expect(indentJson('${'[' * 50}${']' * 50}'), isNotNull);
+  });
 }

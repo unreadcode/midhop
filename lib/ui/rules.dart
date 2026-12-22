@@ -23,8 +23,11 @@ Future<void> showRules(BuildContext context, EngineSession session, {Rule? add})
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) =>
-          RulesSheet(rules: [...rules, ?add], start: add == null ? 0 : rules.length, save: client.saveRules),
+      builder: (_) => RulesSheet(
+        rules: [...rules, ?add],
+        start: add == null ? 0 : rules.length,
+        save: (r) => session.connected.saveRules(r),
+      ),
     );
   } on IOException {
     // The session reports a lost engine.
@@ -47,14 +50,20 @@ class _RulesSheetState extends State<RulesSheet> {
   late int _at = widget.start;
   String _error = '';
 
+  bool _busy = false;
+
   Future<void> _save() async {
+    final gone = AppLocalizations.of(context).stoppedTitle;
+    setState(() => _busy = true);
     try {
       await widget.save(_rules);
-      if (mounted) Navigator.pop(context);
+      if (mounted) closeSheet(context);
     } on EngineError catch (e) {
       if (mounted) setState(() => _error = e.message);
     } on IOException {
-      if (mounted) Navigator.pop(context);
+      if (mounted) setState(() => _error = gone); // what was typed stays
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -80,8 +89,8 @@ class _RulesSheetState extends State<RulesSheet> {
       height: 560,
       error: _error,
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: Text(t.cancel)),
-        FilledButton(onPressed: () => unawaited(_save()), child: Text(t.save)),
+        TextButton(onPressed: () => closeSheet(context), child: Text(t.cancel)),
+        FilledButton(onPressed: _busy ? null : () => unawaited(_save()), child: Text(t.save)),
       ],
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,

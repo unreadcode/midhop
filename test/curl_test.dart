@@ -35,6 +35,23 @@ curl 'https://api.test/v1/users?x=1' \
     expect((json.method, json.headers.length), ('POST', 2));
   });
 
+  test('only the curl command itself is read', () {
+    for (final after in ['| jq .', '> out.json', '2>/dev/null', '2>&1 | cat', '&& echo done', '; ls', '&']) {
+      final d = parseCurl('curl https://a.test/x $after');
+      expect((d.url, d.headers.length), ('https://a.test/x', 0), reason: after);
+    }
+    expect(parseCurl("curl https://a.test --data-raw '--foo=bar'").body, '--foo=bar');
+    expect(parseCurl("curl https://a.test -d '-Hx'").body, '-Hx');
+    expect(parseCurl('curl -sXPOST https://a.test').method, 'POST');
+    expect(parseCurl('curl -r 0-99 https://a.test').headers, [('Range', 'bytes=0-99')]);
+  });
+
+  test('neither curl nor the shell changes a copied command', () {
+    final c = toCurl(method: 'POST', url: 'https://a.test/{a,b}', headers: [], body: '=ls');
+    expect(c, "curl -g 'https://a.test/{a,b}' \\\n  --data-raw '=ls'");
+    expect(parseCurl(c).url, 'https://a.test/{a,b}');
+  });
+
   test('what cannot be sent is refused', () {
     for (final c in [
       '',
@@ -44,6 +61,11 @@ curl 'https://api.test/v1/users?x=1' \
       'curl -d @file http://a',
       'curl -F a=b http://a',
       'curl http://a -H',
+      'curl http://a http://b',
+      'curl --cert me.pem http://a',
+      'curl --unknown x http://a',
+      'curl http://a?x=1&y=2',
+      'curl http://a -T f',
     ]) {
       expect(() => parseCurl(c), throwsA(isA<CurlError>()), reason: c);
     }

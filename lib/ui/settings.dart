@@ -21,7 +21,8 @@ Future<void> showSettings(BuildContext context, EngineSession session) async {
     if (!context.mounted) return;
     await showDialog<void>(
       context: context,
-      builder: (_) => SettingsSheet(client: client, settings: settings, certificate: certificate),
+      barrierDismissible: false,
+      builder: (_) => SettingsSheet(session: session, settings: settings, certificate: certificate),
     );
   } on ParallelWaitError {
     // The session reports a lost engine.
@@ -29,9 +30,9 @@ Future<void> showSettings(BuildContext context, EngineSession session) async {
 }
 
 class SettingsSheet extends StatefulWidget {
-  const SettingsSheet({super.key, required this.client, required this.settings, required this.certificate});
+  const SettingsSheet({super.key, required this.session, required this.settings, required this.certificate});
 
-  final EngineClient client;
+  final EngineSession session;
   final Settings settings;
   final Certificate certificate;
 
@@ -58,6 +59,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
   }
 
   Future<void> _run(Future<void> Function() work) async {
+    final gone = AppLocalizations.of(context).stoppedTitle;
     setState(() {
       _busy = true;
       _error = '';
@@ -67,25 +69,25 @@ class _SettingsSheetState extends State<SettingsSheet> {
     } on EngineError catch (e) {
       if (mounted) setState(() => _error = e.message);
     } on IOException {
-      if (mounted) Navigator.pop(context);
+      if (mounted) setState(() => _error = gone); // what was typed stays
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _save() => _run(() async {
-    await widget.client.saveSettings(
+    await widget.session.connected.saveSettings(
       Settings(
         upstream: _kind == 'custom' ? _address.text.trim() : _kind,
         passthrough: const LineSplitter().convert(_hosts.text),
       ),
     );
-    if (mounted) Navigator.pop(context);
+    if (mounted) closeSheet(context);
   });
 
   Future<void> _trust(bool on) => _run(() async {
-    on ? await widget.client.trustCertificate() : await widget.client.untrustCertificate();
-    final now = await widget.client.certificate();
+    on ? await widget.session.connected.trustCertificate() : await widget.session.connected.untrustCertificate();
+    final now = await widget.session.connected.certificate();
     if (mounted) setState(() => _certificate = now);
   });
 
@@ -109,7 +111,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
       height: 600,
       error: _error,
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: Text(t.cancel)),
+        TextButton(onPressed: () => closeSheet(context), child: Text(t.cancel)),
         FilledButton(
           onPressed: _busy || _kind == 'custom' && _address.text.trim().isEmpty ? null : () => unawaited(_save()),
           child: Text(t.save),

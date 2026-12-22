@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +18,13 @@ class FakeClient extends EngineClient {
 
   final sent = <Map<String, Object>>[];
   List<Rule> kept = [];
+
+  /// Set to behave like an engine that is gone.
+  bool gone = false;
+
+  /// How long saving takes.
+  Duration delay = Duration.zero;
+  bool evicted = false;
   Settings settingsNow = Settings(upstream: 'auto', passthrough: ['bank.example.com']);
 
   static const _json = '{"user":{"name":"Ada","tags":["admin","beta"],"active":true},"count":42}';
@@ -56,8 +64,9 @@ class FakeClient extends EngineClient {
   }
 
   @override
-  Future<BodyData> body(int id, {required bool response, required int limit}) async =>
-      BodyData(utf8.encode(response ? _json : (id == 2 ? 'name=Ada+L&city=Z%C3%BCrich&x' : '')), '');
+  Future<BodyData> body(int id, {required bool response, required int limit}) async => evicted
+      ? throw EngineError(410, 'this body was removed')
+      : BodyData(utf8.encode(response ? _json : (id == 2 ? 'name=Ada+L&city=Z%C3%BCrich&x' : '')), '');
 
   @override
   Future<(int, List<Message>)> messages(int id, {required int offset, required int limit}) async => (
@@ -84,6 +93,7 @@ class FakeClient extends EngineClient {
     int bodyFrom = 0,
     bool http1 = false,
   }) async {
+    if (gone) throw const SocketException('gone');
     if (url.contains('refused')) throw EngineError(400, 'refused');
     sent.add({'method': method, 'url': url, 'headers': headers, 'body': body, 'from': bodyFrom});
     return 1;
@@ -93,13 +103,17 @@ class FakeClient extends EngineClient {
   Future<List<Rule>> rules() async => [for (final r in kept) Rule.fromJson(r.toJson())];
 
   @override
-  Future<List<Rule>> saveRules(List<Rule> rules) async => kept = rules;
+  Future<List<Rule>> saveRules(List<Rule> rules) async {
+    if (gone) throw const SocketException('gone');
+    if (delay > Duration.zero) await Future<void>.delayed(delay);
+    return kept = rules;
+  }
 
   @override
   Future<Settings> settings() async => settingsNow;
 
   @override
-  Future<Settings> saveSettings(Settings s) async => settingsNow = s;
+  Future<Settings> saveSettings(Settings s) async => gone ? throw const SocketException('gone') : settingsNow = s;
 
   @override
   Future<Certificate> certificate() async => Certificate.fromJson(const {

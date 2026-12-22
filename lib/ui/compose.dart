@@ -36,7 +36,11 @@ Future<void> resend(EngineSession session, Detail d) async {
 /// The text of a body, or null if it is not text or not all there.
 String? editableBody(BodyInfo info, BodyData? data) {
   if (info.size == 0) return '';
-  if (data == null || info.truncated.isNotEmpty || data.encoding.isNotEmpty || data.bytes.length >= editLimit) {
+  if (data == null ||
+      data.problem.isNotEmpty ||
+      info.truncated.isNotEmpty ||
+      data.encoding.isNotEmpty ||
+      data.bytes.length >= editLimit) {
     return null;
   }
   try {
@@ -97,6 +101,15 @@ class _ComposeState extends State<_Compose> {
     _fill(text);
   }
 
+  /// A command typed or pasted as the address. The field has taken out its line
+  /// breaks, which mean something after a backslash.
+  Future<void> _fromField(String typed) async {
+    final clip = (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
+    if (!mounted) return;
+    String flat(String s) => s.replaceAll(RegExp(r'\s'), '');
+    _fill(flat(clip) == flat(typed) ? clip : typed);
+  }
+
   void _fill(String command) {
     final t = AppLocalizations.of(context);
     try {
@@ -116,8 +129,8 @@ class _ComposeState extends State<_Compose> {
   }
 
   Future<void> _send() async {
-    final client = widget.session.client, d = widget.from;
-    if (client == null || _sending) return;
+    final d = widget.from, gone = AppLocalizations.of(context).stoppedTitle;
+    if (_sending) return;
     setState(() {
       _sending = true;
       _error = '';
@@ -137,7 +150,7 @@ class _ComposeState extends State<_Compose> {
           .join('\n');
     }
     try {
-      final id = await client.replay(
+      final id = await widget.session.connected.replay(
         method: _method.text.trim().toUpperCase(),
         url: _url.text.trim(),
         headers: headers,
@@ -147,11 +160,11 @@ class _ComposeState extends State<_Compose> {
       );
       if (!mounted) return;
       widget.session.select(id);
-      Navigator.pop(context);
+      closeSheet(context);
     } on EngineError catch (e) {
       if (mounted) setState(() => _error = e.message);
     } on IOException {
-      if (mounted) Navigator.pop(context); // the session reports a lost engine
+      if (mounted) setState(() => _error = gone); // what was typed stays
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -172,7 +185,7 @@ class _ComposeState extends State<_Compose> {
         error: _error,
         leading: TextButton(onPressed: () => unawaited(_paste()), child: Text(t.pasteCurl)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: Text(t.cancel)),
+          TextButton(onPressed: () => closeSheet(context), child: Text(t.cancel)),
           FilledButton(onPressed: _sending ? null : () => unawaited(_send()), child: Text(t.send)),
         ],
         child: Padding(
@@ -195,7 +208,7 @@ class _ComposeState extends State<_Compose> {
                       autofocus: true,
                       // A whole command pasted here is taken apart.
                       onChanged: (v) {
-                        if (RegExp(r'^\s*curl\s').hasMatch(v)) _fill(v);
+                        if (RegExp(r'^\s*curl\s').hasMatch(v)) unawaited(_fromField(v));
                       },
                       onSubmitted: (_) => unawaited(_send()),
                     ),
