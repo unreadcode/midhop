@@ -26,6 +26,7 @@ import (
 	"shunt/internal/ca"
 	"shunt/internal/capture"
 	"shunt/internal/dial"
+	"shunt/internal/rules"
 )
 
 // clash is a stand-in for a local rule-based proxy. Like mihomo, it answers
@@ -381,7 +382,12 @@ func TestGRPCShapes(t *testing.T) {
 	}
 }
 
-func TestWebSocket(t *testing.T) {
+func TestWebSocket(t *testing.T) { testWebSocket(t, false) }
+
+// A rule may send a WebSocket to another server, too.
+func TestWebSocketToOtherServer(t *testing.T) { testWebSocket(t, true) }
+
+func testWebSocket(t *testing.T, mapped bool) {
 	l := newLab(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s := sha1.Sum([]byte(r.Header.Get("Sec-Websocket-Key") + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
 		c, rw, _ := http.NewResponseController(w).Hijack()
@@ -392,17 +398,25 @@ func TestWebSocket(t *testing.T) {
 		io.ReadFull(rw, b)
 		c.Write([]byte{0x88, 0})
 	}), true, true, capture.DefaultLimits)
+	host := "example.com"
+	if mapped {
+		host = "nowhere.test"
+		l.e.Rules = new(rules.Set)
+		if err := l.e.Rules.Replace([]rules.Rule{{On: true, Kind: rules.MapRemote, URL: host + "/*", To: "wss://example.com"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	raw, err := net.Dial("tcp", l.e.Addr())
 	if err != nil {
 		t.Fatal(err)
 	}
-	io.WriteString(raw, "CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n")
+	io.WriteString(raw, "CONNECT "+host+":443 HTTP/1.1\r\nHost: "+host+":443\r\n\r\n")
 	br := bufio.NewReader(raw)
 	if _, err := http.ReadResponse(br, &http.Request{Method: "CONNECT"}); err != nil {
 		t.Fatal(err)
 	}
-	c := tls.Client(raw, &tls.Config{RootCAs: l.pool, ServerName: "example.com", NextProtos: []string{"http/1.1"}})
-	io.WriteString(c, "GET /ws HTTP/1.1\r\nHost: example.com\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: AAAA\r\n\r\n")
+	c := tls.Client(raw, &tls.Config{RootCAs: l.pool, ServerName: host, NextProtos: []string{"http/1.1"}})
+	io.WriteString(c, "GET /ws HTTP/1.1\r\nHost: "+host+"\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: AAAA\r\n\r\n")
 	cbr := bufio.NewReader(c)
 	if resp, err := http.ReadResponse(cbr, nil); err != nil || resp.StatusCode != 101 {
 		t.Fatal(resp, err)
@@ -677,7 +691,7 @@ func TestOrigin(t *testing.T) {
 		if r := rs[0]; !strings.HasPrefix(r.App, "engine.test") || r.PID != os.Getpid() {
 			t.Errorf("h2=%v: got %q %d", h2, r.App, r.PID)
 		}
-		_, apps, _ := l.e.Store.Groups(capture.Filter{})
+		apps := l.e.Store.Groups(capture.Filter{}).Apps
 		if len(apps) != 1 || apps[0].Count != 1 || apps[0].Path == "" {
 			t.Errorf("groups: %+v", apps)
 		}

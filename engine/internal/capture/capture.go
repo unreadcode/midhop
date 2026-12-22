@@ -1,8 +1,7 @@
 // Package capture stores traffic without ever slowing it down. Bodies go to
 // append-only segment files; finished transactions go to an index.
 //
-// Sprint 0 keeps the index as JSON lines. v0.1 replaces it with SQLite; the
-// segment format stays.
+// The index is a file of JSON lines, with a summary of each in memory.
 package capture
 
 import (
@@ -78,7 +77,8 @@ type Record struct {
 	Error      string    `json:"error,omitempty"`
 	Req        Body      `json:"req"`
 	Resp       Body      `json:"resp"`
-	Rules      []string  `json:"rules,omitempty"` // names of the rules that changed it
+	Rules      []string  `json:"rules,omitempty"`   // names of the rules that changed it
+	SentTo     string    `json:"sent_to,omitempty"` // the address a rule put in place of URL
 	Frames     []Frame   `json:"frames,omitempty"`
 	FramesLost int64     `json:"frames_lost,omitempty"`
 }
@@ -116,6 +116,11 @@ type Store struct {
 	slots   []*slot // slot i belongs to record i+1
 	version atomic.Int64
 	idxOff  int64
+
+	paused   atomic.Bool
+	markMu   sync.Mutex // held while the marks are written
+	searchMu sync.Mutex
+	searches map[needle]*search
 }
 
 // Open creates a session directory under root.
@@ -180,6 +185,7 @@ func (s *Store) reload(idx *os.File) error {
 		s.slots[r.ID-1].state.Store(&state{sum: r.summary(true).pack(), off: s.idxOff, n: len(line) - 1})
 		s.idxOff += int64(len(line))
 	}
+	s.loadMarks()
 	es, err := os.ReadDir(s.Dir)
 	if err != nil {
 		return err
@@ -231,8 +237,24 @@ type Tx struct {
 	stored [2]int64
 }
 
-// Begin starts a transaction.
+// Pause lets requests pass unrecorded, or ends that. Those already in the
+// list are recorded to their end.
+func (s *Store) Pause(on bool) { s.paused.Store(on) }
+
+// Paused reports whether new requests are left out.
+func (s *Store) Paused() bool { return s.paused.Load() }
+
+// Begin starts a transaction. While the recording is paused, nothing is kept
+// of it.
 func (s *Store) Begin(kind, client, method, url string) *Tx {
+	if s.Paused() {
+		return &Tx{s: s, r: Record{Start: time.Now()}, ended: true}
+	}
+	return s.Record(kind, client, method, url)
+}
+
+// Record is Begin, even while the recording is paused.
+func (s *Store) Record(kind, client, method, url string) *Tx {
 	t := &Tx{s: s, r: Record{Start: time.Now(), Kind: kind, Client: client, Method: method, URL: url}}
 	sl := new(slot)
 	sl.state.Store(&state{tx: t})
@@ -250,8 +272,14 @@ func (t *Tx) From(o *proc.Origin) *Tx {
 		return t
 	}
 	t.mu.Lock()
-	t.from = o
+	ended := t.ended
+	if !ended {
+		t.from = o
+	}
 	t.mu.Unlock()
+	if ended {
+		return t
+	}
 	select {
 	case <-o.Done():
 	default:
@@ -409,6 +437,9 @@ func (s *Store) loop() {
 		}
 		for _, w := range written {
 			w.slot.state.Store(w.state)
+		}
+		if len(written) > 0 && s.searching() {
+			s.version.Add(1) // their content can be searched now
 		}
 		written = written[:0]
 	}

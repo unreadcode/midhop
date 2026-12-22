@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"net/url"
 	"strings"
 	"time"
 
@@ -33,13 +34,16 @@ type session struct {
 
 	up     net.Conn
 	upBR   *bufio.Reader
-	upAddr string
+	upTo   target
 	reused bool
 	watch  chan struct{}
 }
 
+// target is where requests go: what to connect to and whom to greet there.
+type target struct{ scheme, addr, sni string }
+
 func (s *session) begin(kind, method, url string) *capture.Tx {
-	return s.e.Store.Begin(kind, s.client, method, url).From(s.origin)
+	return s.e.begin(kind, s.client, method, url).From(s.origin)
 }
 
 // watchClient closes the server side when the client goes away while a
@@ -68,8 +72,8 @@ func (s *session) upAlive() bool {
 	return errors.As(err, &ne) && ne.Timeout()
 }
 
-func (s *session) setUp(c net.Conn, addr string) {
-	s.up, s.upBR, s.upAddr, s.reused = c, bufio.NewReaderSize(c, maxHeader), addr, false
+func (s *session) setUp(c net.Conn, to target) {
+	s.up, s.upBR, s.upTo, s.reused = c, bufio.NewReaderSize(c, maxHeader), to, false
 }
 
 func (s *session) closeUp() {
@@ -79,14 +83,14 @@ func (s *session) closeUp() {
 	}
 }
 
-func (s *session) dialUp(addr string) error {
+func (s *session) dialUp(to target) error {
 	s.closeUp()
-	c, err := s.e.Dialer.Dial(context.Background(), addr)
+	c, err := s.e.Dialer.Dial(context.Background(), to.addr)
 	if err != nil {
 		return err
 	}
-	if s.scheme == "https" {
-		t, err := s.e.handshake(c, s.sni, without(s.alpn, "h2"))
+	if to.scheme == "https" {
+		t, err := s.e.handshake(c, to.sni, without(s.alpn, "h2"))
 		if err != nil {
 			c.Close()
 			return err
@@ -97,7 +101,7 @@ func (s *session) dialUp(addr string) error {
 		c.Close()
 		return net.ErrClosed
 	}
-	s.setUp(c, addr)
+	s.setUp(c, to)
 	return nil
 }
 
@@ -202,12 +206,24 @@ func (s *session) serveH1() {
 	}
 }
 
+// withPort returns the host and port to connect to.
+func withPort(u *url.URL) string {
+	port := u.Port()
+	if port == "" {
+		port = "80"
+		if u.Scheme == "https" {
+			port = "443"
+		}
+	}
+	return net.JoinHostPort(u.Hostname(), port)
+}
+
 func chunked(te []string) bool { return len(te) > 0 && te[0] == "chunked" }
 
 // exchange forwards one request and its response. It reports whether the
 // client connection can carry another request.
 func (s *session) exchange(raw []byte, req *http.Request) bool {
-	addr, full, start := s.addr, "", ""
+	to, full, start := target{s.scheme, s.addr, s.sni}, "", ""
 	if s.scheme == "" {
 		if !req.URL.IsAbs() {
 			if req.URL.Path == PingPath {
@@ -221,9 +237,7 @@ func (s *session) exchange(raw []byte, req *http.Request) bool {
 			reply(s.conn, http.StatusBadRequest, "unsupported scheme "+req.URL.Scheme)
 			return false
 		}
-		if addr = req.URL.Host; req.URL.Port() == "" {
-			addr = net.JoinHostPort(req.URL.Hostname(), "80")
-		}
+		to.scheme, to.addr = "http", withPort(req.URL)
 		full = req.URL.String()
 		start = req.Method + " " + req.URL.RequestURI() + " " + req.Proto
 		if s.e.isProbe(req.URL.Hostname()) {
@@ -239,8 +253,27 @@ func (s *session) exchange(raw []byte, req *http.Request) bool {
 	raw = editHeader(raw, hit.Req)
 	tx.Edit(func(r *capture.Record) { r.Proto, r.ReqHeader = req.Proto, string(raw) })
 
+	if !s.e.delay(hit.Slow, nil) {
+		tx.End(net.ErrClosed)
+		return false
+	}
+	if hit.Block != nil {
+		s.answerBlocked(req, hit, tx)
+		return false
+	}
 	if hit.Local != nil {
 		return s.answerLocal(req, hit, tx)
+	}
+
+	if hit.To != "" {
+		u, err := url.Parse(hit.To)
+		if err != nil {
+			tx.End(err)
+			reply(s.conn, http.StatusBadGateway, err.Error())
+			return false
+		}
+		to = target{u.Scheme, withPort(u), u.Hostname()}
+		start = req.Method + " " + u.RequestURI() + " " + req.Proto
 	}
 
 	drop := []string{"Proxy-Connection", "Proxy-Authorization"}
@@ -250,7 +283,7 @@ func (s *session) exchange(raw []byte, req *http.Request) bool {
 	head := rewriteHeader(raw, start, drop...)
 	hasBody := req.Body != nil && req.Body != http.NoBody
 
-	if s.scheme == "http" {
+	if s.scheme == "http" || hit.To != "" && to.scheme == "http" {
 		end, err := s.e.loop.begin(head, maxSameHead)
 		if err != nil {
 			reply(s.conn, dialCode(err), err.Error())
@@ -268,8 +301,8 @@ func (s *session) exchange(raw []byte, req *http.Request) bool {
 		attempts = 0
 	)
 	for {
-		if s.up == nil || s.upAddr != addr || (s.reused && hasBody && !s.upAlive()) {
-			if err = s.dialUp(addr); err != nil {
+		if s.up == nil || s.upTo != to || (s.reused && hasBody && !s.upAlive()) {
+			if err = s.dialUp(to); err != nil {
 				connErr = true
 				break
 			}
@@ -361,7 +394,7 @@ func (s *session) exchange(raw []byte, req *http.Request) bool {
 	if err := bw.Flush(); err != nil {
 		return fail(err, true)
 	}
-	if err := stream(out, bw.Flush, resp.Body, tx.RespBody()); err != nil {
+	if err := stream(out, bw.Flush, s.e.slowed(hit.Slow, resp.Body), tx.RespBody()); err != nil {
 		return fail(err, true)
 	}
 	if cw != nil {

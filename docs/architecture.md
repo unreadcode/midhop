@@ -163,7 +163,29 @@ CLI ─────────┼─ 本地 IPC（UDS / Named Pipe）─► 引
 - 地址不含 `*` 时须完全一致；规则里没写参数的，忽略请求的参数；可省略 `https://`。
 - 引擎记录的是改写之后的 Header。分帧与连接相关的 Header（`Content-Length` 等）不允许改。
 - 服务器连不上时，Map Local 仍会应答（此时只提供 HTTP/1.1）。规则存于数据目录的 `rules.json`，实现见 `engine/internal/rules`。
-- Body 改写、Map Remote、断点留在 v0.2。
+- Body 改写、断点留在 v0.2。
+
+**v0.2 增加的规则**（只动去向和头信息，仍不碰 Body）：
+
+| 规则 | 行为 |
+|---|---|
+| Map Remote | 改发到另一个地址，可换协议、主机、端口、路径。新地址不写路径则保留原路径和参数；两边都以 `*` 结尾时，替换匹配到的部分。Host 随之改变，后面的 Header 规则仍可再改。WebSocket 同样有效 |
+| 拦截 | 返回指定状态码；不填则直接断开，用来模拟服务器不可用 |
+| 限速 | 请求延迟若干毫秒，响应限制为每秒若干 KB。只影响命中的请求 |
+| 禁用缓存 | 去掉请求的 `If-None-Match` / `If-Modified-Since` 和响应的缓存 Header，让服务器每次都返回完整内容 |
+
+- Map Local、Map Remote、拦截三者互斥，按顺序第一条命中的生效；限速也只取第一条；Header 与禁用缓存可叠加。
+- 记录里的地址始终是客户端请求的地址，实际去向另记在 `sent_to`。
+
+### 3.7.1 查找与整理
+
+抓包工具的主要问题不是抓不到，而是太多。对比 Proxyman、Reqable、Charles、Fiddler、HTTP Toolkit 之后，选定以下做法：
+
+- **一个输入框，不做条件编辑器。** 普通词直接匹配地址、方法、状态；需要时写条件：`host:` `path:` `url:` `type:` `app:` `proto:` `method:` `status:4xx` `size:>10k` `time:>1s` `is:marked|changed|error|running` `header:` `body:`，前面加 `-` 取反，逗号表示“或”，`=` 表示完全相等。看不懂的条件按普通文字查找。语法见 `engine/internal/capture/query.go`。右键菜单里的“只看 / 隐藏”会写进同一个输入框，因此看得见、改得了。
+- **正文与头信息查找在后台进行，** 从新到旧，结果边找边出现；每条记录对同一段文字只读一次。正文先解压；非 ASCII 文字同时匹配 JSON 的 `\uXXXX` 写法。图片、音视频和字体不查；未结束的请求结束后才查。
+- **标记：** 标记过的请求在清空列表后仍可从侧栏打开，崩溃后也保留。
+- **暂停记录：** 流量照常转发，只是不记。从本应用重放的请求例外。
+- **排序：** 由引擎排序，界面仍只取可见部分。
 
 ### 3.8 来源程序识别
 
@@ -193,12 +215,14 @@ Go 与 Dart 的标准库都不直接支持 Named Pipe，Windows 通道以 C0 的
 | 接口 | 用途 |
 |---|---|
 | `GET /status` | 协议版本、监听地址、上游、系统代理状态（`off` / `on` / `lost`） |
-| `GET /records?after=&offset=&limit=&q=&only=&host=&app=` | 取一页列表摘要；`only` 为 `json` / `stream` / `error`，`host`（含端口）与 `app` 须完全一致 |
+| `GET /records?after=&offset=&limit=&q=&only=&host=&app=&marked=&sort=` | 取一页列表摘要；`only` 为 `json` / `stream` / `error`，`host`（含端口）与 `app` 须完全一致；`q` 与 `sort` 见 §3.7.1。`searching` 表示正文还在查找，结果可能增加 |
 | `GET /groups?after=&q=&only=&host=&app=` | 符合过滤条件的请求按域名、来源程序计数，按字母排序，供侧栏使用；域名计数忽略 `host`，程序计数忽略 `app` |
 | `GET /records/{id}` | 单条记录的 Header 与元数据 |
 | `GET /records/{id}/request`、`…/response` | 以原始字节流返回 body，支持 `offset` / `limit`；`decode=1` 解开 gzip、deflate、br 与 zstd，解不开的编码写在 `X-Encoding` |
 | `GET /records/{id}/messages?offset=&limit=` | SSE 事件或 WebSocket 消息，含到达时间；合并分片并解开 permessage-deflate，单条最多返回 64 KB |
-| `GET /har?…` | 把符合过滤条件的请求导出为 HAR 1.2 |
+| `GET /har?…` | 把符合过滤条件的请求，或 `ids=` 列出的请求，导出为 HAR 1.2 |
+| `PUT /marks` | 标记或取消标记若干请求 |
+| `PUT /recording` | 暂停或继续记录 |
 | `GET` / `PUT /rules` | 读取、整体替换改包规则 |
 | `POST /replay` | 重新发送一条请求，返回新记录的编号。请求走引擎自己的代理端口，因此同样经过规则与上游并被抓取 |
 | `GET` / `PUT /settings` | 上游（`auto` / `direct` / 地址）与不解密的域名，存于 `settings.json` |

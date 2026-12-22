@@ -70,6 +70,15 @@ func TestRefuses(t *testing.T) {
 		{Kind: MapLocal, URL: "*", File: "relative"},
 		{Kind: MapLocal, URL: "*", File: "/a", Status: 304},
 		{Kind: "other", URL: "*"},
+		{Kind: MapRemote, URL: "*"},
+		{Kind: MapRemote, URL: "*", To: "ftp://a.test"},
+		{Kind: MapRemote, URL: "*", To: "https:///path"},
+		{Kind: MapRemote, URL: "*", To: "https://me:pw@a.test"},
+		{Kind: MapRemote, URL: "a.test/x", To: "b.test/*"},
+		{Kind: Block, URL: "*", Status: 101},
+		{Kind: Slow, URL: "*", Delay: -1},
+		{Kind: Slow, URL: "*", Delay: 1e9},
+		{Kind: Slow, URL: "*", Rate: -1},
 	} {
 		if new(Set).Replace([]Rule{r}) == nil {
 			t.Errorf("accepted %+v", r)
@@ -89,7 +98,7 @@ func TestKept(t *testing.T) {
 	if s, err = Load(dir); err != nil || len(s.All()) != 1 || s.All()[0].Name != "a" {
 		t.Fatal(err, s)
 	}
-	if !s.MayMap("anything") {
+	if !s.MayAnswer("anything") {
 		t.Error("a pattern for every address may map any host")
 	}
 }
@@ -104,8 +113,51 @@ func TestMatchOddAddresses(t *testing.T) {
 		if err := s.Replace([]Rule{{On: true, Kind: MapLocal, File: "/x", URL: c[0]}}); err != nil {
 			t.Fatal(err)
 		}
-		if s.Match("GET", c[1]).Local == nil || !s.MayMap("api.test") {
+		if s.Match("GET", c[1]).Local == nil || !s.MayAnswer("api.test") {
 			t.Errorf("%s does not cover %s", c[0], c[1])
 		}
+	}
+}
+
+func TestMapRemote(t *testing.T) {
+	for _, c := range []struct{ url, to, in, want string }{
+		{"api.test/*", "http://localhost:3000", "https://api.test/v1/a?b=c", "http://localhost:3000/v1/a?b=c"},
+		{"api.test/*", "http://localhost:3000/", "https://api.test/v1/a?b=c", "http://localhost:3000/?b=c"},
+		{"api.test/v1/*", "localhost/mock/*", "https://api.test/v1/a/b?c", "https://localhost/mock/a/b?c"},
+		{"api.test/v1/*", "localhost/*", "https://api.test/v1/", "https://localhost/"},
+		{"*/v1/*", "http://localhost/v2/*", "https://api.test/x/v1/a", "http://localhost/v2/a"},
+		{"*", "http://localhost/*", "https://api.test/x/y", "http://localhost/x/y"},
+		{"*", "wss://localhost", "https://api.test", "https://localhost/"},
+		{"api.test/a", "b.test/b?fixed=1", "https://api.test/a?c=d", "https://b.test/b?fixed=1"},
+		{"api.test/a", "http://[::1]:80/b", "https://api.test/a", "http://[::1]:80/b"},
+	} {
+		var s Set
+		if err := s.Replace([]Rule{{On: true, Kind: MapRemote, URL: c.url, To: c.to}}); err != nil {
+			t.Errorf("%s: %v", c.to, err)
+			continue
+		}
+		if got := s.Match("GET", c.in).To; got != c.want {
+			t.Errorf("%s -> %s: %s became %s, want %s", c.url, c.to, c.in, got, c.want)
+		}
+	}
+}
+
+func TestOneRuleDecides(t *testing.T) {
+	var s Set
+	err := s.Replace([]Rule{
+		{On: true, Kind: Slow, URL: "*", Delay: 1}, {On: true, Kind: Slow, URL: "*", Delay: 2},
+		{Kind: MapLocal, URL: "*", File: "/off"},
+		{On: true, Kind: Block, URL: "*/b"}, {On: true, Kind: MapRemote, URL: "*", To: "c.test"}, {On: true, Kind: MapLocal, URL: "*", File: "/f"},
+		{On: true, Kind: NoCache, URL: "*"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := s.Match("GET", "https://a.test/b")
+	if h.Block == nil || h.To != "" || h.Local != nil || h.Slow.Delay != 1 || len(h.RuleNames) != 3 || len(h.Req) != 4 || len(h.Resp) != 4 {
+		t.Errorf("%+v", h)
+	}
+	if h := s.Match("GET", "https://a.test/a"); h.Block != nil || h.To != "https://c.test/a" || h.Local != nil {
+		t.Errorf("%+v", h)
 	}
 }

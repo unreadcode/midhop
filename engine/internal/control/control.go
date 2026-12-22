@@ -5,9 +5,6 @@ package control
 import (
 	"bufio"
 	"bytes"
-	"compress/flate"
-	"compress/gzip"
-	"compress/zlib"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,19 +13,16 @@ import (
 	"net/http"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 
-	"github.com/andybalholm/brotli"
-	"github.com/klauspost/compress/zstd"
-
 	"shunt/internal/capture"
+	"shunt/internal/content"
 	"shunt/internal/engine"
 	"shunt/internal/rules"
 )
 
 // Protocol is raised when a change would confuse an older UI.
-const Protocol = 5
+const Protocol = 6
 
 // Path returns the socket file.
 func Path(dir string) string { return filepath.Join(dir, "control.sock") }
@@ -43,6 +37,7 @@ type Status struct {
 	Down        bool   `json:"upstream_down"` // the upstream itself does not answer
 	SystemProxy string `json:"system_proxy"`  // "off", "on" or "lost" to another program
 	Restored    int    `json:"restored"`      // requests taken over from a crashed engine
+	Paused      bool   `json:"paused"`        // requests pass without being recorded
 }
 
 // Engine is what the UI can see and do.
@@ -92,6 +87,8 @@ func (e *Engine) Handler() http.Handler {
 	m.HandleFunc("GET /records/{id}/response", func(w http.ResponseWriter, r *http.Request) { e.body(w, r, true) })
 	m.HandleFunc("GET /records/{id}/messages", e.messages)
 	m.HandleFunc("GET /har", e.har)
+	m.HandleFunc("PUT /marks", e.marks)
+	m.HandleFunc("PUT /recording", e.recording)
 	m.HandleFunc("GET /rules", func(w http.ResponseWriter, r *http.Request) { e.sendRules(w) })
 	m.HandleFunc("PUT /rules", e.putRules)
 	m.HandleFunc("POST /replay", e.replay)
@@ -157,6 +154,37 @@ func (e *Engine) putRules(w http.ResponseWriter, r *http.Request) {
 	e.sendRules(w)
 }
 
+// marks sets or takes away the mark of some records.
+func (e *Engine) marks(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		IDs []int64 `json:"ids"`
+		On  bool    `json:"on"`
+	}
+	if !read(w, r, &in) {
+		return
+	}
+	if err := e.Store.SetMarks(in.IDs, in.On); err != nil {
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	send(w, map[string]bool{"on": in.On})
+}
+
+func (e *Engine) recording(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		On *bool `json:"on"`
+	}
+	if !read(w, r, &in) {
+		return
+	}
+	if in.On == nil {
+		fail(w, http.StatusBadRequest, errors.New(`send {"on": true} or {"on": false}`))
+		return
+	}
+	e.Store.Pause(!*in.On)
+	send(w, e.status())
+}
+
 func (e *Engine) replay(w http.ResponseWriter, r *http.Request) {
 	var in engine.Replay
 	if !read(w, r, &in) {
@@ -184,7 +212,7 @@ func (e *Engine) putSettings(w http.ResponseWriter, r *http.Request) {
 
 func (e *Engine) status() Status {
 	s := e.Status()
-	s.Protocol = Protocol
+	s.Protocol, s.Paused = Protocol, e.Store.Paused()
 	return s
 }
 
@@ -220,14 +248,15 @@ func (e *Engine) records(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, err)
 		return
 	}
-	page, total := e.Store.List(filter(r, after), int(offset), int(min(limit, maxPage)))
-	send(w, map[string]any{"total": total, "records": page})
+	page, total, searching := e.Store.Page(filter(r, after), int(offset), int(min(limit, maxPage)))
+	send(w, map[string]any{"total": total, "records": page, "searching": searching})
 }
 
 func filter(r *http.Request, after int64) capture.Filter {
 	q := r.URL.Query()
 	return capture.Filter{
-		After: after, Words: strings.Fields(strings.ToLower(q.Get("q"))), Only: q.Get("only"), Host: q.Get("host"), App: q.Get("app"),
+		After: after, Terms: capture.Parse(q.Get("q")), Only: q.Get("only"), Host: q.Get("host"), App: q.Get("app"),
+		Marked: q.Get("marked") == "1", Sort: q.Get("sort"),
 	}
 }
 
@@ -237,8 +266,8 @@ func (e *Engine) groups(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, err)
 		return
 	}
-	hosts, apps, total := e.Store.Groups(filter(r, after))
-	send(w, map[string]any{"total": total, "hosts": hosts, "apps": apps})
+	g := e.Store.Groups(filter(r, after))
+	send(w, map[string]any{"total": g.Total, "marked": g.Marked, "hosts": g.Hosts, "apps": g.Apps})
 }
 
 func (e *Engine) find(w http.ResponseWriter, r *http.Request) (rec capture.Record, done, ok bool) {
@@ -284,9 +313,9 @@ func (e *Engine) body(w http.ResponseWriter, r *http.Request, resp bool) {
 	}
 	raw := b.Open(e.Store.Dir)
 	defer raw.Close()
-	src, enc := io.Reader(raw), encoding(b, header)
+	src, enc := io.Reader(raw), b.Encoding(header)
 	if r.URL.Query().Get("decode") == "1" && enc != "" {
-		if d := decoder(enc, raw); d != nil {
+		if d := content.Decoder(enc, raw); d != nil {
 			src, enc = d, ""
 		} else {
 			// Whatever the attempt consumed must be sent as well.
@@ -312,15 +341,6 @@ func (e *Engine) body(w http.ResponseWriter, r *http.Request, resp bool) {
 	_, _ = io.Copy(w, io.LimitReader(br, limit))
 }
 
-// encoding names what was done to a body, or returns "".
-func encoding(b *capture.Body, header string) string {
-	enc := strings.ToLower(capture.HeaderValue(header, "Content-Encoding"))
-	if enc == "identity" || b.Stored == 0 {
-		return ""
-	}
-	return enc
-}
-
 // decoded reads up to limit bytes of a body and names the encoding that is
 // left, if any.
 func (e *Engine) decoded(b *capture.Body, header string, limit int64) ([]byte, string, error) {
@@ -328,52 +348,16 @@ func (e *Engine) decoded(b *capture.Body, header string, limit int64) ([]byte, s
 	if err != nil {
 		return nil, "", err
 	}
-	enc := encoding(b, header)
+	enc := b.Encoding(header)
 	if enc == "" {
 		return data, "", nil
 	}
-	d := decoder(enc, bytes.NewReader(data))
+	d := content.Decoder(enc, bytes.NewReader(data))
 	if d == nil {
 		return data, enc, nil
 	}
 	data, _ = io.ReadAll(io.LimitReader(d, limit)) // a cut body still has its start
 	return data, "", nil
-}
-
-// decoder returns nil if the encoding is unknown or the data does not match.
-func decoder(enc string, r io.Reader) io.Reader {
-	switch enc {
-	case "gzip", "x-gzip":
-		if z, err := gzip.NewReader(r); err == nil {
-			return z
-		}
-	case "br":
-		// The format has no signature, so try it.
-		br := bufio.NewReader(brotli.NewReader(r))
-		if _, err := br.Peek(1); err == nil || errors.Is(err, io.EOF) {
-			return br
-		}
-	case "zstd":
-		br := bufio.NewReader(r)
-		if h, err := br.Peek(4); err != nil || !bytes.Equal(h, []byte{0x28, 0xb5, 0x2f, 0xfd}) {
-			return nil
-		}
-		// One goroutine less to end, and a bound for what a header may claim.
-		z, err := zstd.NewReader(br, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxWindow(128<<20), zstd.WithDecoderLowmem(true))
-		if err == nil {
-			return z
-		}
-	case "deflate": // zlib by the standard, raw from some servers
-		br := bufio.NewReader(r)
-		if h, err := br.Peek(2); err == nil && h[0]&15 == 8 && (int(h[0])<<8|int(h[1]))%31 == 0 {
-			if z, err := zlib.NewReader(br); err == nil {
-				return z
-			}
-			return nil
-		}
-		return flate.NewReader(br)
-	}
-	return nil
 }
 
 // events tells the UI that something changed, at most ten times a second. It

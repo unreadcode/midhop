@@ -53,6 +53,10 @@ type Engine struct {
 	mu    sync.Mutex
 	conns map[net.Conn]struct{}
 	down  bool
+	quit  chan struct{} // closed by Close
+
+	remote   *http.Transport
+	replayed sync.Map // client addresses of requests sent from here
 
 	loop  loopGuard
 	procs proc.Finder
@@ -88,7 +92,9 @@ func (e *Engine) Listen(addr string) error {
 		return errSelf
 	}
 	e.ln, e.conns = ln, map[net.Conn]struct{}{}
+	e.quit = make(chan struct{})
 	e.startH2()
+	e.startRemote()
 	e.wg.Add(1)
 	go func() {
 		defer e.wg.Done()
@@ -185,6 +191,15 @@ func (e *Engine) enter() bool {
 	return !e.down
 }
 
+// begin records a request. Those the user sends from here are recorded even
+// while the recording is paused.
+func (e *Engine) begin(kind, client, method, url string) *capture.Tx {
+	if _, ok := e.replayed.Load(client); ok {
+		return e.Store.Record(kind, client, method, url)
+	}
+	return e.Store.Begin(kind, client, method, url)
+}
+
 func (e *Engine) untrack(c net.Conn) {
 	c.Close()
 	e.mu.Lock()
@@ -195,6 +210,9 @@ func (e *Engine) untrack(c net.Conn) {
 // Close stops the engine and drops open connections.
 func (e *Engine) Close() {
 	e.mu.Lock()
+	if !e.down {
+		close(e.quit)
+	}
 	e.down = true
 	cs := make([]net.Conn, 0, len(e.conns))
 	for c := range e.conns {
@@ -207,6 +225,7 @@ func (e *Engine) Close() {
 	}
 	e.h2srv.Close()
 	e.wg.Wait()
+	e.remote.CloseIdleConnections()
 }
 
 // ErrUpstreamLoop means that the upstream must not be used at all, as opposed
@@ -325,7 +344,7 @@ func (s *session) connect(req *http.Request) {
 	// A rule may answer for a server that does not exist, so go on without it.
 	passed := dial.Match(s.e.passthrough(), host) || serverFirst[prt]
 	upErr := err
-	if err != nil && (passed || errors.Is(err, ErrLoop) || !s.e.Rules.MayMap(host)) {
+	if err != nil && (passed || errors.Is(err, ErrLoop) || !s.e.Rules.MayAnswer(host)) {
 		s.refuse(addr, err)
 		return
 	}
@@ -365,7 +384,7 @@ func (s *session) connect(req *http.Request) {
 	case first[0] >= 'A' && first[0] <= 'Z' && looksHTTP(s.br):
 		n := &session{e: s.e, conn: s.conn, br: s.br, client: s.client, origin: s.origin, scheme: "http", addr: addr}
 		if up != nil {
-			n.setUp(up, addr)
+			n.setUp(up, target{"http", addr, ""})
 		}
 		defer n.closeUp()
 		n.serveH1()
@@ -453,7 +472,7 @@ func (s *session) intercept(up net.Conn, upErr error, host, addr string) {
 		tx.End(fmt.Errorf("client rejected the TLS handshake for %s (certificate pinning or CA not trusted; consider --passthrough %s): %w", name, name, err))
 		return
 	}
-	if upErr != nil && !errors.Is(upErr, ErrLoop) && s.e.Rules.MayMap(name) {
+	if upErr != nil && !errors.Is(upErr, ErrLoop) && s.e.Rules.MayAnswer(name) {
 		n := &session{e: s.e, conn: down, br: bufio.NewReaderSize(down, maxHeader), client: s.client, origin: s.origin, scheme: "https", addr: addr, sni: name, alpn: alpn}
 		defer n.closeUp()
 		defer down.Close()
@@ -476,7 +495,7 @@ func (s *session) intercept(up net.Conn, upErr error, host, addr string) {
 		return
 	}
 	n := &session{e: s.e, conn: down, br: bufio.NewReaderSize(down, maxHeader), client: s.client, origin: s.origin, scheme: "https", addr: addr, sni: name, alpn: alpn}
-	n.setUp(upTLS, addr)
+	n.setUp(upTLS, target{"https", addr, name})
 	defer n.closeUp()
 	defer down.Close()
 	n.serveH1()

@@ -9,9 +9,11 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"shunt/internal/capture"
 	"shunt/internal/proc"
@@ -129,7 +131,7 @@ func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	full := "https://" + r.Host + r.URL.RequestURI()
-	tx := e.Store.Begin("http", hc.client, r.Method, full).From(hc.origin)
+	tx := e.begin("http", hc.client, r.Method, full).From(hc.origin)
 	hit := e.Rules.Match(r.Method, full)
 	noteRules(tx, hit)
 	out := r.Clone(r.Context())
@@ -143,12 +145,29 @@ func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
 		rec.Proto = "HTTP/2.0"
 		rec.ReqHeader = pseudo(":method: "+r.Method, ":scheme: https", ":authority: "+host, ":path: "+r.URL.RequestURI()) + headerText(out.Header)
 	})
+	if !e.delay(hit.Slow, r.Context().Done()) {
+		tx.End(errors.New("client cancelled"))
+		panic(http.ErrAbortHandler)
+	}
+	if hit.Block != nil {
+		e.answerBlockedH2(w, r, hit, tx)
+		return
+	}
 	if hit.Local != nil {
 		e.answerLocalH2(w, r, hit, tx)
 		return
 	}
 	out.RequestURI = ""
 	out.URL.Scheme, out.URL.Host = "https", hc.addr
+	tr := hc.tr
+	if hit.To != "" {
+		u, err := url.Parse(hit.To)
+		if err != nil {
+			tx.End(err)
+			panic(http.ErrAbortHandler)
+		}
+		out.URL, tr = u, e.remote
+	}
 	out.Host = host
 	out.Trailer = r.Trailer // filled in once the body has been read
 	if r.ContentLength == 0 {
@@ -162,7 +181,7 @@ func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
 	if _, ok := out.Header["User-Agent"]; !ok {
 		out.Header["User-Agent"] = nil // stop net/http from adding its own
 	}
-	resp, err := hc.tr.RoundTrip(out)
+	resp, err := tr.RoundTrip(out)
 	if err != nil {
 		if r.Context().Err() != nil {
 			err = fmt.Errorf("client cancelled: %w", err)
@@ -193,7 +212,7 @@ func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
 	if resp.Body != http.NoBody && resp.ContentLength != 0 {
 		rc := http.NewResponseController(w)
 		if err = rc.Flush(); err == nil {
-			err = stream(w, rc.Flush, resp.Body, tx.RespBody())
+			err = stream(w, rc.Flush, e.slowed(hit.Slow, resp.Body), tx.RespBody())
 		}
 	}
 	if err != nil {
@@ -221,12 +240,67 @@ func inventNothing(h http.Header) {
 	}
 }
 
+func (e *Engine) answerBlockedH2(w http.ResponseWriter, r *http.Request, hit rules.Hit, tx *capture.Tx) {
+	code := hit.Block.Status
+	if code == 0 {
+		tx.End(errBlocked)
+		panic(http.ErrAbortHandler)
+	}
+	if _, err := io.Copy(tx.ReqBody(), r.Body); err != nil {
+		tx.End(err)
+		panic(http.ErrAbortHandler)
+	}
+	text, h := blockedText(hit.Block), w.Header()
+	h.Set("Content-Type", "text/plain; charset=utf-8")
+	h.Set("Content-Length", strconv.Itoa(len(text)))
+	h.Set("Cache-Control", "no-store")
+	editFields(h, hit.Resp)
+	tx.Edit(func(rec *capture.Record) {
+		rec.Status, rec.FirstByte = code, tx.Since()
+		rec.RespHeader = pseudo(fmt.Sprintf(":status: %d", code)) + headerText(h)
+	})
+	inventNothing(h)
+	w.WriteHeader(code)
+	if r.Method != http.MethodHead {
+		_, _ = io.WriteString(w, text)
+		_, _ = io.WriteString(tx.RespBody(), text)
+	}
+	tx.End(errBlocked)
+}
+
+// startRemote prepares the way to servers that a rule names in place of the
+// one the client asked for. They need not speak the client's protocol.
+func (e *Engine) startRemote() {
+	var p http.Protocols
+	p.SetHTTP1(true)
+	p.SetHTTP2(true)
+	e.remote = &http.Transport{
+		Protocols:          &p,
+		DisableCompression: true,
+		IdleConnTimeout:    30 * time.Second,
+		DialContext:        func(ctx context.Context, _, addr string) (net.Conn, error) { return e.Dialer.Dial(ctx, addr) },
+		DialTLSContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
+			c, err := e.Dialer.Dial(ctx, addr)
+			if err != nil {
+				return nil, err
+			}
+			host, _, _ := net.SplitHostPort(addr)
+			t, err := e.handshake(c, host, []string{"h2", "http/1.1"})
+			if err != nil {
+				c.Close()
+				return nil, err
+			}
+			return t, nil
+		},
+	}
+}
+
 func (e *Engine) answerLocalH2(w http.ResponseWriter, r *http.Request, hit rules.Hit, tx *capture.Tx) {
 	if _, err := io.Copy(tx.ReqBody(), r.Body); err != nil {
 		tx.End(err)
 		panic(http.ErrAbortHandler)
 	}
-	l, lerr := openLocal(hit.Local)
+	l, lerr := e.openLocal(hit.Local, hit.Slow)
 	defer l.Close()
 	h := w.Header()
 	h.Set("Content-Type", l.mime)

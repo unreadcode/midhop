@@ -3,9 +3,11 @@ package control
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -65,10 +67,18 @@ func (e *Engine) har(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, err)
 		return
 	}
+	ids, err := chosen(r)
+	if err != nil {
+		fail(w, http.StatusBadRequest, err)
+		return
+	}
+	if ids == nil {
+		ids = e.Store.Match(filter(r, after))
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = io.WriteString(w, `{"log":{"version":"1.2","creator":{"name":"shunt","version":"0.1"},"entries":[`)
 	sep := "\n"
-	for _, id := range e.Store.Match(filter(r, after)) {
+	for _, id := range ids {
 		rec, _, err := e.Store.Get(id)
 		if err != nil || rec.Kind == "tunnel" || rec.Kind == "event" {
 			continue
@@ -84,6 +94,22 @@ func (e *Engine) har(w http.ResponseWriter, r *http.Request) {
 		sep = ",\n"
 	}
 	_, _ = io.WriteString(w, "\n]}}\n")
+}
+
+// chosen reads the "ids" parameter, which takes the place of a filter.
+func chosen(r *http.Request) (ids []int64, err error) {
+	list := r.URL.Query().Get("ids")
+	if list == "" {
+		return nil, nil
+	}
+	for v := range strings.SplitSeq(list, ",") {
+		id, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("bad ids %q", list)
+		}
+		ids = append(ids, id)
+	}
+	return ids, nil
 }
 
 func (e *Engine) harEntry(rec *capture.Record) (h harEntry) {

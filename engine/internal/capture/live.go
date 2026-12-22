@@ -30,12 +30,17 @@ type Summary struct {
 	Done      bool   `json:"done"`
 	Error     string `json:"error,omitempty"`
 	App       string `json:"app,omitempty"`
+	Changed   bool   `json:"changed,omitempty"` // by a rule
+	Marked    bool   `json:"marked,omitempty"`  // by the user
 	appPath   string
 }
 
 // slot follows one record from memory to disk. Its state is replaced as a
 // whole, so readers never hold up the traffic.
-type slot struct{ state atomic.Pointer[state] }
+type slot struct {
+	state  atomic.Pointer[state]
+	marked atomic.Bool
+}
 
 // state is either a transaction in memory, or a summary and the place of the
 // full record in the index.
@@ -85,7 +90,7 @@ func (r *Record) summary(done bool) Summary {
 		ID: r.ID, Start: r.Start.UnixMilli(), Kind: r.Kind, Method: r.Method, URL: r.URL, Proto: r.Proto,
 		Status: r.Status, Type: strings.ToLower(strings.TrimSpace(typ)), ReqSize: r.Req.Size, RespSize: r.Resp.Size,
 		FirstByte: r.FirstByte, Duration: r.Duration, Done: done, Error: r.Error,
-		App: r.App, appPath: r.AppPath,
+		App: r.App, appPath: r.AppPath, Changed: len(r.Rules) > 0,
 	}
 }
 
@@ -111,19 +116,22 @@ func HeaderValue(block, name string) string {
 
 // Filter selects records. The zero value selects all.
 type Filter struct {
-	After int64    // only records with a higher ID
-	Words []string // each must occur in the method, status or URL; lower case
-	Only  string   // "json", "stream", "error" or empty
-	Host  string   // with the port, as Groups returns it, or empty
-	App   string   // the name of a program, or empty
+	After int64  // only records with a higher ID
+	Terms []Term // all must hold, see Parse
+	Only  string // "json", "stream", "error" or empty
+	Host  string // with the port, as Groups returns it, or empty
+	App   string // the name of a program, or empty
+
+	// Marked selects marked records only, whatever After says: a mark is how
+	// the user keeps something when clearing the list.
+	Marked bool
+	// Sort names a column, with a "-" in front for descending order. Empty
+	// means oldest first.
+	Sort string
 }
 
-func (f Filter) match(s *Summary) bool {
-	return (f.Host == "" || hostOf(s.URL) == f.Host) && (f.App == "" || s.App == f.App) && f.matchRest(s)
-}
-
-// matchRest looks at everything but the host and the program.
-func (f Filter) matchRest(s *Summary) bool {
+// only looks at the kind of request.
+func (f Filter) only(s *Summary) bool {
 	switch f.Only {
 	case "json":
 		if s.Type != "application/json" && !strings.HasSuffix(s.Type, "+json") {
@@ -135,15 +143,6 @@ func (f Filter) matchRest(s *Summary) bool {
 		}
 	case "error":
 		if s.Error == "" && s.Status < 400 {
-			return false
-		}
-	}
-	if len(f.Words) == 0 {
-		return true
-	}
-	hay := strings.ToLower(s.Method+" "+s.URL) + " " + statusText(s.Status)
-	for _, w := range f.Words {
-		if !strings.Contains(hay, w) {
 			return false
 		}
 	}
@@ -183,17 +182,31 @@ type AppCount struct {
 	Count int    `json:"count"`
 }
 
+// Groups counts requests for the sidebar.
+type Groups struct {
+	Hosts  []HostCount
+	Apps   []AppCount
+	Total  int
+	Marked int
+}
+
 // Groups counts the matching records by host and by program. Each count tells
 // what choosing that entry would show: hosts are counted whatever host the
 // filter names, programs whatever program. The order is alphabetical, so that
 // the lists do not jump around while requests arrive.
-func (s *Store) Groups(f Filter) (hosts []HostCount, apps []AppCount, total int) {
+func (s *Store) Groups(f Filter) (g Groups) {
 	byHost, byApp := map[string]int{}, map[string]*AppCount{}
-	s.each(f.After, func(sum *Summary) {
-		if !f.matchRest(sum) {
+	after := f.After
+	marked := f.Marked
+	f.After, f.Marked = 0, false
+	s.each(f, func(sum *Summary, mark bool) {
+		if mark {
+			g.Marked++
+		}
+		if marked && !mark || !marked && sum.ID <= after {
 			return
 		}
-		total++
+		g.Total++
 		host := hostOf(sum.URL)
 		if f.App == "" || sum.App == f.App {
 			byHost[host]++
@@ -207,37 +220,58 @@ func (s *Store) Groups(f Filter) (hosts []HostCount, apps []AppCount, total int)
 			a.Count++
 		}
 	})
-	hosts, apps = make([]HostCount, 0, len(byHost)), make([]AppCount, 0, len(byApp))
+	g.Hosts, g.Apps = make([]HostCount, 0, len(byHost)), make([]AppCount, 0, len(byApp))
 	for h, n := range byHost {
-		hosts = append(hosts, HostCount{h, n})
+		g.Hosts = append(g.Hosts, HostCount{h, n})
 	}
 	for _, a := range byApp {
-		apps = append(apps, *a)
+		g.Apps = append(g.Apps, *a)
 	}
-	slices.SortFunc(hosts, func(a, b HostCount) int { return strings.Compare(a.Host, b.Host) })
-	slices.SortFunc(apps, func(a, b AppCount) int {
+	slices.SortFunc(g.Hosts, func(a, b HostCount) int { return strings.Compare(a.Host, b.Host) })
+	slices.SortFunc(g.Apps, func(a, b AppCount) int {
 		return cmp.Or(strings.Compare(strings.ToLower(a.App), strings.ToLower(b.App)), strings.Compare(a.App, b.App))
 	})
-	return hosts, apps, total
+	return g
 }
 
-// each visits the records after the given ID, oldest first.
-func (s *Store) each(after int64, visit func(*Summary)) {
+// each visits the records that match everything but the filter's host and
+// program, oldest first. It reports whether the content of some of them still
+// has to be searched; those are left out until then.
+func (s *Store) each(f Filter, visit func(sum *Summary, marked bool)) (searching bool) {
 	ss := s.all()
-	for _, sl := range ss[min(max(after, 0), int64(len(ss))):] {
+	after := min(max(f.After, 0), int64(len(ss)))
+	if f.Marked {
+		after = 0
+	}
+	m := s.matcher(f.Terms, after)
+	defer func() { searching = m.close() }()
+	for _, sl := range ss[after:] {
+		mark := sl.marked.Load()
+		if f.Marked && !mark {
+			continue
+		}
 		st := sl.state.Load()
+		sum := &st.sum
 		if st.tx != nil {
 			v := st.tx.summary()
-			visit(&v)
-		} else if !st.gone {
-			visit(&st.sum)
+			sum = &v
+		} else if st.gone {
+			continue
+		}
+		if f.only(sum) && m.match(sum, mark) {
+			visit(sum, mark)
 		}
 	}
+	return false
 }
 
-func statusText(n int) string {
-	b, _ := json.Marshal(n)
-	return string(b)
+// chosen visits all that match.
+func (s *Store) chosen(f Filter, visit func(sum *Summary, marked bool)) bool {
+	return s.each(f, func(sum *Summary, mark bool) {
+		if (f.Host == "" || hostOf(sum.URL) == f.Host) && (f.App == "" || sum.App == f.App) {
+			visit(sum, mark)
+		}
+	})
 }
 
 func (s *Store) all() []*slot {
@@ -246,20 +280,70 @@ func (s *Store) all() []*slot {
 	return s.slots[:len(s.slots):len(s.slots)] // elements are never replaced
 }
 
-// List returns one page of the matching records, oldest first, and how many
-// match in total. limit 0 only counts.
+// List returns one page of the matching records and how many match in total.
+// limit 0 only counts.
 func (s *Store) List(f Filter, offset, limit int) (page []Summary, total int) {
-	page = []Summary{}
-	s.each(f.After, func(sum *Summary) {
-		if !f.match(sum) {
-			return
-		}
-		if total >= offset && len(page) < limit {
-			page = append(page, *sum)
-		}
-		total++
-	})
+	page, total, _ = s.Page(f, offset, limit)
 	return page, total
+}
+
+// Page is List, and also tells whether more may turn up because the content of
+// some records is still being searched.
+func (s *Store) Page(f Filter, offset, limit int) (page []Summary, total int, searching bool) {
+	page = []Summary{}
+	add := func(sum *Summary, mark bool) {
+		page = append(page, *sum)
+		page[len(page)-1].Marked = mark
+	}
+	compare := order(f.Sort)
+	if compare == nil {
+		searching = s.chosen(f, func(sum *Summary, mark bool) {
+			if total >= offset && len(page) < limit {
+				add(sum, mark)
+			}
+			total++
+		})
+		return page, total, searching
+	}
+	type entry struct {
+		sum  *Summary
+		mark bool
+	}
+	var all []entry
+	searching = s.chosen(f, func(sum *Summary, mark bool) { all = append(all, entry{sum, mark}) })
+	slices.SortFunc(all, func(a, b entry) int { return cmp.Or(compare(a.sum, b.sum), cmp.Compare(a.sum.ID, b.sum.ID)) })
+	for _, e := range all[min(offset, len(all)):min(offset+limit, len(all))] {
+		add(e.sum, e.mark)
+	}
+	return page, len(all), searching
+}
+
+// order returns nil for the order of arrival.
+func order(column string) (compare func(a, b *Summary) int) {
+	name, down := strings.CutPrefix(column, "-")
+	switch name {
+	case "status":
+		compare = func(a, b *Summary) int { return cmp.Compare(a.Status, b.Status) }
+	case "method":
+		compare = func(a, b *Summary) int { return strings.Compare(a.Method, b.Method) }
+	case "url":
+		compare = func(a, b *Summary) int { return strings.Compare(a.URL, b.URL) }
+	case "type":
+		compare = func(a, b *Summary) int { return strings.Compare(a.Type, b.Type) }
+	case "size":
+		compare = func(a, b *Summary) int { return cmp.Compare(a.RespSize, b.RespSize) }
+	case "time":
+		compare = func(a, b *Summary) int { return cmp.Compare(a.Duration, b.Duration) }
+	case "id":
+		compare = func(a, b *Summary) int { return cmp.Compare(a.ID, b.ID) }
+	default:
+		return nil
+	}
+	if down {
+		up := compare
+		return func(a, b *Summary) int { return up(b, a) }
+	}
+	return compare
 }
 
 // Find returns the first record after the given ID that came from a client
@@ -281,11 +365,7 @@ func (s *Store) Find(after int64, client string) int64 {
 
 // Match returns the IDs of the matching records, oldest first.
 func (s *Store) Match(f Filter) (ids []int64) {
-	s.each(f.After, func(sum *Summary) {
-		if f.match(sum) {
-			ids = append(ids, sum.ID)
-		}
-	})
+	s.chosen(f, func(sum *Summary, _ bool) { ids = append(ids, sum.ID) })
 	return ids
 }
 
@@ -323,6 +403,15 @@ func (s *Store) Get(id int64) (r Record, done bool, err error) {
 		return r, true, err
 	}
 	return r, true, json.Unmarshal(b, &r)
+}
+
+// Encoding names what was done to a body before it was sent, or returns "".
+func (b *Body) Encoding(header string) string {
+	enc := strings.ToLower(HeaderValue(header, "Content-Encoding"))
+	if enc == "identity" || b.Stored == 0 {
+		return ""
+	}
+	return enc
 }
 
 // Open returns a reader over the stored part of a body.

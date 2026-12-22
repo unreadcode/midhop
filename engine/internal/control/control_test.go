@@ -113,15 +113,15 @@ func TestGroups(t *testing.T) {
 		add(s, "GET", u, "", "", status).End(nil)
 	}
 	for q, want := range map[string]string{
-		"":         `{"apps":[],"hosts":[{"host":"a.test:8080","count":1},{"host":"b.test","count":2},{"host":"c.test","count":1}],"total":4}`,
-		"?after=2": `{"apps":[],"hosts":[{"host":"b.test","count":1},{"host":"c.test","count":1}],"total":2}`,
-		"?after=9": `{"apps":[],"hosts":[],"total":0}`,
+		"":         `{"apps":[],"hosts":[{"host":"a.test:8080","count":1},{"host":"b.test","count":2},{"host":"c.test","count":1}],"marked":0,"total":4}`,
+		"?after=2": `{"apps":[],"hosts":[{"host":"b.test","count":1},{"host":"c.test","count":1}],"marked":0,"total":2}`,
+		"?after=9": `{"apps":[],"hosts":[],"marked":0,"total":0}`,
 		// The counts tell what choosing a host would show. The chosen host
 		// itself must not hide the others.
-		"?only=error":        `{"apps":[],"hosts":[{"host":"b.test","count":1}],"total":1}`,
-		"?q=GET+a.test":      `{"apps":[],"hosts":[{"host":"a.test:8080","count":1}],"total":1}`,
-		"?q=b.&host=c.test":  `{"apps":[],"hosts":[{"host":"b.test","count":2}],"total":2}`,
-		"?only=json&after=1": `{"apps":[],"hosts":[],"total":0}`,
+		"?only=error":        `{"apps":[],"hosts":[{"host":"b.test","count":1}],"marked":0,"total":1}`,
+		"?q=GET+a.test":      `{"apps":[],"hosts":[{"host":"a.test:8080","count":1}],"marked":0,"total":1}`,
+		"?q=b.&host=c.test":  `{"apps":[],"hosts":[{"host":"b.test","count":2}],"marked":0,"total":2}`,
+		"?only=json&after=1": `{"apps":[],"hosts":[],"marked":0,"total":0}`,
 	} {
 		if got, _ := get(t, srv.URL+"/groups"+q); strings.TrimSpace(got) != want {
 			t.Errorf("%q: got %s, want %s", q, got, want)
@@ -201,7 +201,7 @@ func TestEvents(t *testing.T) {
 		t.Fatal("stream ended")
 		return ""
 	}
-	if e := next(); !strings.Contains(e, `"count":0`) || !strings.Contains(e, `"protocol":5`) {
+	if e := next(); !strings.Contains(e, `"count":0`) || !strings.Contains(e, `"protocol":6`) {
 		t.Error(e)
 	}
 	add(s, "GET", "https://a.test/", "", "", 200).End(nil)
@@ -229,4 +229,43 @@ func newServer(t *testing.T, e *Engine) string {
 	srv := httptest.NewServer(e.Handler())
 	t.Cleanup(srv.Close)
 	return srv.URL
+}
+
+func TestMarksRecordingAndChosenHAR(t *testing.T) {
+	s, srv := newAPI(t)
+	for _, u := range []string{"https://a.test/1", "https://a.test/2", "https://a.test/3"} {
+		add(s, "GET", u, "", "", 200).End(nil)
+	}
+	put := func(path, body string) (string, int) {
+		t.Helper()
+		req, _ := http.NewRequest("PUT", srv.URL+path, strings.NewReader(body))
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return string(b), resp.StatusCode
+	}
+	if b, code := put("/marks", `{"ids":[1,3],"on":true}`); code != 200 {
+		t.Error(b)
+	}
+	if b, _ := get(t, srv.URL+"/records?marked=1&after=2&sort=-id"); !strings.Contains(b, `"total":2`) || strings.Index(b, "/3") > strings.Index(b, "/1") || !strings.Contains(b, `"searching":false`) {
+		t.Error(b)
+	}
+	if b, code := put("/recording", `{"on":false}`); code != 200 || !strings.Contains(b, `"paused":true`) || !s.Paused() {
+		t.Error(b)
+	}
+	if b, code := put("/recording", `{}`); code != 400 {
+		t.Error(b)
+	}
+	if b, _ := put("/recording", `{"on":true}`); !strings.Contains(b, `"paused":false`) || s.Paused() {
+		t.Error(b)
+	}
+	if b, _ := get(t, srv.URL+"/har?ids=3,1,99"); strings.Count(b, `"url"`) != 2 || strings.Contains(b, "a.test/2") {
+		t.Error(b)
+	}
+	if _, resp := get(t, srv.URL+"/har?ids=1,x"); resp.StatusCode != 400 {
+		t.Error("bad ids were accepted")
+	}
 }

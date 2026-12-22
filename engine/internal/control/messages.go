@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"shunt/internal/capture"
+	"shunt/internal/content"
 )
 
 const (
@@ -87,7 +88,7 @@ func (e *Engine) eventStream(rec *capture.Record, p *page) error {
 	}
 	at := arrival(rec.Resp.Extents)
 	if enc := strings.ToLower(capture.HeaderValue(rec.RespHeader, "Content-Encoding")); enc != "" && enc != "identity" {
-		d := decoder(enc, bytes.NewReader(data))
+		d := content.Decoder(enc, bytes.NewReader(data))
 		if d == nil {
 			return nil
 		}

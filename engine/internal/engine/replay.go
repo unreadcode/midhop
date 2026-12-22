@@ -116,6 +116,7 @@ func (e *Engine) Replay(r Replay) (int64, error) {
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 			c, err := new(net.Dialer).DialContext(ctx, network, addr)
 			if err == nil {
+				e.replayed.Store(c.LocalAddr().String(), true) // before anything is sent
 				client.Store(c.LocalAddr().String())
 			}
 			return c, err
@@ -131,6 +132,11 @@ func (e *Engine) Replay(r Replay) (int64, error) {
 		defer e.wg.Done()
 		defer cancel()
 		defer tr.CloseIdleConnections()
+		defer func() {
+			if addr := client.Load(); addr != nil {
+				e.replayed.Delete(addr)
+			}
+		}()
 		resp, err := tr.RoundTrip(req) // unlike a Client, it follows no redirect
 		done <- err
 		if err == nil {

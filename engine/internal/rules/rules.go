@@ -1,6 +1,6 @@
 // Package rules changes chosen requests on their way: it answers them from a
-// local file, or edits header fields. Bodies are never touched, so streaming
-// stays intact.
+// local file, sends them elsewhere, blocks or slows them, or edits header
+// fields. Bodies are never touched, so streaming stays intact.
 package rules
 
 import (
@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/textproto"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,12 +21,18 @@ import (
 
 // Kinds of rules.
 const (
-	MapLocal = "map_local"
-	Header   = "header"
+	MapLocal  = "map_local"  // answer from a file
+	MapRemote = "map_remote" // send to another address
+	Block     = "block"      // answer with an error, or not at all
+	Slow      = "slow"       // delay the request, limit the speed of the response
+	NoCache   = "no_cache"   // make the server send everything again
+	Header    = "header"     // edit a header field
 )
 
-// Rule is one line of the user's list. The first matching MapLocal answers;
-// every matching Header rule applies, in order.
+// Rule is one line of the user's list. Of the matching MapLocal, MapRemote
+// and Block rules the first one decides where the answer comes from, and so
+// does the first Slow rule how fast; every matching Header and NoCache rule
+// applies, in order.
 type Rule struct {
 	Name   string `json:"name"`
 	On     bool   `json:"on"`
@@ -33,10 +40,19 @@ type Rule struct {
 	Method string `json:"method,omitempty"` // empty for any
 	URL    string `json:"url"`              // "*" stands for any text
 
-	// MapLocal
+	// MapLocal, and Status also for Block
 	File   string `json:"file,omitempty"`
-	Status int    `json:"status,omitempty"` // 0 means 200
+	Status int    `json:"status,omitempty"` // 0 means 200, or for Block to hang up
 	Type   string `json:"type,omitempty"`   // empty: by the file's name
+
+	// MapRemote: an address without a path keeps the path and the query of the
+	// request. A "*" at its end stands for what the one at the end of URL
+	// matched.
+	To string `json:"to,omitempty"`
+
+	// Slow
+	Delay int `json:"delay_ms,omitempty"`
+	Rate  int `json:"rate_kbs,omitempty"` // 1000 bytes per second; 0 for no limit
 
 	// Header
 	Response bool   `json:"response,omitempty"` // edit the response, not the request
@@ -68,6 +84,19 @@ func (r *Rule) check() error {
 		if !validValue(r.Type) {
 			return errors.New("the content type holds a character that is not allowed")
 		}
+	case MapRemote:
+		if _, err := r.target(strings.Repeat("x", strings.Count(r.URL, "*"))); err != nil {
+			return err
+		}
+	case Block:
+		if r.Status != 0 && (r.Status < 200 || r.Status > 599 || r.Status == 204 || r.Status == 304) {
+			return fmt.Errorf("status %d cannot be used to block", r.Status)
+		}
+	case Slow:
+		if r.Delay < 0 || r.Delay > maxDelay || r.Rate < 0 {
+			return fmt.Errorf("the delay must be between 0 and %d ms, and the speed not negative", maxDelay)
+		}
+	case NoCache:
 	case Header:
 		if r.Op != "set" && r.Op != "add" && r.Op != "remove" {
 			return fmt.Errorf("unknown operation %q", r.Op)
@@ -86,6 +115,63 @@ func (r *Rule) check() error {
 		return fmt.Errorf("unknown kind %q", r.Kind)
 	}
 	return nil
+}
+
+const maxDelay = 120_000
+
+// target returns the address that takes the place of a matching one.
+func (r *Rule) target(full string) (string, error) {
+	to := strings.TrimSpace(r.To)
+	if !strings.Contains(to, "://") {
+		to = "https://" + to
+	}
+	scheme, host, path := split(to)
+	scheme = strings.ToLower(scheme)
+	if scheme == "ws" || scheme == "wss" {
+		scheme = "http" + scheme[2:]
+	}
+	if u, err := neturl.Parse(scheme + "://" + host); err != nil || u.Hostname() == "" || u.User != nil || scheme != "http" && scheme != "https" {
+		return "", fmt.Errorf("%q is not an address to send requests to", r.To)
+	}
+	_, _, own := split(full)
+	page, query, _ := strings.Cut(own, "?")
+	if query != "" {
+		query = "?" + query
+	}
+	switch before, star := strings.CutSuffix(path, "*"); {
+	case path == "":
+		path = own
+	case star:
+		if !strings.HasSuffix(r.URL, "*") {
+			return "", errors.New(`the new address may only end in "*" if the old one does`)
+		}
+		rest := r.rest(page)
+		if strings.HasSuffix(before, "/") {
+			rest = strings.TrimPrefix(rest, "/")
+		}
+		path = before + rest + query
+	case !strings.Contains(path, "?"):
+		path += query
+	}
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	return scheme + "://" + host + path, nil
+}
+
+// rest returns what the "*" at the end of the pattern stands for. page is the
+// path of an address without the query.
+func (r *Rule) rest(page string) string {
+	p := strings.TrimSuffix(r.URL, "*")
+	if !strings.HasPrefix(p, "*") {
+		_, _, p = split(p)
+	}
+	// Only the text after the last star before it tells where it starts.
+	p = p[strings.LastIndex(p, "*")+1:]
+	if i := strings.Index(page, p); i >= 0 {
+		return page[i+len(p):]
+	}
+	return strings.TrimPrefix(page, "/")
 }
 
 func validName(s string) bool {
@@ -167,9 +253,22 @@ func (s *Set) Replace(list []Rule) error {
 
 // Hit is what applies to one request.
 type Hit struct {
-	Local     *Rule // answers instead of the server, or nil
+	Local     *Rule  // answers instead of the server, or nil
+	Block     *Rule  // refuses to answer, or nil
+	To        string // the address to use instead, or empty
+	Slow      *Rule  // or nil
 	Req, Resp []*Rule
 	RuleNames []string
+}
+
+// What a NoCache rule stands for.
+var noCacheReq = []*Rule{
+	{Op: "remove", Field: "If-Modified-Since"}, {Op: "remove", Field: "If-None-Match"},
+	{Op: "set", Field: "Cache-Control", Value: "no-cache"}, {Op: "set", Field: "Pragma", Value: "no-cache"},
+}
+var noCacheResp = []*Rule{
+	{Op: "remove", Field: "Expires"}, {Op: "remove", Field: "Last-Modified"}, {Op: "remove", Field: "ETag"},
+	{Op: "set", Field: "Cache-Control", Value: "no-store"},
 }
 
 // Match finds the rules for a request.
@@ -178,6 +277,7 @@ func (s *Set) Match(method, url string) (h Hit) {
 	if len(list) == 0 {
 		return h
 	}
+	full, decided := url, false
 	url = plainPort(url)
 	bare, _, _ := strings.Cut(url, "?")
 	for i := range list {
@@ -186,10 +286,33 @@ func (s *Set) Match(method, url string) (h Hit) {
 			continue
 		}
 		switch {
-		case r.Kind == MapLocal && h.Local != nil:
+		case r.Kind == MapLocal || r.Kind == MapRemote || r.Kind == Block:
+			if decided {
+				continue
+			}
+			switch r.Kind {
+			case MapLocal:
+				h.Local = r
+			case Block:
+				h.Block = r
+			case MapRemote:
+				to, err := r.target(full)
+				if err != nil {
+					continue // cannot happen, it was checked
+				}
+				h.To = to
+				if u, err := neturl.Parse(to); err == nil {
+					// Rules that come after may still name another host.
+					h.Req = append(h.Req, &Rule{Op: "set", Field: "Host", Value: u.Host})
+				}
+			}
+			decided = true
+		case r.Kind == Slow && h.Slow != nil:
 			continue
-		case r.Kind == MapLocal:
-			h.Local = r
+		case r.Kind == Slow:
+			h.Slow = r
+		case r.Kind == NoCache:
+			h.Req, h.Resp = append(h.Req, noCacheReq...), append(h.Resp, noCacheResp...)
 		case r.Response:
 			h.Resp = append(h.Resp, r)
 		default:
@@ -233,11 +356,11 @@ func (r *Rule) covers(url, bare string) bool {
 	return glob(p, url) || glob(p, bare)
 }
 
-// MayMap reports whether some address on a host could be answered locally, so
-// that it is worth going on although the server cannot be reached.
-func (s *Set) MayMap(host string) bool {
+// MayAnswer reports whether some address on a host could be answered without
+// its server, so that it is worth going on although that cannot be reached.
+func (s *Set) MayAnswer(host string) bool {
 	for _, r := range s.All() {
-		if !r.On || r.Kind != MapLocal {
+		if !r.On || r.Kind != MapLocal && r.Kind != MapRemote && r.Kind != Block {
 			continue
 		}
 		_, p, _ := split(r.URL)

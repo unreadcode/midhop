@@ -17,7 +17,7 @@ func TestLocalPipeDoesNotHang(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	go func() { _, err := openLocal(&rules.Rule{File: pipe}); done <- err }()
+	go func() { _, err := new(Engine).openLocal(&rules.Rule{File: pipe}, nil); done <- err }()
 	select {
 	case err := <-done:
 		if err == nil {

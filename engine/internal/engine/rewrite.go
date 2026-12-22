@@ -2,12 +2,15 @@ package engine
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"shunt/internal/capture"
 	"shunt/internal/rules"
@@ -63,8 +66,65 @@ func editFields(h http.Header, edits []*rules.Rule) {
 
 func noteRules(tx *capture.Tx, h rules.Hit) {
 	if len(h.RuleNames) > 0 {
-		tx.Edit(func(r *capture.Record) { r.Rules = h.RuleNames })
+		tx.Edit(func(r *capture.Record) { r.Rules, r.SentTo = h.RuleNames, h.To })
 	}
+}
+
+var errBlocked = errors.New("blocked by a rule")
+
+// blockedText is the content of the answer, if there is one.
+func blockedText(r *rules.Rule) string { return "shunt: " + errBlocked.Error() + "\n" }
+
+// delay holds a request back. It returns false if the engine stops or, as far
+// as that is known, the client is gone.
+func (e *Engine) delay(r *rules.Rule, gone <-chan struct{}) bool {
+	if r == nil || r.Delay == 0 {
+		return true
+	}
+	t := time.NewTimer(time.Duration(r.Delay) * time.Millisecond)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return true
+	case <-gone:
+	case <-e.quit:
+	}
+	return false
+}
+
+// slowed limits the speed at which a body can be read, if a rule says so.
+func (e *Engine) slowed(r *rules.Rule, body io.Reader) io.Reader {
+	if r == nil || r.Rate == 0 {
+		return body
+	}
+	return &slowReader{r: body, rate: float64(r.Rate) * 1000, quit: e.quit}
+}
+
+type slowReader struct {
+	r     io.Reader
+	rate  float64 // bytes per second
+	quit  <-chan struct{}
+	ready time.Time // when the next piece may follow
+}
+
+func (s *slowReader) Read(p []byte) (int, error) {
+	if wait := time.Until(s.ready); wait > 0 {
+		t := time.NewTimer(wait)
+		defer t.Stop()
+		select {
+		case <-t.C:
+		case <-s.quit:
+			return 0, net.ErrClosed
+		}
+	}
+	// Small pieces, twenty times a second, look like a slow line.
+	n, err := s.r.Read(p[:min(len(p), max(1, int(s.rate/20)))])
+	now := time.Now()
+	if s.ready.Before(now) {
+		s.ready = now // no credit for a pause
+	}
+	s.ready = s.ready.Add(time.Duration(float64(n) / s.rate * float64(time.Second)))
+	return n, err
 }
 
 // localFile is an answer that comes from this machine.
@@ -77,7 +137,7 @@ type localFile struct {
 
 // openLocal never fails: a problem with the file becomes the answer, so that
 // it shows up where the user looks.
-func openLocal(r *rules.Rule) (localFile, error) {
+func (e *Engine) openLocal(r, slow *rules.Rule) (localFile, error) {
 	var f *os.File
 	st, err := os.Stat(r.File) // first, because opening a pipe would wait for its other end
 	if err == nil && !st.Mode().IsRegular() {
@@ -96,7 +156,10 @@ func openLocal(r *rules.Rule) (localFile, error) {
 		msg := []byte(err.Error() + "\n")
 		return localFile{io.NopCloser(bytes.NewReader(msg)), int64(len(msg)), http.StatusInternalServerError, "text/plain; charset=utf-8"}, err
 	}
-	l := localFile{f, st.Size(), r.Status, r.Type}
+	l := localFile{struct {
+		io.Reader
+		io.Closer
+	}{e.slowed(slow, f), f}, st.Size(), r.Status, r.Type}
 	if l.status == 0 {
 		l.status = http.StatusOK
 	}
@@ -109,19 +172,43 @@ func openLocal(r *rules.Rule) (localFile, error) {
 	return l, nil
 }
 
+// takeBody reads a request that no server gets. Closing the connection with a
+// part of it unread could cost the client the answer.
+func (s *session) takeBody(req *http.Request, tx *capture.Tx) error {
+	if req.Body == nil || req.Body == http.NoBody {
+		return nil
+	}
+	if req.Header.Get("Expect") != "" {
+		_, _ = io.WriteString(s.conn, "HTTP/1.1 100 Continue\r\n\r\n")
+	}
+	_, err := io.Copy(tx.ReqBody(), req.Body)
+	return err
+}
+
+// answerBlocked refuses a request, or hangs up.
+func (s *session) answerBlocked(req *http.Request, hit rules.Hit, tx *capture.Tx) {
+	if code := hit.Block.Status; code != 0 && s.takeBody(req, tx) == nil {
+		text := blockedText(hit.Block)
+		raw := editHeader(fmt.Appendf(nil, "HTTP/1.1 %d %s\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: %d\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+			code, http.StatusText(code), len(text)), hit.Resp)
+		tx.Edit(func(r *capture.Record) { r.Status, r.RespHeader, r.FirstByte = code, string(raw), tx.Since() })
+		if req.Method != http.MethodHead {
+			raw = append(raw, text...)
+			_, _ = io.WriteString(tx.RespBody(), text)
+		}
+		_, _ = s.conn.Write(raw)
+	}
+	tx.End(errBlocked)
+}
+
 // answerLocal replies from a file. It reports whether the connection can
 // carry another request.
 func (s *session) answerLocal(req *http.Request, hit rules.Hit, tx *capture.Tx) bool {
-	if req.Body != nil && req.Body != http.NoBody {
-		if req.Header.Get("Expect") != "" {
-			_, _ = io.WriteString(s.conn, "HTTP/1.1 100 Continue\r\n\r\n")
-		}
-		if _, err := io.Copy(tx.ReqBody(), req.Body); err != nil {
-			tx.End(err)
-			return false
-		}
+	if err := s.takeBody(req, tx); err != nil {
+		tx.End(err)
+		return false
 	}
-	l, lerr := openLocal(hit.Local)
+	l, lerr := s.e.openLocal(hit.Local, hit.Slow)
 	defer l.Close()
 	keep := !req.Close && req.ProtoAtLeast(1, 1)
 	head := fmt.Sprintf("HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %d\r\nCache-Control: no-store\r\n",
