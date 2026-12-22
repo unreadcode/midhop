@@ -46,7 +46,7 @@
       }
     }
   },
-  "noMatch": "No request matches this filter",
+  "noMatch": "No match",
   "resetFilter": "Show all requests",
   "response": "Response",
   "responseHeaders": "Response headers",
@@ -269,5 +269,10 @@
   },
   "openFile": "Local file path",
   "sent": "Sent",
-  "received": "Received"
+  "received": "Received",
+  "findInBody": "Find in content",
+  "nextMatch": "Next match",
+  "previousMatch": "Previous match",
+  "fold": "Collapse",
+  "unfold": "Expand"
 }

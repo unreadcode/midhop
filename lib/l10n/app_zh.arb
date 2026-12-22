@@ -22,7 +22,7 @@
   "failed": "失败",
   "emptyTitle": "还没有抓到请求",
   "emptyHelp": "打开“抓取所有应用”，或把某个程序的 HTTP 代理设为 {addr}。",
-  "noMatch": "没有符合过滤条件的请求",
+  "noMatch": "没有找到",
   "resetFilter": "显示全部请求",
   "response": "响应",
   "responseHeaders": "响应头",
@@ -127,5 +127,10 @@
   "fileField": "文件 {name}，{size}",
   "openFile": "本地文件路径",
   "sent": "发送",
-  "received": "接收"
+  "received": "接收",
+  "findInBody": "在内容中查找",
+  "nextMatch": "下一处",
+  "previousMatch": "上一处",
+  "fold": "折叠",
+  "unfold": "展开"
 }

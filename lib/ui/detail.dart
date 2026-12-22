@@ -74,9 +74,11 @@ class _DetailPaneState extends State<DetailPane> {
         final request = before?.request.stored == d.request.stored && _request != null
             ? _request
             : await client.body(id, response: false, limit: shownLimit);
-        final response = before?.response.stored == d.response.stored && _response != null
+        // Loading all of a long response over and over while it grows costs too much.
+        final whole = d.done == before?.done || (_response?.bytes.length ?? 0) < liveLimit;
+        final response = before?.response.stored == d.response.stored && _response != null && whole
             ? _response
-            : await client.body(id, response: true, limit: shownLimit);
+            : await client.body(id, response: true, limit: d.done ? shownLimit : liveLimit);
         if (!mounted) return;
         if (widget.id != id) {
           _again = true;

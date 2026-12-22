@@ -36,7 +36,7 @@ Future<void> resend(EngineSession session, Detail d) async {
 /// The text of a body, or null if it is not text or not all there.
 String? editableBody(BodyInfo info, BodyData? data) {
   if (info.size == 0) return '';
-  if (data == null || info.truncated.isNotEmpty || data.encoding.isNotEmpty || data.bytes.length >= shownLimit) {
+  if (data == null || info.truncated.isNotEmpty || data.encoding.isNotEmpty || data.bytes.length >= editLimit) {
     return null;
   }
   try {

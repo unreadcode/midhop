@@ -39,7 +39,9 @@ class _ToolbarState extends State<Toolbar> {
     final keys = HardwareKeyboard.instance;
     final command = defaultTargetPlatform == TargetPlatform.macOS ? keys.isMetaPressed : keys.isControlPressed;
     // A dialog on top has the keyboard to itself.
-    if (e is! KeyDownEvent || !command || !(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    if (e is! KeyDownEvent || !command || keys.isShiftPressed || !(ModalRoute.of(context)?.isCurrent ?? true)) {
+      return false;
+    }
     switch (e.logicalKey) {
       case LogicalKeyboardKey.keyF:
         _focus.requestFocus();

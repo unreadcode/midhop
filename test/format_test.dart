@@ -79,8 +79,9 @@ void main() {
 
   test('long lines are cut without losing text', () {
     final long = 'x' * 2500;
-    expect(splitLines('a\n$long'), hasLength(4));
-    expect(splitLines(long).join(), long);
+    expect(Lines('a\n$long').length, 4);
+    final lines = Lines(long);
+    expect([for (var i = 0; i < lines.length; i++) lines[i]].join(), long);
   });
 
   test('forms', () {
@@ -102,5 +103,23 @@ void main() {
     ];
     expect(show('multipart/form-data; boundary=xx', multipart), 't=é\r\n2:5|f=a.bin:3');
     expect(parseForm('application/json', Uint8List(0)), isNull);
+  });
+
+  test('JSON lines fold at their brackets', () {
+    final json = indentJson('{"a":{"b":[1,2],"c":"x ["},"d":{},"long":"${'y' * 2500}"}')!;
+    final lines = Lines(json, json: true);
+    expect(
+      {for (final MapEntry(:key, :value) in lines.folds.entries) lines[key].trim(): value},
+      {'{': lines.length - 1, '"a": {': 7, '"b": [': 5},
+    );
+    for (var i = 0; i < lines.length; i++) {
+      expect((lines.at(lines.start(i)), lines.at(lines.start(i) + lines[i].length - 1)), (i, i));
+    }
+  });
+
+  test('searching ignores the case and takes the query literally', () {
+    expect(findAll('A.b a.B axb', 'a.b'), [0, 4]);
+    expect(findAll('aaaa', 'a', most: 2), [0, 1]);
+    expect(findAll('abc', ''), isEmpty);
   });
 }

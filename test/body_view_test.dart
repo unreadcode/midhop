@@ -1,0 +1,94 @@
+import 'dart:convert';
+
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shunt/engine/client.dart';
+import 'package:shunt/engine/models.dart';
+import 'package:shunt/l10n/app_localizations.dart';
+import 'package:shunt/ui/body_view.dart';
+import 'package:shunt/ui/palette.dart';
+
+Future<void> show(WidgetTester tester, String text) async {
+  final bytes = utf8.encode(text);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: buildTheme(Brightness.light),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: BodyView(
+          info: BodyInfo(size: bytes.length, stored: bytes.length),
+          data: BodyData(bytes, ''),
+          header: '',
+          running: false,
+        ),
+      ),
+    ),
+  );
+}
+
+void main() {
+  Finder line(String text) => find.textContaining(text, findRichText: true);
+
+  testWidgets('objects fold and unfold', (tester) async {
+    await show(tester, '{"a":{"inner":1},"b":2}');
+    await tester.tap(find.byIcon(CupertinoIcons.chevron_down).at(1));
+    await tester.pump();
+    expect(line('inner'), findsNothing);
+    expect(line('"a": { … },'), findsOneWidget);
+    expect(line('"b"'), findsOneWidget);
+    await tester.tap(find.byIcon(CupertinoIcons.chevron_right));
+    await tester.pump();
+    expect(line('inner'), findsOneWidget);
+  });
+
+  testWidgets('a search goes to matches far away and into folded parts', (tester) async {
+    await show(
+      tester,
+      jsonEncode({
+        'items': [
+          for (var i = 0; i < 3000; i++) {'id': i, 'name': i == 2500 || i == 2900 ? 'Needle $i' : 'hay'},
+        ],
+      }),
+    );
+    await tester.tap(find.byIcon(CupertinoIcons.chevron_down).at(1));
+    await tester.pump();
+    expect(line('"id": 0,'), findsNothing);
+    await tester.tap(find.byTooltip('Find in content'));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'needle');
+    await tester.pumpAndSettle();
+    expect(find.text('1 / 2'), findsOneWidget);
+    expect(line('Needle 2500').hitTestable(), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(line('Needle 2900').hitTestable(), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(line('Needle 2500').hitTestable(), findsOneWidget);
+    // The list still scrolls back to its first line.
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 400));
+    await tester.pumpAndSettle();
+    expect(line('"id": 2496,').hitTestable(), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'nowhere');
+    await tester.pump();
+    expect(find.text('No match'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(find.byType(TextField), findsNothing);
+  });
+
+  testWidgets('a long body is read aside', (tester) async {
+    await tester.runAsync(() async {
+      await show(tester, jsonEncode([for (var i = 0; i < 30000; i++) 'value $i']));
+      expect(line('value 1'), findsNothing);
+      for (var i = 0; i < 300 && line('value 1').evaluate().isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await tester.pump();
+      }
+    });
+    expect(line('"value 1"'), findsOneWidget);
+  });
+}
