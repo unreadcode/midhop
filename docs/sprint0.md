@@ -1,0 +1,147 @@
+# Sprint 0 A 组：进度与验收
+
+## 云端已验证（Linux，2026-12-22）
+
+环境里没有真实的 Clash、macOS 或 Windows。上游用一个行为相近的替身（先应答 CONNECT，再连接），系统代理用文件替身。
+
+| 项 | 结果 |
+|---|---|
+| A1 | curl、Node fetch、Python requests 经上游逐条收到 5 个 SSE 事件；Node 最大延迟 9 ms，Python 2.7 ms |
+| A2 | `kill -9` 引擎后 8 ms 恢复（文件替身，不含 `networksetup` 耗时） |
+| A3 | 引擎与 guardian 都被杀后，`shunt recover` 恢复成功；未测真实重启 |
+| A4 | 上游退出后请求明确返回 502；退出时关闭代理，未恢复失效端口 |
+| A5 | 成环能被发现并终止；代理被他人改回时不争抢。**未测真实 TUN / fake-ip** |
+| A6 | 2 GB 下载，进程峰值 HTTP/1.1 18 MB、HTTP/2 23 MB，空闲 13 MB，哈希一致 |
+| A7 | HTTP/2、gRPC（单次、双向流、错误状态）、WebSocket 全部通过 |
+
+macOS 与 Windows 的系统代理代码只通过了编译和静态检查，**从未真正运行过**。
+
+## 本机验收：macOS
+
+先记下当前代理设置，万一出错可手动还原：
+
+```bash
+scutil --proxy
+```
+
+构建（需要 Go 1.27）：
+
+```bash
+cd ~/opensource/shunt
+go -C engine test ./...
+go -C engine build -o ../bin/shunt ./cmd/shunt
+```
+
+### A1
+
+Clash 打开系统代理，关闭 TUN。
+
+```bash
+bin/shunt run -- curl -sS https://example.com -o /dev/null -w '%{http_code} http/%{http_version}\n'
+bin/shunt run -- node -e "fetch('https://example.com').then(r=>console.log(r.status))"
+bin/shunt run -- python3 -c "import requests;print(requests.get('https://example.com').status_code)"
+bin/shunt run -- curl -N https://stream.wikimedia.org/v2/stream/recentchange
+bin/shunt ls
+```
+
+第一行日志应显示 `upstream http://127.0.0.1:<Clash 端口>`。第四条应持续滚动，按 Ctrl-C 结束。注意确认系统自带的 `/usr/bin/curl` 也认 `CURL_CA_BUNDLE`。
+
+### A2
+
+终端 1：
+
+```bash
+bin/shunt serve --system-proxy
+```
+
+终端 2：
+
+```bash
+bin/shunt status
+pkill -9 -f 'shunt serve'
+sleep 2
+bin/shunt status
+scutil --proxy
+```
+
+代理应回到 Clash 的端口。
+
+### A3
+
+```bash
+bin/shunt login install
+bin/shunt serve --system-proxy
+```
+
+另开终端，同时杀掉两个进程，然后重启电脑：
+
+```bash
+pkill -9 -f 'shunt (serve|guardian)'
+bin/shunt status
+sudo reboot
+```
+
+`status` 应提示引擎已不在。如果 guardian 抢先完成了回滚，重做一次，或直接长按电源键强制关机。登录后：
+
+```bash
+~/opensource/shunt/bin/shunt status
+```
+
+应显示 `no takeover pending`。测完可执行 `bin/shunt login uninstall`。
+
+### A4
+
+运行 `bin/shunt serve --system-proxy`，退出 Clash，再按 Ctrl-C。日志应出现 `is no longer running, turned off`，网络直连可用。
+
+### A5a 纯 TUN
+
+Clash 开 TUN（fake-ip），关系统代理。
+
+```bash
+dscacheutil -q host -a name example.com
+bin/shunt run -- curl -sS https://example.com -o /dev/null -w '%{http_code}\n'
+```
+
+第一条应返回 `198.18.x.x`；第二条的日志应显示 `upstream direct`，并返回 200。
+
+### A5b TUN + 系统代理
+
+两者都开，重复上面第二条，日志应显示 Clash 端口。再用 `serve --system-proxy` 正常浏览几分钟，不应出现 `proxy loop`。
+
+### A5c 系统代理守护
+
+在 Clash 客户端打开“系统代理守护”，运行 `bin/shunt serve --system-proxy`。应看到一次 `another program changed the system proxy`，之后不再争抢。
+
+### 出错时手动还原
+
+```bash
+bin/shunt recover
+networksetup -setwebproxystate Wi-Fi off
+networksetup -setsecurewebproxystate Wi-Fi off
+```
+
+## 本机验收：Windows
+
+```powershell
+go -C engine build -o ..\bin\shunt.exe .\cmd\shunt
+bin\shunt.exe status
+bin\shunt.exe serve --system-proxy
+```
+
+另开窗口：
+
+```powershell
+taskkill /F /IM shunt.exe
+bin\shunt.exe status
+bin\shunt.exe recover
+```
+
+上面会同时杀掉引擎和 guardian，用来测 A3。测 A2 时，请在任务管理器“详细信息”里只结束命令行含 `serve` 的那个进程。
+
+## 已知缺口
+
+- 接管期间新增的网络服务（例如插上网线）不会自动接管。
+- Windows 只处理局域网连接设置，不处理拨号 / VPN 连接各自的代理。
+- 索引暂为 JSON Lines，v0.1 换成 SQLite。
+- 会话暂不自动清除，也没有崩溃标记。
+- 需要客户端证书（mTLS）的服务器不支持，请用 `--passthrough`。

@@ -1,0 +1,66 @@
+# shunt
+
+开源（GPL-3.0）跨平台 HTTP/HTTPS 抓包调试与接口重放工具，替代 Reqable / Charles / Proxyman。**通用工具，不是 AI 专用工具。**
+
+- 需求与架构：`docs/architecture.md`（决策以它为准，改决策先改它）
+- 当前阶段：Sprint 0 的 A 组，进度与验收命令在 `docs/sprint0.md`
+
+## 命令
+
+```bash
+go -C engine test ./...
+go -C engine test -race ./internal/...
+SHUNT_BIG=1 go -C engine test -run LargeDownload -v ./internal/engine   # 2 GB
+go -C engine vet ./...
+GOOS=windows GOARCH=amd64 go -C engine vet ./...
+GOOS=darwin GOARCH=arm64 go -C engine vet ./...
+go -C engine build -o ../bin/shunt ./cmd/shunt
+```
+
+提交前：gofmt 干净，三个平台 vet 通过，测试带 `-race` 通过。
+
+## 结构
+
+| 路径 | 职责 |
+|---|---|
+| `engine/cmd/shunt` | CLI：run / serve / guardian / ls / show / ca / status / recover / login |
+| `engine/internal/engine` | 代理核：CONNECT、HTTP/1.1（h1.go）、HTTP/2（h2.go）、WebSocket 分帧、防环（loop.go） |
+| `engine/internal/dial` | 唯一的对外出口：直连、HTTP / SOCKS5 上游 |
+| `engine/internal/capture` | 有界队列、分段 blob、索引 |
+| `engine/internal/ca` | 根证书与叶子证书，Windows 用 DPAPI 保护私钥 |
+| `engine/internal/sysproxy` | 系统代理接管、日志、回滚；各平台 backend |
+| `engine/internal/runenv` | `shunt run` 的环境变量与证书合并 |
+
+仓库根目录是 UI 层：Flutter Desktop 工程将直接建在根目录，通过本地 IPC 连接引擎，尚未开始。Go 代码只放在 `engine/`，以上命令都在根目录运行。
+
+## 不可违反
+
+1. **抓包不拖慢流量。** 转发路径不得等待磁盘；队列满就丢抓包内容并标记。
+2. **不留脏代理。** 改系统代理前先把日志落盘；只回滚仍是我们设的值；原值指向已失效的本地端口时关闭代理。
+3. **所有出站连接走 `dial.Dialer`。** 不用 `http.ProxyFromEnvironment`，不直接 `net.Dial` 目标。
+4. **直连用系统 DNS。** 禁止 `netgo`、`PreferGo`、自带 DNS；不特判 `198.18.0.0/15`。有上游时域名原样交出。
+5. **不手写协议。** HTTP/1.1 边界交给 `net/http`，只窥视 Header 原始字节；HTTP/2 不碰帧流控和 HPACK。
+6. **大响应不整体进内存。**
+7. 默认只监听回环地址；不在日志里打印 Authorization、Cookie 或请求体。
+8. $0 分发：不依赖 Apple 开发者签名、公证、特权 Helper 或钥匙串。
+9. 不引入 Electron / Tauri / WebView。
+
+## 约定
+
+- 目前零第三方依赖。新增依赖前说明理由，并确认与 GPL-3.0 兼容。不参考或复制 AGPL 项目（如 Rockxy）的代码。
+- 代码注释、日志、CLI 文案用英文；UI 三语 en / zh-Hans / zh-Hant，以 en 为基准。
+- 一次性操作给逐条命令，不写脚本。
+- 修 bug 先写能复现的测试。`engine/internal/engine/engine_test.go` 里的 `clash` 是上游替身，会先应答 CONNECT 再连接，与 mihomo 一致。
+- 不要自行运行 `serve --system-proxy`、`ca install`、`login install`：它们会改动用户的系统设置，交给用户执行。Linux 上可用 `SHUNT_FAKE_SYSPROXY=<json 文件>` 测试接管与回滚。
+
+## 不做
+
+账号、云同步、团队协作、压测编排、独立手机 App。v0.1 不做断点、Body 改写、MCP、大模型专用视图。
+
+## 下一步
+
+1. 用户在 macOS 上完成 `docs/sprint0.md` 的 A1–A5，修复暴露的问题
+2. Windows 上重复 A2–A4
+3. A 组全过后进入 B 组（未签名分发），再到 C 组（Flutter）
+
+A2、A3、A5 有一项做不稳，就停止项目。

@@ -1,0 +1,463 @@
+// Package engine is the intercepting proxy.
+package engine
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"shunt/internal/ca"
+	"shunt/internal/capture"
+	"shunt/internal/dial"
+)
+
+// PingPath answers with the instance ID, so other processes can tell whether
+// the engine that owns a port is still alive.
+const PingPath = "/__shunt/ping"
+
+const maxHeader = 64 << 10
+
+// Engine accepts proxy connections on one listener.
+type Engine struct {
+	ID          string
+	CA          *ca.CA
+	Dialer      *dial.Dialer
+	Store       *capture.Store
+	Passthrough []string       // hosts tunnelled without decryption
+	Roots       *x509.CertPool // nil means the system roots
+	Log         *log.Logger
+
+	ln    net.Listener
+	h2srv *http.Server
+	h2ln  *chanListener
+	wg    sync.WaitGroup
+	mu    sync.Mutex
+	conns map[net.Conn]struct{}
+	down  bool
+
+	loop loopGuard
+
+	probeMu sync.Mutex
+	probe   string
+	probed  chan struct{}
+}
+
+// NewID returns a random identifier.
+func NewID() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// Listen starts serving on addr.
+func (e *Engine) Listen(addr string) error {
+	if e.ID == "" {
+		e.ID = NewID()
+	}
+	if e.Log == nil {
+		e.Log = log.New(io.Discard, "", 0)
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	if up := e.Dialer.Upstream; up != nil && dial.IsLoopback(up.Hostname()) && up.Port() == port(ln.Addr().String()) {
+		ln.Close()
+		return errors.New("the upstream proxy is this engine itself")
+	}
+	e.ln, e.conns = ln, map[net.Conn]struct{}{}
+	e.startH2()
+	e.wg.Add(1)
+	go func() {
+		defer e.wg.Done()
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				if errors.Is(err, net.ErrClosed) {
+					return
+				}
+				time.Sleep(20 * time.Millisecond) // for example out of descriptors
+				continue
+			}
+			if !e.track(c) {
+				c.Close()
+				return
+			}
+			e.wg.Add(1)
+			go func() {
+				defer e.wg.Done()
+				defer e.untrack(c)
+				e.serve(c)
+			}()
+		}
+	}()
+	return nil
+}
+
+func port(addr string) string { _, p, _ := net.SplitHostPort(addr); return p }
+
+// Addr returns the listening address.
+func (e *Engine) Addr() string { return e.ln.Addr().String() }
+
+// ClientAddr returns the address programs on this machine should use. It
+// differs from Addr when listening on every interface.
+func (e *Engine) ClientAddr() string { return clientAddr(e.Addr()) }
+
+func clientAddr(addr string) string {
+	h, p, err := net.SplitHostPort(addr)
+	if ip := net.ParseIP(h); err == nil && ip != nil && ip.IsUnspecified() {
+		return net.JoinHostPort("127.0.0.1", p)
+	}
+	return addr
+}
+
+func (e *Engine) track(c net.Conn) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if !e.down {
+		e.conns[c] = struct{}{}
+	}
+	return !e.down
+}
+
+// enter registers a running handler that Close must wait for.
+func (e *Engine) enter() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if !e.down {
+		e.wg.Add(1)
+	}
+	return !e.down
+}
+
+func (e *Engine) untrack(c net.Conn) {
+	c.Close()
+	e.mu.Lock()
+	delete(e.conns, c)
+	e.mu.Unlock()
+}
+
+// Close stops the engine and drops open connections.
+func (e *Engine) Close() {
+	e.mu.Lock()
+	e.down = true
+	cs := make([]net.Conn, 0, len(e.conns))
+	for c := range e.conns {
+		cs = append(cs, c)
+	}
+	e.mu.Unlock()
+	e.ln.Close()
+	for _, c := range cs {
+		c.Close()
+	}
+	e.h2srv.Close()
+	e.wg.Wait()
+}
+
+// CheckLoop asks the upstream for a random name. If that request arrives at
+// this engine, the upstream sends traffic back here.
+func (e *Engine) CheckLoop(ctx context.Context) error {
+	if e.Dialer.Upstream == nil {
+		return nil
+	}
+	name, hit := "shunt-loop-"+NewID()+".invalid", make(chan struct{})
+	e.probeMu.Lock()
+	e.probe, e.probed = name, hit
+	e.probeMu.Unlock()
+	defer func() { e.probeMu.Lock(); e.probe = ""; e.probeMu.Unlock() }()
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	failed := make(chan error, 1)
+	go func() {
+		c, err := e.Dialer.Dial(ctx, name+":80")
+		if err == nil {
+			// Some proxies accept CONNECT before they connect, so push a byte
+			// through and wait for the far end to react.
+			_, _ = io.WriteString(c, "GET / HTTP/1.1\r\nHost: "+name+"\r\n\r\n")
+			_ = c.SetReadDeadline(time.Now().Add(1500 * time.Millisecond))
+			_, _ = c.Read(make([]byte, 1))
+			c.Close()
+		}
+		failed <- err
+	}()
+	loop := errors.New("proxy loop: the upstream proxy sends traffic back to this engine")
+	select {
+	case <-hit:
+		return loop
+	case err := <-failed:
+		select {
+		case <-hit:
+			return loop
+		default:
+		}
+		var op *net.OpError
+		if errors.As(err, &op) && op.Op == "dial" {
+			return err // the upstream itself is down
+		}
+		return nil
+	case <-ctx.Done():
+		return nil
+	}
+}
+
+func (e *Engine) isProbe(host string) bool {
+	e.probeMu.Lock()
+	defer e.probeMu.Unlock()
+	if e.probe == "" || !strings.EqualFold(host, e.probe) {
+		return false
+	}
+	select {
+	case <-e.probed:
+	default:
+		close(e.probed)
+	}
+	return true
+}
+
+func (e *Engine) serve(c net.Conn) {
+	s := &session{e: e, conn: c, br: bufio.NewReaderSize(c, maxHeader), client: c.RemoteAddr().String()}
+	defer s.closeUp()
+	s.serveH1()
+}
+
+func reply(w io.Writer, code int, msg string) {
+	fmt.Fprintf(w, "HTTP/1.1 %d %s\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: %d\r\nConnection: close\r\nX-Proxy-Error: shunt\r\n\r\n%s\n",
+		code, http.StatusText(code), len(msg)+1, msg)
+}
+
+func dialCode(err error) int {
+	if errors.Is(err, ErrLoop) {
+		return http.StatusLoopDetected
+	}
+	return http.StatusBadGateway
+}
+
+// serverFirst lists ports whose protocols wait for the server to talk, so
+// looking at the client's first bytes would hang.
+var serverFirst = map[string]bool{"21": true, "22": true, "23": true, "25": true, "110": true, "143": true, "587": true, "3306": true, "5900": true}
+
+// connect handles a CONNECT request. The upstream is reached before the
+// client hears "200", so a failure shows up as a proxy error and not as a TLS
+// error.
+func (s *session) connect(req *http.Request) {
+	addr := req.Host
+	if _, _, err := net.SplitHostPort(addr); err != nil {
+		addr = net.JoinHostPort(strings.Trim(addr, "[]"), "443")
+	}
+	host, prt, _ := net.SplitHostPort(addr)
+	if s.e.isProbe(host) {
+		reply(s.conn, http.StatusLoopDetected, "loop probe")
+		return
+	}
+	spoke, err := s.e.loop.begin([]byte("silent "+addr), maxSilent)
+	if err != nil {
+		s.e.loop.refuse(addr)
+	} else if s.e.loop.refused(addr) {
+		spoke()
+		err = ErrLoop
+	}
+	var up net.Conn
+	if err == nil {
+		defer spoke()
+		up, err = s.e.Dialer.Dial(context.Background(), addr)
+	}
+	if err != nil {
+		tx := s.e.Store.Begin("tunnel", s.client, "CONNECT", addr)
+		tx.Edit(func(r *capture.Record) { r.Status = dialCode(err) })
+		tx.End(err)
+		reply(s.conn, dialCode(err), err.Error())
+		return
+	}
+	if !s.e.track(up) {
+		up.Close()
+		return
+	}
+	defer s.e.untrack(up)
+	if _, err := io.WriteString(s.conn, "HTTP/1.1 200 Connection Established\r\n\r\n"); err != nil {
+		return
+	}
+	if serverFirst[prt] {
+		s.tunnel(up, addr)
+		return
+	}
+	first, err := s.br.Peek(1)
+	spoke()
+	if err != nil {
+		return
+	}
+	if first[0] == 0x16 && s.e.loop.returned(s.br) {
+		s.e.loop.refuse(addr)
+		tx := s.e.Store.Begin("event", s.client, "TLS", "https://"+addr+"/")
+		tx.End(ErrLoop)
+		return
+	}
+	if dial.Match(s.e.Passthrough, host) {
+		s.e.loop.noteTunnel(s.br)
+		s.tunnel(up, addr)
+		return
+	}
+	switch {
+	case first[0] == 0x16:
+		s.intercept(up, host, addr)
+	case first[0] >= 'A' && first[0] <= 'Z' && looksHTTP(s.br):
+		n := &session{e: s.e, conn: s.conn, br: s.br, client: s.client, scheme: "http", addr: addr}
+		n.setUp(up, addr)
+		defer n.closeUp()
+		n.serveH1()
+	default:
+		s.tunnel(up, addr)
+	}
+}
+
+func looksHTTP(br *bufio.Reader) bool {
+	for n := 1; n <= 16; n++ {
+		b, err := br.Peek(n)
+		if err != nil {
+			return false
+		}
+		switch ch := b[n-1]; {
+		case ch == ' ':
+			// "PRI * HTTP/2.0" opens cleartext HTTP/2, which is tunnelled.
+			return n > 3 && !bytes.Equal(b, []byte("PRI "))
+		case ch < 'A' || ch > 'Z':
+			return false
+		}
+	}
+	return false
+}
+
+// intercept terminates TLS on both sides. The upstream handshake runs first,
+// inside the client's, so the client is offered exactly the protocol the
+// server chose.
+func (s *session) intercept(up net.Conn, host, addr string) {
+	var (
+		upTLS *tls.Conn
+		upErr error
+		alpn  []string
+		name  = host
+	)
+	cfg := &tls.Config{GetConfigForClient: func(h *tls.ClientHelloInfo) (*tls.Config, error) {
+		if h.ServerName != "" {
+			name = h.ServerName
+		}
+		for _, p := range h.SupportedProtos {
+			if p == "h2" || p == "http/1.1" {
+				alpn = append(alpn, p)
+			}
+		}
+		upTLS, upErr = s.e.handshake(up, name, alpn)
+		leaf, err := s.e.CA.Leaf(name)
+		if err != nil {
+			return nil, err
+		}
+		out := &tls.Config{Certificates: []tls.Certificate{*leaf}, SessionTicketsDisabled: true}
+		proto := "http/1.1" // also carries the error page if the upstream failed
+		if upErr == nil && upTLS.ConnectionState().NegotiatedProtocol != "" {
+			proto = upTLS.ConnectionState().NegotiatedProtocol
+		}
+		for _, p := range alpn {
+			if p == proto {
+				out.NextProtos = []string{proto}
+			}
+		}
+		return out, nil
+	}}
+	down := tls.Server(&prefixConn{Conn: s.conn, br: s.br}, cfg)
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	err := down.HandshakeContext(ctx)
+	cancel()
+	if err != nil {
+		tx := s.e.Store.Begin("event", s.client, "TLS", "https://"+addr+"/")
+		// A client that pins certificates or lacks the CA ends up here.
+		tx.End(fmt.Errorf("client rejected the TLS handshake for %s (certificate pinning or CA not trusted; consider --passthrough %s): %w", name, name, err))
+		return
+	}
+	if upErr != nil {
+		br := bufio.NewReader(down)
+		tx := s.e.Store.Begin("http", s.client, "TLS", "https://"+addr+"/")
+		tx.Edit(func(r *capture.Record) { r.Status = dialCode(upErr) })
+		tx.End(upErr)
+		if _, err := http.ReadRequest(br); err == nil {
+			reply(down, dialCode(upErr), "TLS to the server failed: "+upErr.Error())
+		}
+		down.Close()
+		return
+	}
+	if down.ConnectionState().NegotiatedProtocol == "h2" {
+		s.serveH2(down, upTLS, name, addr, alpn)
+		return
+	}
+	n := &session{e: s.e, conn: down, br: bufio.NewReaderSize(down, maxHeader), client: s.client, scheme: "https", addr: addr, sni: name, alpn: alpn}
+	n.setUp(upTLS, addr)
+	defer n.closeUp()
+	defer down.Close()
+	n.serveH1()
+}
+
+func (e *Engine) handshake(c net.Conn, name string, alpn []string) (*tls.Conn, error) {
+	hc := &helloConn{Conn: c, g: &e.loop}
+	t := tls.Client(hc, &tls.Config{ServerName: name, NextProtos: alpn, RootCAs: e.Roots})
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	err := t.HandshakeContext(ctx)
+	if hc.forget != nil {
+		hc.forget()
+	}
+	if err != nil && e.loop.wasHit(hc.hit) {
+		err = ErrLoop
+	}
+	return t, err
+}
+
+type prefixConn struct {
+	net.Conn
+	br *bufio.Reader
+}
+
+func (p *prefixConn) Read(b []byte) (int, error) { return p.br.Read(b) }
+
+// tunnel relays bytes untouched.
+func (s *session) tunnel(up net.Conn, addr string) {
+	tx := s.e.Store.Begin("tunnel", s.client, "CONNECT", addr)
+	var a, b int64
+	pipe(s.conn, s.br, up, up, &a, &b, nil, nil)
+	tx.Edit(func(r *capture.Record) { r.Status, r.Req.Size, r.Resp.Size = 200, a, b })
+	tx.End(nil)
+}
+
+// pipe relays both directions, passes half-closes on, and returns once both
+// directions ended.
+func pipe(down net.Conn, downR io.Reader, up net.Conn, upR io.Reader, sent, recv *int64, tapUp, tapDown io.Writer) {
+	cp := func(dst net.Conn, src io.Reader, n *int64, tap io.Writer) {
+		var err error
+		if tap == nil {
+			*n, err = io.Copy(dst, src)
+		} else {
+			*n, err = io.Copy(io.MultiWriter(dst, tap), src)
+		}
+		if cw, ok := dst.(interface{ CloseWrite() error }); ok && err == nil {
+			_ = cw.CloseWrite()
+			return
+		}
+		down.Close()
+		up.Close()
+	}
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() { defer wg.Done(); cp(up, downR, sent, tapUp) }()
+	go func() { defer wg.Done(); cp(down, upR, recv, tapDown) }()
+	wg.Wait()
+}

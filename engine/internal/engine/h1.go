@@ -1,0 +1,451 @@
+package engine
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"strings"
+	"time"
+
+	"shunt/internal/capture"
+)
+
+// session is one client connection speaking HTTP/1. The standard library
+// decides where messages begin and end; the header bytes are only peeked at,
+// so they can be shown and forwarded in their original order and case.
+type session struct {
+	e      *Engine
+	conn   net.Conn
+	br     *bufio.Reader
+	client string
+
+	// Set inside a CONNECT tunnel; empty for a plain proxy connection.
+	scheme, addr, sni string
+	alpn              []string
+
+	up     net.Conn
+	upBR   *bufio.Reader
+	upAddr string
+	reused bool
+	watch  chan struct{}
+}
+
+// watchClient closes the server side when the client goes away while a
+// response is pending. It only peeks, so a following request is not lost.
+func (s *session) watchClient() {
+	if s.watch != nil {
+		return
+	}
+	done, up := make(chan struct{}), s.up
+	s.watch = done
+	go func() {
+		defer close(done)
+		if _, err := s.br.Peek(1); err != nil {
+			up.Close()
+		}
+	}()
+}
+
+// upAlive checks an idle server connection before a request whose body could
+// not be sent twice.
+func (s *session) upAlive() bool {
+	_ = s.up.SetReadDeadline(time.Now().Add(time.Millisecond))
+	_, err := s.upBR.Peek(1)
+	_ = s.up.SetReadDeadline(time.Time{})
+	var ne net.Error
+	return errors.As(err, &ne) && ne.Timeout()
+}
+
+func (s *session) setUp(c net.Conn, addr string) {
+	s.up, s.upBR, s.upAddr, s.reused = c, bufio.NewReaderSize(c, maxHeader), addr, false
+}
+
+func (s *session) closeUp() {
+	if s.up != nil {
+		s.e.untrack(s.up)
+		s.up = nil
+	}
+}
+
+func (s *session) dialUp(addr string) error {
+	s.closeUp()
+	c, err := s.e.Dialer.Dial(context.Background(), addr)
+	if err != nil {
+		return err
+	}
+	if s.scheme == "https" {
+		t, err := s.e.handshake(c, s.sni, without(s.alpn, "h2"))
+		if err != nil {
+			c.Close()
+			return err
+		}
+		c = t
+	}
+	if !s.e.track(c) {
+		c.Close()
+		return net.ErrClosed
+	}
+	s.setUp(c, addr)
+	return nil
+}
+
+func without(in []string, drop string) (out []string) {
+	for _, v := range in {
+		if v != drop {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+var errHeaderTooLarge = errors.New("header exceeds 64 KiB")
+
+// peekHeader returns a copy of the next header block without consuming it.
+func peekHeader(br *bufio.Reader) ([]byte, error) {
+	for seen := 0; ; {
+		if _, err := br.Peek(seen + 1); err != nil {
+			if errors.Is(err, bufio.ErrBufferFull) {
+				return nil, errHeaderTooLarge
+			}
+			if seen > 0 && errors.Is(err, io.EOF) {
+				err = io.ErrUnexpectedEOF
+			}
+			return nil, err
+		}
+		n := br.Buffered()
+		b, _ := br.Peek(n)
+		from := max(seen-3, 0)
+		end := -1
+		if i := bytes.Index(b[from:], []byte("\r\n\r\n")); i >= 0 {
+			end = from + i + 4
+		}
+		if i := bytes.Index(b[from:], []byte("\n\n")); i >= 0 && (end < 0 || from+i+2 < end) {
+			end = from + i + 2
+		}
+		if end >= 0 {
+			return append([]byte(nil), b[:end]...), nil
+		}
+		seen = n
+	}
+}
+
+// rewriteHeader replaces the start line (if start is set) and removes the
+// named fields. Everything else keeps its bytes, order and case.
+func rewriteHeader(raw []byte, start string, drop ...string) []byte {
+	out := make([]byte, 0, len(raw)+32)
+	skipping := false
+	for i, line := range bytes.SplitAfter(raw, []byte("\n")) {
+		if i == 0 {
+			if start != "" {
+				out = append(append(out, start...), "\r\n"...)
+			} else {
+				out = append(out, line...)
+			}
+			continue
+		}
+		if len(line) > 0 && (line[0] == ' ' || line[0] == '\t') { // folded value
+			if !skipping {
+				out = append(out, line...)
+			}
+			continue
+		}
+		skipping = false
+		if name, _, ok := bytes.Cut(line, []byte(":")); ok {
+			for _, d := range drop {
+				skipping = skipping || strings.EqualFold(string(bytes.TrimSpace(name)), d)
+			}
+		}
+		if !skipping {
+			out = append(out, line...)
+		}
+	}
+	return out
+}
+
+func (s *session) serveH1() {
+	for {
+		if s.watch != nil {
+			<-s.watch
+			s.watch = nil
+		}
+		raw, err := peekHeader(s.br)
+		if err != nil {
+			if errors.Is(err, errHeaderTooLarge) {
+				reply(s.conn, http.StatusRequestHeaderFieldsTooLarge, err.Error())
+			}
+			return
+		}
+		req, err := http.ReadRequest(s.br)
+		if err != nil {
+			reply(s.conn, http.StatusBadRequest, err.Error())
+			return
+		}
+		if req.Method == http.MethodConnect && s.scheme == "" {
+			s.connect(req)
+			return
+		}
+		if !s.exchange(raw, req) {
+			return
+		}
+	}
+}
+
+func chunked(te []string) bool { return len(te) > 0 && te[0] == "chunked" }
+
+// exchange forwards one request and its response. It reports whether the
+// client connection can carry another request.
+func (s *session) exchange(raw []byte, req *http.Request) bool {
+	addr, full, start := s.addr, "", ""
+	if s.scheme == "" {
+		if !req.URL.IsAbs() {
+			if req.URL.Path == PingPath {
+				fmt.Fprintf(s.conn, "HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s", len(s.e.ID), s.e.ID)
+				return false
+			}
+			reply(s.conn, http.StatusBadRequest, "this is an HTTP proxy")
+			return false
+		}
+		if req.URL.Scheme != "http" && req.URL.Scheme != "ws" {
+			reply(s.conn, http.StatusBadRequest, "unsupported scheme "+req.URL.Scheme)
+			return false
+		}
+		if addr = req.URL.Host; req.URL.Port() == "" {
+			addr = net.JoinHostPort(req.URL.Hostname(), "80")
+		}
+		full = req.URL.String()
+		start = req.Method + " " + req.URL.RequestURI() + " " + req.Proto
+		if s.e.isProbe(req.URL.Hostname()) {
+			reply(s.conn, http.StatusLoopDetected, "loop probe")
+			return false
+		}
+	} else {
+		full = s.scheme + "://" + req.Host + req.URL.RequestURI()
+	}
+	tx := s.e.Store.Begin("http", s.client, req.Method, full)
+	tx.Edit(func(r *capture.Record) { r.Proto, r.ReqHeader = req.Proto, string(raw) })
+
+	drop := []string{"Proxy-Connection", "Proxy-Authorization"}
+	if chunked(req.TransferEncoding) {
+		drop = append(drop, "Content-Length") // never forward both framings
+	}
+	head := rewriteHeader(raw, start, drop...)
+	hasBody := req.Body != nil && req.Body != http.NoBody
+
+	if s.scheme == "http" {
+		end, err := s.e.loop.begin(head, maxSameHead)
+		if err != nil {
+			reply(s.conn, dialCode(err), err.Error())
+			tx.End(err)
+			return false
+		}
+		defer end()
+	}
+
+	var (
+		respRaw  []byte
+		err      error
+		sent     chan error
+		connErr  bool
+		attempts = 0
+	)
+	for {
+		if s.up == nil || s.upAddr != addr || (s.reused && hasBody && !s.upAlive()) {
+			if err = s.dialUp(addr); err != nil {
+				connErr = true
+				break
+			}
+		}
+		reused := s.reused
+		s.reused = true
+		_, err = s.up.Write(head)
+		if err == nil {
+			if sent == nil {
+				sent = make(chan error, 1)
+				if hasBody {
+					go s.sendBody(s.up, req, tx, sent)
+				} else {
+					sent <- nil
+				}
+			}
+			if !hasBody && req.Header.Get("Upgrade") == "" {
+				s.watchClient()
+			}
+			respRaw, err = peekHeader(s.upBR)
+		}
+		// The server may have closed an idle connection. Retrying is safe when
+		// it was reused, nothing came back, and no body was consumed.
+		if err != nil && reused && !hasBody && attempts == 0 && !errors.Is(err, errHeaderTooLarge) && !errors.Is(err, io.ErrUnexpectedEOF) {
+			attempts++
+			s.closeUp()
+			continue
+		}
+		break
+	}
+	fail := func(err error, answered bool) bool {
+		if !answered {
+			tx.Edit(func(r *capture.Record) { r.Status = dialCode(err) })
+			reply(s.conn, dialCode(err), err.Error())
+		}
+		tx.End(err)
+		s.closeUp()
+		return false
+	}
+	if err != nil {
+		if !connErr {
+			err = fmt.Errorf("server closed the connection without a response: %w", err)
+		}
+		return fail(err, false)
+	}
+	var resp *http.Response
+	for {
+		resp, err = http.ReadResponse(s.upBR, req)
+		if err != nil {
+			return fail(err, false)
+		}
+		if resp.StatusCode >= 200 || resp.StatusCode == http.StatusSwitchingProtocols {
+			break
+		}
+		if _, err = s.conn.Write(respRaw); err != nil { // 100, 103
+			return fail(err, true)
+		}
+		if respRaw, err = peekHeader(s.upBR); err != nil {
+			return fail(err, true)
+		}
+	}
+	tx.Edit(func(r *capture.Record) {
+		r.Status, r.RespHeader, r.FirstByte = resp.StatusCode, string(respRaw), tx.Since()
+	})
+	if resp.StatusCode == http.StatusSwitchingProtocols {
+		s.upgrade(req, respRaw, tx)
+		return false
+	}
+
+	isChunked := chunked(resp.TransferEncoding)
+	untilClose := !isChunked && resp.ContentLength < 0
+	drop = drop[:0]
+	decode := isChunked && !req.ProtoAtLeast(1, 1)
+	if isChunked {
+		drop = append(drop, "Content-Length")
+	}
+	if decode {
+		drop = append(drop, "Transfer-Encoding", "Trailer")
+	}
+	bw := bufio.NewWriterSize(s.conn, 36<<10)
+	_, _ = bw.Write(rewriteHeader(respRaw, "", drop...))
+	var out io.Writer = bw
+	var cw io.WriteCloser
+	if isChunked && !decode {
+		cw = httputil.NewChunkedWriter(bw)
+		out = cw
+	}
+	if err := bw.Flush(); err != nil {
+		return fail(err, true)
+	}
+	if err := stream(out, bw.Flush, resp.Body, tx.RespBody()); err != nil {
+		return fail(err, true)
+	}
+	if cw != nil {
+		_ = cw.Close()
+		_ = resp.Trailer.Write(bw)
+		_, _ = bw.WriteString("\r\n")
+		if len(resp.Trailer) > 0 {
+			tx.Edit(func(r *capture.Record) { r.RespTrail = headerText(resp.Trailer) })
+		}
+	}
+	if err := bw.Flush(); err != nil {
+		return fail(err, true)
+	}
+	// If the server answered before taking the whole request body, the
+	// connections are no longer in step.
+	select {
+	case err = <-sent:
+	case <-time.After(time.Second):
+		err = errors.New("server answered before the request body was complete")
+	}
+	if err != nil {
+		tx.End(err)
+		s.closeUp()
+		return false
+	}
+	tx.End(nil)
+	if resp.Close || untilClose {
+		s.closeUp()
+	}
+	return !resp.Close && !req.Close && !untilClose && !decode
+}
+
+func (s *session) sendBody(up net.Conn, req *http.Request, tx *capture.Tx, done chan<- error) {
+	bw := bufio.NewWriterSize(up, 36<<10)
+	var out io.Writer = bw
+	var cw io.WriteCloser
+	if chunked(req.TransferEncoding) {
+		cw = httputil.NewChunkedWriter(bw)
+		out = cw
+	}
+	err := stream(out, bw.Flush, req.Body, tx.ReqBody())
+	if err == nil && cw != nil {
+		_ = cw.Close()
+		_ = req.Trailer.Write(bw)
+		_, _ = bw.WriteString("\r\n")
+	}
+	if err == nil {
+		err = bw.Flush()
+	}
+	if err != nil && !errors.Is(err, net.ErrClosed) {
+		err = fmt.Errorf("sending request body: %w", err)
+	}
+	done <- err
+}
+
+// stream copies src to dst and flushes after every read, so events reach the
+// client as soon as they arrive.
+func stream(dst io.Writer, flush func() error, src io.Reader, tap io.Writer) error {
+	buf := make([]byte, 32<<10)
+	for {
+		n, rerr := src.Read(buf)
+		if n > 0 {
+			if _, err := dst.Write(buf[:n]); err != nil {
+				return err
+			}
+			if err := flush(); err != nil {
+				return err
+			}
+			_, _ = tap.Write(buf[:n])
+		}
+		if rerr == io.EOF {
+			return nil
+		}
+		if rerr != nil {
+			return rerr
+		}
+	}
+}
+
+func headerText(h http.Header) string {
+	var b strings.Builder
+	_ = h.Write(&b)
+	return b.String()
+}
+
+func (s *session) upgrade(req *http.Request, respRaw []byte, tx *capture.Tx) {
+	defer s.closeUp()
+	if _, err := s.conn.Write(respRaw); err != nil {
+		tx.End(err)
+		return
+	}
+	var tapUp, tapDown io.Writer = tx.ReqBody(), tx.RespBody()
+	if strings.EqualFold(req.Header.Get("Upgrade"), "websocket") {
+		tx.Edit(func(r *capture.Record) { r.Kind = "websocket" })
+		tapUp = &wsTap{tx: tx, client: true, body: tapUp}
+		tapDown = &wsTap{tx: tx, body: tapDown}
+	}
+	var a, b int64
+	pipe(s.conn, s.br, s.up, s.upBR, &a, &b, tapUp, tapDown)
+	tx.End(nil)
+}
