@@ -291,6 +291,7 @@ class _RuleFormState extends State<_RuleForm> {
       String hint = '',
       bool mono = false,
       bool fill = false,
+      bool exact = false,
     }) => Field(
       label: label,
       controller: c,
@@ -298,7 +299,7 @@ class _RuleFormState extends State<_RuleForm> {
       hint: hint,
       mono: mono,
       onChanged: (v) {
-        set(v.trim());
+        set(exact ? v : v.trim());
         widget.changed();
       },
     );
@@ -390,9 +391,12 @@ class _RuleFormState extends State<_RuleForm> {
               ],
             ),
             gap,
-            field(t.findText, _find, (v) => r.find = v, hint: t.wholeContent, mono: true),
+            field(t.findText, _find, (v) => r.find = v, hint: t.wholeContent, mono: true, exact: true),
             gap,
-            SizedBox(height: 140, child: field(t.replaceWith, _value, (v) => r.value = v, mono: true, fill: true)),
+            SizedBox(
+              height: 140,
+              child: field(t.replaceWith, _value, (v) => r.value = v, mono: true, fill: true, exact: true),
+            ),
             note(t.bodyRuleHelp),
           ],
           RuleKind.pause => [

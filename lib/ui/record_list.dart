@@ -20,6 +20,9 @@ import 'window.dart';
 
 const _rowHeight = Sizes.row;
 
+/// Which columns there is room for.
+enum _Columns { few, most, all }
+
 class RecordList extends StatefulWidget {
   const RecordList({super.key, required this.session, required this.focus});
 
@@ -36,7 +39,8 @@ class _RecordListState extends State<RecordList> {
   int _total = 0;
   late int _reveal = widget.session.reveal;
   bool _follow = true; // stay at the newest request
-  int? _anchor; // where a range of chosen rows starts
+  int? _anchor, _anchorId; // where a range of chosen rows starts
+  late Filter _filter = widget.session.filter;
   int? _clicked; // the row under the open menu
 
   EngineSession get s => widget.session;
@@ -96,15 +100,24 @@ class _RecordListState extends State<RecordList> {
     return i != null && i < s.total ? i : null;
   }
 
+  void _setAnchor(int index, [int? id]) {
+    _anchor = index;
+    _anchorId = id ?? s.row(index)?.id;
+  }
+
+  /// In a sorted list the row may have moved since it was chosen.
+  int? get _rangeStart => (_anchorId == null ? null : s.indexOf(_anchorId!)) ?? _anchor ?? _index;
+
   void _select(int index) {
     final row = s.row(index);
     if (row == null) {
       // Far away and not loaded yet.
       _bring(index);
-      unawaited(s.pickRange(index, index).then((_) => _anchor = index));
+      _setAnchor(index);
+      unawaited(s.pickRange(index, index));
       return;
     }
-    _anchor = index;
+    _setAnchor(index, row.id);
     s.select(row.id, index: index);
     _bring(index);
   }
@@ -113,12 +126,17 @@ class _RecordListState extends State<RecordList> {
     widget.focus.requestFocus();
     final keys = HardwareKeyboard.instance;
     final add = defaultTargetPlatform == TargetPlatform.macOS ? keys.isMetaPressed : keys.isControlPressed;
-    if (keys.isShiftPressed && (_anchor ?? _index) != null) {
-      unawaited(s.pickRange(_anchor ??= _index!, index));
+    if (keys.isShiftPressed && _rangeStart != null) {
+      final from = _rangeStart!;
+      if (_anchor == null) _setAnchor(from, s.selected);
+      _cursor = index;
+      unawaited(s.pickRange(from, index));
     } else if (add) {
       s.toggle(r.id, index);
-      _anchor = index;
+      _setAnchor(index, r.id);
+      _cursor = null;
     } else {
+      _cursor = null;
       _select(index);
     }
   }
@@ -165,10 +183,11 @@ class _RecordListState extends State<RecordList> {
       if (last < 0) return KeyEventResult.handled;
       final index = to.clamp(0, last);
       if (HardwareKeyboard.instance.isShiftPressed && at != null) {
-        _anchor ??= at;
+        final from = _rangeStart ?? at;
+        if (_anchor == null) _setAnchor(at, s.selected);
         _cursor = index;
         _bring(index);
-        unawaited(s.pickRange(_anchor!, index));
+        unawaited(s.pickRange(from, index));
       } else if (index != at || s.picked.length > 1) {
         _cursor = null;
         _select(index);
@@ -177,7 +196,7 @@ class _RecordListState extends State<RecordList> {
     }
     if (e.logicalKey == LogicalKeyboardKey.escape) {
       s.picked.length > 1 && s.selected != null ? s.select(s.selected, index: _index) : s.select(null);
-      _cursor = _anchor = null;
+      _cursor = _anchor = _anchorId = null;
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -189,7 +208,19 @@ class _RecordListState extends State<RecordList> {
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
-    if (s.picked.length <= 1) _cursor = null;
+    if (s.filter != _filter) {
+      final sorted = s.filter.sort != _filter.sort;
+      _filter = s.filter;
+      _cursor = _anchor = _anchorId = null;
+      if (sorted && s.selected == null) {
+        // What the user sorted for is at the top.
+        _follow = s.filter.sort.isEmpty;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _scroll.hasClients) _scroll.jumpTo(_follow ? _scroll.position.maxScrollExtent : 0);
+        });
+      }
+    }
+    if (s.total == 0) _follow = true;
     if (s.total != _total || s.reveal != _reveal) {
       final reveal = s.reveal != _reveal && s.selected != null;
       // The place of the row arrives after the wish to see it.
@@ -211,7 +242,15 @@ class _RecordListState extends State<RecordList> {
             Expanded(
               child: s.total == 0
                   ? _Empty(session: s)
-                  : LayoutBuilder(builder: (context, box) => _table(box.maxWidth > 720)),
+                  : LayoutBuilder(
+                      builder: (context, box) => _table(
+                        box.maxWidth > 720
+                            ? _Columns.all
+                            : box.maxWidth > 440
+                            ? _Columns.most
+                            : _Columns.few,
+                      ),
+                    ),
             ),
             _Footer(session: s, toEnd: _follow || s.filter.sort.isNotEmpty || s.total == 0 ? null : _toEnd),
           ],
@@ -220,9 +259,9 @@ class _RecordListState extends State<RecordList> {
     );
   }
 
-  Widget _table(bool wide) => Column(
+  Widget _table(_Columns columns) => Column(
     children: [
-      _Header(session: s, wide: wide),
+      _Header(session: s, columns: columns),
       Expanded(
         child: ContextMenu(
           key: _menu,
@@ -249,10 +288,10 @@ class _RecordListState extends State<RecordList> {
                       ? const SizedBox()
                       : Memo(
                           key: ValueKey(r.id),
-                          on: [i, r, wide, s.filter.host.isEmpty, s.picked.contains(r.id), r.id == _clicked],
+                          on: [i, r, columns, s.filter.host.isEmpty, s.picked.contains(r.id), r.id == _clicked],
                           builder: () => _Row(
                             record: r,
-                            wide: wide,
+                            columns: columns,
                             showHost: s.filter.host.isEmpty,
                             selected: s.picked.contains(r.id),
                             clicked: r.id == _clicked,
@@ -327,7 +366,7 @@ class _Footer extends StatelessWidget {
 /// Lays out one line of the list, so that headings and rows agree.
 class _Cells extends StatelessWidget {
   const _Cells({
-    required this.wide,
+    required this.columns,
     required this.status,
     required this.method,
     required this.address,
@@ -336,7 +375,7 @@ class _Cells extends StatelessWidget {
     required this.time,
   });
 
-  final bool wide;
+  final _Columns columns;
   final Widget status, method, address, type, size, time;
 
   @override
@@ -347,23 +386,25 @@ class _Cells extends StatelessWidget {
         SizedBox(width: 68, child: status),
         SizedBox(width: 68, child: method),
         Expanded(child: address),
-        const SizedBox(width: 12),
-        if (wide) SizedBox(width: 130, child: type),
-        SizedBox(
-          width: 64,
-          child: Align(alignment: Alignment.centerRight, child: size),
-        ),
-        const SizedBox(width: 16),
-        SizedBox(width: wide ? 170 : 72, child: time),
+        if (columns != _Columns.few) ...[
+          const SizedBox(width: 12),
+          if (columns == _Columns.all) SizedBox(width: 130, child: type),
+          SizedBox(
+            width: 64,
+            child: Align(alignment: Alignment.centerRight, child: size),
+          ),
+          const SizedBox(width: 16),
+          SizedBox(width: columns == _Columns.all ? 170 : 72, child: time),
+        ],
       ],
     ),
   );
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.session, required this.wide});
+  const _Header({required this.session, required this.columns});
   final EngineSession session;
-  final bool wide;
+  final _Columns columns;
 
   /// First the way that is usually wanted, then the other, then the order of
   /// arrival again.
@@ -427,14 +468,14 @@ class _Header extends StatelessWidget {
         border: Border(bottom: BorderSide(color: p.line)),
       ),
       child: _Cells(
-        wide: wide,
+        columns: columns,
         status: label(t.status, 'status'),
         method: label(t.method, 'method'),
         address: Align(alignment: Alignment.centerLeft, child: label(t.address, 'url')),
         type: label(t.type, 'type'),
         size: label(t.size, 'size', down: true),
         time: Align(
-          alignment: wide ? Alignment.centerLeft : Alignment.centerRight,
+          alignment: columns == _Columns.all ? Alignment.centerLeft : Alignment.centerRight,
           child: Tooltip(message: t.timeHelp, child: label(t.time, 'time', down: true)),
         ),
       ),
@@ -445,7 +486,7 @@ class _Header extends StatelessWidget {
 class _Row extends StatefulWidget {
   const _Row({
     required this.record,
-    required this.wide,
+    required this.columns,
     required this.showHost,
     required this.selected,
     required this.clicked,
@@ -454,7 +495,8 @@ class _Row extends StatefulWidget {
   });
 
   final Summary record;
-  final bool wide, showHost, selected;
+  final _Columns columns;
+  final bool showHost, selected;
 
   /// The open menu belongs to this row.
   final bool clicked;
@@ -471,7 +513,7 @@ class _RowState extends State<_Row> {
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context), r = widget.record;
-    final wide = widget.wide, selected = widget.selected;
+    final wide = widget.columns == _Columns.all, selected = widget.selected;
     final color = signalColor(p, status: r.status, failed: r.error.isNotEmpty, done: r.done);
     final (host, path) = splitUrl(r.url);
     final time = Text(
@@ -501,7 +543,7 @@ class _RowState extends State<_Row> {
               border: widget.clicked ? Border.all(color: p.accent) : null,
             ),
             child: _Cells(
-              wide: wide,
+              columns: widget.columns,
               status: Row(
                 children: [
                   Container(

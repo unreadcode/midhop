@@ -34,6 +34,16 @@ int wordStart(String text, int cursor) {
   return start;
 }
 
+/// Where the word at the cursor ends.
+int wordEnd(String text, int cursor) {
+  var quoted = false;
+  for (var i = wordStart(text, cursor); i < text.length; i++) {
+    if (text[i] == '"') quoted = !quoted;
+    if (i >= cursor && !quoted && text[i].trim().isEmpty) return i;
+  }
+  return text.length;
+}
+
 const _values = {
   Field.status: ['2xx', '3xx', '4xx', '5xx', '>=400'],
   Field.method: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD'],

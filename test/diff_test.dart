@@ -40,6 +40,12 @@ void main() {
     expect(time.elapsedMilliseconds, lessThan(2000));
   });
 
+  test('equal lines face each other even after giving up', () {
+    final a = [for (var i = 0; i < 1600; i++) i.isEven ? 'a$i' : 'same$i'];
+    final b = [for (var i = 0; i < 1600; i++) i.isEven ? 'b$i' : 'same$i'];
+    expect(diffLines(a, b).where((r) => !r.same).length, 800);
+  });
+
   test('the differing part of a line', () {
     expect(sharedEnds('"a": 12,', '"a": 13,'), (6, 1));
     expect(sharedEnds('aa', 'aaa'), (2, 0));

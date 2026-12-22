@@ -35,8 +35,13 @@ class FakeClient extends EngineClient {
   bool? recording;
 
   @override
-  Future<Page> records(Filter filter, {required int offset, required int limit, int? find}) async =>
-      Page(rows.length, rows.skip(offset).take(limit).toList(), index: rows.indexWhere((r) => r.id == find));
+  Future<Page> records(Filter filter, {required int offset, required int limit, int? find}) async {
+    if (slow case final wait?) await wait;
+    return Page(rows.length, rows.skip(offset).take(limit).toList(), index: rows.indexWhere((r) => r.id == find));
+  }
+
+  /// Holds answers back until it ends.
+  Future<void>? slow;
 
   @override
   Future<void> mark(Iterable<int> ids, bool on) async => marks.add((ids.toList(), on));
@@ -160,6 +165,7 @@ class FakeSession extends EngineSession {
       hosts: [if (rows.isNotEmpty) Group('api.example.com', rows.length)],
       apps: [if (rows.isNotEmpty) Group('Safari', rows.length)],
     );
+    names = groups;
     status = EngineStatus.fromJson(const {
       'protocol': 7,
       'managed': true,
@@ -180,7 +186,13 @@ class FakeSession extends EngineSession {
   Summary? row(int index) => index < rows.length ? rows[index] : null;
 
   @override
-  Summary? known(int id) => rows.where((r) => r.id == id).firstOrNull;
+  Map<int, Summary> get loaded => {for (final r in rows) r.id: r};
+
+  @override
+  int? indexOf(int id) {
+    final i = rows.indexWhere((r) => r.id == id);
+    return i < 0 ? null : i;
+  }
 
   @override
   Future<void> refresh() async {}

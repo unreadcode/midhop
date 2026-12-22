@@ -27,7 +27,9 @@ List<DiffRow> diffLines(List<String> a, List<String> b, {int effort = 1500}) {
   var x = start, y = start;
   void change(int toX, int toY) {
     for (; x < toX || y < toY; x++, y++) {
-      rows.add(DiffRow(x < toX ? x : null, y < toY ? y : null));
+      // Where the search gave up, equal lines may still face each other.
+      final same = x < toX && y < toY && a[x] == b[y];
+      rows.add(DiffRow(x < toX ? x : null, y < toY ? y : null, same: same));
     }
     x = toX;
     y = toY;

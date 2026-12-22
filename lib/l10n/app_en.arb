@@ -409,5 +409,6 @@
   },
   "release": "Go on",
   "releaseChanged": "Go on with changes",
-  "abort": "Abort"
+  "abort": "Abort",
+  "compareCut": "Only the first 1 MB of the content was kept or compared."
 }

@@ -1,12 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart' hide Summary;
-import 'package:flutter/gestures.dart' show kSecondaryButton;
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shunt/engine/models.dart';
 import 'package:shunt/engine/session.dart';
 import 'package:shunt/ui/palette.dart';
+import 'package:shunt/ui/record_list.dart';
 
 import 'fakes.dart';
 
@@ -280,5 +283,87 @@ void main() {
     await tester.tap(find.textContaining('Request ('));
     await tester.pumpAndSettle();
     expect(find.textContaining('POST https://api.example.com/v1/items/2'), findsOneWidget);
+  });
+
+  testWidgets('a slow range does not replace a newer choice', (tester) async {
+    final s = await list(tester, 100);
+    final wait = Completer<void>();
+    s.fake.slow = wait.future;
+    await hold(tester, LogicalKeyboardKey.control, () => tester.sendKeyEvent(LogicalKeyboardKey.keyA));
+    await tester.tap(row(97));
+    wait.complete();
+    await tester.pumpAndSettle();
+    expect(s.picked, {97});
+  });
+
+  testWidgets('a filter leaves no hidden request chosen', (tester) async {
+    final s = await list(tester, 10);
+    await tester.tap(row(2));
+    await hold(tester, LogicalKeyboardKey.shift, () => tester.tap(row(4)));
+    s.setFilter(s.filter.copyWith(sort: 'time'));
+    expect(s.picked, {2, 3, 4});
+    s.setFilter(s.filter.copyWith(query: 'x'));
+    expect(s.picked, {2});
+  });
+
+  testWidgets('a range starts at the row and grows at its end', (tester) async {
+    final s = await list(tester, 100);
+    await tester.tap(row(85));
+    await hold(tester, LogicalKeyboardKey.shift, () async {
+      await tester.tap(row(90));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    });
+    expect(s.picked, {85, 86, 87, 88, 89, 90, 91});
+  });
+
+  testWidgets('sorting shows the top, and clearing follows again', (tester) async {
+    final s = await list(tester, 100);
+    ScrollPosition at() => tester
+        .state<ScrollableState>(find.descendant(of: find.byType(RecordList), matching: find.byType(Scrollable)).first)
+        .position;
+    expect(at().pixels, at().maxScrollExtent);
+    await tester.tap(find.text('Size'));
+    await tester.pumpAndSettle();
+    expect(at().pixels, 0);
+    s.setFilter(const Filter());
+    await tester.pumpAndSettle();
+    expect(at().pixels, at().maxScrollExtent);
+  });
+
+  testWidgets('panes fit whatever widths were kept', (tester) async {
+    final s = FakeSession([record(1, 200)])
+      ..prefs.sidebar = 400
+      ..prefs.detail = .8;
+    await pump(tester, s, const Locale('en'), Brightness.light, const Size(960, 600));
+    await tester.pumpAndSettle();
+    s.select(1, index: 0);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(RecordList), findsOneWidget);
+  });
+
+  testWidgets('unfinished input is not a filter, and the arrow keys return to the list', (tester) async {
+    final s = await list(tester, 10);
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: 'deng',
+        selection: TextSelection.collapsed(offset: 4),
+        composing: TextRange(start: 0, end: 4),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(s.filter.query, '');
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(text: 'deng', selection: TextSelection.collapsed(offset: 4)),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(s.filter.query, 'deng');
+    await tester.tap(find.text('Safari'), kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.home);
+    expect(s.selected, 1);
   });
 }

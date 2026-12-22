@@ -38,13 +38,25 @@ class _QueryFieldState extends State<QueryField> {
   void initState() {
     super.initState();
     widget.focus.addListener(_focused);
+    _query.addListener(_composed);
+  }
+
+  bool get _composing => _query.value.composing.isValid;
+
+  /// An input method may end without changing the text.
+  void _composed() {
+    if (!_composing && _typing == null && widget.focus.hasFocus && _query.text != widget.session.filter.query) {
+      _typing = Timer(const Duration(milliseconds: 150), _apply);
+    }
   }
 
   @override
   void didUpdateWidget(QueryField old) {
     super.didUpdateWidget(old);
     // Other places change the filter, too.
-    if (_typing == null && _query.text != widget.session.filter.query) _query.text = widget.session.filter.query;
+    if (_typing == null && !_composing && _query.text != widget.session.filter.query) {
+      _query.text = widget.session.filter.query;
+    }
   }
 
   @override
@@ -57,7 +69,6 @@ class _QueryFieldState extends State<QueryField> {
 
   void _focused() {
     if (widget.focus.hasFocus) {
-      _query.selection = TextSelection(baseOffset: 0, extentOffset: _query.text.length);
       _offer();
     } else {
       _close();
@@ -67,7 +78,7 @@ class _QueryFieldState extends State<QueryField> {
 
   void _offer() {
     final cursor = _query.selection.isCollapsed ? _query.selection.baseOffset : -1;
-    final offers = suggest(_query.text, cursor, groups: widget.session.groups, recent: widget.session.prefs.recent);
+    final offers = suggest(_query.text, cursor, groups: widget.session.names, recent: widget.session.prefs.recent);
     setState(() {
       _offers = offers;
       _at = -1;
@@ -82,7 +93,8 @@ class _QueryFieldState extends State<QueryField> {
 
   void _typed() {
     _typing?.cancel();
-    _typing = Timer(const Duration(milliseconds: 150), _apply);
+    // What an input method has not finished is not a filter yet.
+    _typing = _composing ? null : Timer(const Duration(milliseconds: 150), _apply);
     _offer();
   }
 
@@ -108,7 +120,7 @@ class _QueryFieldState extends State<QueryField> {
       );
     } else {
       final text = _query.text, cursor = _query.selection.isValid ? _query.selection.end : text.length;
-      final from = wordStart(text, cursor), rest = text.substring(cursor);
+      final from = wordStart(text, cursor), rest = text.substring(wordEnd(text, cursor));
       // A condition with its value is complete.
       final word = s.field != null || rest.startsWith(' ') ? s.text : '${s.text} ';
       _query.value = TextEditingValue(
@@ -122,7 +134,7 @@ class _QueryFieldState extends State<QueryField> {
 
   KeyEventResult _key(FocusNode _, KeyEvent e) {
     // While an input method is composing, the keys belong to it.
-    if (e is KeyUpEvent || _query.value.composing.isValid) return KeyEventResult.ignored;
+    if (e is KeyUpEvent || _composing) return KeyEventResult.ignored;
     switch (e.logicalKey) {
       case LogicalKeyboardKey.arrowDown when _offers.isEmpty:
         widget.onDone();

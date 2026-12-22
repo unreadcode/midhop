@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -37,16 +38,25 @@ class _HomeState extends State<Home> {
     super.initState();
     HardwareKeyboard.instance.addHandler(_key);
     widget.session.addListener(_openHeld);
+    FocusManager.instance.addListener(_keepFocus);
   }
 
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_key);
     widget.session.removeListener(_openHeld);
+    FocusManager.instance.removeListener(_keepFocus);
     _query.dispose();
     _list.dispose();
     widget.session.prefs.saveNow();
     super.dispose();
+  }
+
+  /// A click that leaves nothing with the focus gives it to the list, so that
+  /// the arrow keys always work.
+  void _keepFocus() {
+    if (!mounted || FocusManager.instance.primaryFocus is! FocusScopeNode) return;
+    if ((ModalRoute.of(context)?.isCurrent ?? true) && _list.context != null) _list.requestFocus();
   }
 
   int _seenHeld = 0;
@@ -69,6 +79,10 @@ class _HomeState extends State<Home> {
     switch (command) {
       case Command.filter:
         _query.requestFocus();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final field = _query.context;
+          if (field != null) Actions.maybeInvoke(field, const SelectAllTextIntent(SelectionChangedCause.keyboard));
+        });
       case Command.compose:
         unawaited(compose(context, s));
       case Command.resend:
@@ -79,8 +93,8 @@ class _HomeState extends State<Home> {
         if (id != null) unawaited(a.copyCurl(id));
       case Command.mark:
         // Marks all, or none if they all are.
-        final rows = [for (final id in ids) s.known(id)];
-        unawaited(a.mark(ids, rows.any((r) => r != null && !r.marked)));
+        final loaded = s.loaded;
+        unawaited(a.mark(ids, ids.any((id) => !(loaded[id]?.marked ?? false))));
       case Command.compare:
         unawaited(a.compare(ids));
       case Command.pause:
@@ -142,7 +156,10 @@ class _HomeState extends State<Home> {
           child: LayoutBuilder(
             builder: (context, box) {
               final open = s.selected != null;
-              final width = (box.maxWidth * s.prefs.detail).clamp(320.0, box.maxWidth - 320);
+              final width = (box.maxWidth * s.prefs.detail).clamp(
+                min<double>(320, box.maxWidth / 2),
+                max<double>(box.maxWidth - 320, box.maxWidth / 2),
+              );
               final row = Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -167,7 +184,7 @@ class _HomeState extends State<Home> {
                       right: width - 3,
                       onDrag: (by) => setState(() {
                         s.prefs
-                          ..detail = ((width - by) / box.maxWidth).clamp(.2, .8)
+                          ..detail = (s.prefs.detail - by / box.maxWidth).clamp(.2, .8)
                           ..save();
                       }),
                     ),
@@ -178,7 +195,9 @@ class _HomeState extends State<Home> {
         ),
       ],
     );
-    final sidebar = s.prefs.sidebar.clamp(_narrow, _broad);
+    // The list and the detail need 320 each.
+    final broad = (MediaQuery.sizeOf(context).width - 641).clamp(_narrow, _broad);
+    final sidebar = s.prefs.sidebar.clamp(_narrow, broad);
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -200,7 +219,7 @@ class _HomeState extends State<Home> {
           left: sidebar - 3,
           onDrag: (by) => setState(() {
             s.prefs
-              ..sidebar = (sidebar + by).clamp(_narrow, _broad)
+              ..sidebar = (min(s.prefs.sidebar, broad) + by).clamp(_narrow, broad)
               ..save();
           }),
         ),

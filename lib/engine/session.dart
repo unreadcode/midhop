@@ -77,14 +77,34 @@ class EngineSession extends ChangeNotifier {
     return page != null && i < page.length ? page[i] : null;
   }
 
-  /// A row by its ID, if it is loaded.
-  Summary? known(int id) {
-    for (final page in _pages.values) {
-      for (final r in page) {
-        if (r.id == id) return r;
-      }
+  /// The loaded rows by their IDs.
+  Map<int, Summary> get loaded => {
+    for (final page in _pages.values)
+      for (final r in page) r.id: r,
+  };
+
+  /// Where a loaded row stands in the list.
+  int? indexOf(int id) {
+    for (final MapEntry(key: p, value: page) in _pages.entries) {
+      final i = page.indexWhere((r) => r.id == id);
+      if (i >= 0) return p * pageSize + i;
     }
     return null;
+  }
+
+  /// Counts choices, so that a slow one does not replace a newer one.
+  int _choice = 0;
+
+  /// All hosts and programs seen, whatever the filter field says.
+  Groups names = const Groups();
+
+  void _learnNames(Groups g, bool all) {
+    List<Group> join(List<Group> old, List<Group> now) {
+      final have = {for (final n in now) n.name};
+      return [...now, ...old.where((n) => !have.contains(n.name))];
+    }
+
+    names = all ? g : Groups(hosts: join(names.hosts, g.hosts), apps: join(names.apps, g.apps));
   }
 
   /// Uses a running engine, or starts one.
@@ -168,7 +188,7 @@ class EngineSession extends ChangeNotifier {
     held = const [];
     _heldAt = 0;
     total = 0;
-    groups = const Groups();
+    groups = names = const Groups();
     _groupsAt = null;
   }
 
@@ -182,6 +202,11 @@ class EngineSession extends ChangeNotifier {
 
   void setFilter(Filter f) {
     // The rows on screen stay until the new ones are here.
+    // What the new filter may hide must not stay chosen unseen.
+    if (f.copyWith(sort: '') != filter.copyWith(sort: '')) {
+      _choice++;
+      picked = {?selected};
+    }
     filter = f;
     _notify();
     unawaited(refresh());
@@ -193,6 +218,7 @@ class EngineSession extends ChangeNotifier {
   }
 
   void _unselect() {
+    _choice++;
     selected = selectedIndex = null;
     picked = const {};
   }
@@ -213,6 +239,7 @@ class EngineSession extends ChangeNotifier {
 
   /// Adds one request to the chosen ones, or takes it out.
   void toggle(int id, int index) {
+    _choice++;
     picked = picked.contains(id) ? ({...picked}..remove(id)) : {...picked, id};
     if (picked.contains(id)) {
       selected = id;
@@ -220,6 +247,7 @@ class EngineSession extends ChangeNotifier {
     } else if (selected == id) {
       selected = picked.isEmpty ? null : picked.last;
       selectedIndex = null;
+      if (selected != null) unawaited(refresh()); // finds the row
     }
     _notify();
   }
@@ -232,6 +260,7 @@ class EngineSession extends ChangeNotifier {
   Future<void> pickRange(int from, int to) async {
     final client = this.client, wanted = filter;
     if (client == null) return;
+    final choice = ++_choice;
     final first = max(0, min(from, to)), end = min(max(from, to) + 1, first + mostPicked);
     final ids = <int>{};
     try {
@@ -247,11 +276,12 @@ class EngineSession extends ChangeNotifier {
     } on IOException {
       return; // the event stream reports a lost engine
     }
-    if (ids.isEmpty || wanted != filter || client != this.client) return;
+    if (ids.isEmpty || choice != _choice || wanted != filter || client != this.client) return;
     picked = ids;
     if (!ids.contains(selected)) {
       selected = to >= from ? ids.last : ids.first;
-      selectedIndex = null;
+      selectedIndex = to >= from ? first + ids.length - 1 : first;
+      unawaited(refresh()); // the list may have moved meanwhile
     }
     _notify();
   }
@@ -286,6 +316,7 @@ class EngineSession extends ChangeNotifier {
         final counts = await client.groups(wanted);
         if (client != _client || wanted != filter) return;
         if (counts != groups) groups = counts;
+        _learnNames(counts, wanted.query.trim().isEmpty && !wanted.marked && wanted.only.isEmpty);
         _groupsAt = at;
       }
       if (wanted != _shown) {

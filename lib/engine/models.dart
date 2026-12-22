@@ -439,6 +439,15 @@ class Filter {
   /// arrival.
   final String sort;
 
+  @override
+  bool operator ==(Object other) =>
+      other is Filter &&
+      (other.query, other.only, other.host, other.app, other.after, other.marked, other.sort) ==
+          (query, only, host, app, after, marked, sort);
+
+  @override
+  int get hashCode => Object.hash(query, only, host, app, after, marked, sort);
+
   bool get isActive => query.trim().isNotEmpty || only.isNotEmpty || host.isNotEmpty || app.isNotEmpty || marked;
 
   Filter copyWith({String? query, String? only, String? host, String? app, int? after, bool? marked, String? sort}) =>

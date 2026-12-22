@@ -2,7 +2,7 @@
 
 An open-source HTTP/HTTPS debugging proxy for macOS and Windows. No login, no telemetry, no Electron.
 
-**Status: Sprint 0.** The engine and the macOS app cover what is planned for v0.1, but taking over the system proxy has not been tested on real systems yet. On Windows only the command line works. There is no release so far.
+**Status: Sprint 0.** The engine and the macOS app cover what is planned for v0.1 and part of v0.2, but taking over the system proxy has not been tested on real systems yet. On Windows only the command line works. There is no release so far.
 
 What it does:
 

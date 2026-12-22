@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -18,6 +19,11 @@ class Side {
 
   final Detail detail;
   final BodyData request, response;
+
+  /// Only the start of some content is here.
+  bool get cut =>
+      [detail.request, detail.response].any((b) => b.truncated.isNotEmpty) ||
+      [request, response].any((b) => b.bytes.length >= editLimit);
 
   static Future<Side> load(EngineClient client, int id) async {
     Future<BodyData> body(bool response) async {
@@ -96,15 +102,16 @@ Future<void> showCompare(BuildContext context, Side a, Side b) async {
   if (!context.mounted) return;
   await showDialog<void>(
     context: context,
-    builder: (_) => _Compare(a: a.detail, b: b.detail, parts: parts),
+    builder: (_) => _Compare(a: a.detail, b: b.detail, parts: parts, cut: a.cut || b.cut),
   );
 }
 
 class _Compare extends StatefulWidget {
-  const _Compare({required this.a, required this.b, required this.parts});
+  const _Compare({required this.a, required this.b, required this.parts, required this.cut});
 
   final Detail a, b;
   final List<_Part> parts;
+  final bool cut;
 
   @override
   State<_Compare> createState() => _CompareState();
@@ -198,6 +205,11 @@ class _CompareState extends State<_Compare> {
             ),
             child: Row(children: [title(widget.a), title(widget.b)]),
           ),
+          if (widget.cut)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 6, 20, 6),
+              child: Text(t.compareCut, style: Type.small.copyWith(color: p.warning)),
+            ),
           Expanded(
             child: part.changes == 0
                 ? Center(
@@ -284,8 +296,16 @@ class _CompareState extends State<_Compare> {
 
   Widget _text(Palette p, String text, (int, int)? shared, Color word) {
     if (text.length > _longest) {
-      text = '${text.substring(0, _longest)}…';
-      shared = null;
+      // Shows the part around the first difference.
+      final (head, tail) = shared ?? (0, 0);
+      final from = max(0, min(head - 200, text.length - _longest)), to = from + _longest;
+      final before = from > 0 ? '…' : '', after = to < text.length ? '…' : '';
+      final end = min(max(text.length - tail, head), to);
+      text = '$before${text.substring(from, to)}$after';
+      if (shared != null) {
+        final start = head - from + before.length;
+        shared = (start, text.length - max(start, end - from + before.length));
+      }
     }
     if (shared == null || shared == (0, 0)) return Text(text, style: Type.mono);
     final (head, tail) = shared;

@@ -31,6 +31,8 @@ void main() {
   test('quotes hold a word together', () {
     expect(wordStart('a "b c', 6), 2);
     expect(wordStart('a "b c" d', 9), 8);
+    expect(wordEnd('host:example.com x', 8), 16);
+    expect(wordEnd('a "b c" d', 4), 7);
   });
 
   test('preferences survive, and a broken file does no harm', () {
