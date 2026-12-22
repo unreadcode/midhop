@@ -20,6 +20,7 @@ flutter analyze
 flutter test            # 联调测试需要先构建 bin/shunt，否则跳过
 flutter build macos --debug
 open build/macos/Build/Products/Debug/shunt.app
+FLUTTER_XCODE_ARCHS=arm64 flutter build macos --release   # 不指定单一架构会失败
 ```
 
 提交前：gofmt 干净，三个平台 vet 通过，测试带 `-race` 通过，`dart format` 与 `flutter analyze` 干净。
@@ -28,10 +29,10 @@ open build/macos/Build/Products/Debug/shunt.app
 
 | 路径 | 职责 |
 |---|---|
-| `engine/cmd/shunt` | CLI：run / serve / guardian / ls / show / ca / status / recover / login |
+| `engine/cmd/shunt` | CLI：run / serve / guardian / ls / show / ca / status / recover / login / version |
 | `engine/internal/engine` | 代理核：CONNECT、HTTP/1.1（h1.go）、HTTP/2（h2.go）、WebSocket 分帧、防环（loop.go） |
 | `engine/internal/dial` | 唯一的对外出口：直连、HTTP / SOCKS5 上游 |
-| `engine/internal/capture` | 有界队列、分段 blob、索引 |
+| `engine/internal/capture` | 有界队列、分段 blob、索引、会话的保留与清除 |
 | `engine/internal/ca` | 根证书与叶子证书，Windows 用 DPAPI 保护私钥 |
 | `engine/internal/sysproxy` | 系统代理接管、日志、回滚；各平台 backend |
 | `engine/internal/runenv` | `shunt run` 的环境变量与证书合并 |
@@ -40,6 +41,7 @@ open build/macos/Build/Products/Debug/shunt.app
 | `engine/internal/control` | 给 UI 的本地接口（Unix socket 上的 HTTP），见架构 §3.9 |
 | `lib/engine` | UI 侧：接口客户端、拉起引擎、会话状态、格式化 |
 | `lib/ui` | 界面：工具栏、列表、详情、配色 |
+| `.github/workflows` | `check.yml` 检查，`release.yml` 从标签构建并生成来源证明 |
 | `lib/l10n` | 三语文案（ARB），`app_localizations*.dart` 由工具生成，不提交 |
 
 仓库根目录是 UI 层（Flutter Desktop 工程），通过本地 IPC 连接引擎。Go 代码只放在 `engine/`，以上命令都在根目录运行。UI 依次从 `SHUNT_ENGINE`、应用包的 `Resources/`、上级目录的 `bin/` 查找引擎；设 `SHUNT_HOME` 可用独立数据目录试运行。
@@ -69,6 +71,8 @@ open build/macos/Build/Products/Debug/shunt.app
 账号、云同步、团队协作、压测编排、独立手机 App。v0.1 不做断点、Body 改写、MCP、大模型专用视图。
 
 ## 下一步
+
+v0.1 的功能已写完（“新版本提示”除外，等仓库公开后再做），但都建立在 A 组能通过的前提上。
 
 1. 用户在 macOS 上完成 `docs/sprint0.md` 的 A1–A5，修复暴露的问题
 2. Windows 上重复 A2–A4

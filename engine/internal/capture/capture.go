@@ -177,7 +177,7 @@ func (s *Store) reload(idx *os.File) error {
 			sl.state.Store(&state{gone: true})
 			s.slots = append(s.slots, sl)
 		}
-		s.slots[r.ID-1].state.Store(&state{sum: r.summary(true), off: s.idxOff, n: len(line) - 1})
+		s.slots[r.ID-1].state.Store(&state{sum: r.summary(true).pack(), off: s.idxOff, n: len(line) - 1})
 		s.idxOff += int64(len(line))
 	}
 	es, err := os.ReadDir(s.Dir)
@@ -431,7 +431,7 @@ func (s *Store) loop() {
 			s.recMu.Lock()
 			sl := s.slots[r.ID-1]
 			s.recMu.Unlock()
-			written = append(written, indexed{sl, &state{sum: r.summary(true), off: s.idxOff, n: len(line)}})
+			written = append(written, indexed{sl, &state{sum: r.summary(true).pack(), off: s.idxOff, n: len(line)}})
 			s.idxOff += int64(len(line)) + 1
 		}
 		if len(s.ch) == 0 || len(written) >= 256 {

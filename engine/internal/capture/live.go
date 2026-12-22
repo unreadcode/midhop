@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"unique"
 )
 
 // Summary is what a list shows about one record.
@@ -86,6 +87,16 @@ func (r *Record) summary(done bool) Summary {
 		FirstByte: r.FirstByte, Duration: r.Duration, Done: done, Error: r.Error,
 		App: r.App, appPath: r.AppPath,
 	}
+}
+
+// pack makes the summary independent of the record, whose strings may be parts
+// of a whole header, and shares what many summaries have in common.
+func (s Summary) pack() Summary {
+	for _, p := range []*string{&s.Kind, &s.Method, &s.Proto, &s.Type, &s.App, &s.appPath} {
+		*p = unique.Make(*p).Value()
+	}
+	s.URL, s.Error = strings.Clone(s.URL), strings.Clone(s.Error)
+	return s
 }
 
 // HeaderValue finds the first field with the given name in a header block.

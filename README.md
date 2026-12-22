@@ -2,7 +2,15 @@
 
 An open-source HTTP/HTTPS debugging proxy for macOS and Windows. No login, no telemetry, no Electron.
 
-**Status: Sprint 0.** The engine and a first version of the macOS app exist. Neither is ready for daily use.
+**Status: Sprint 0.** The engine and the macOS app cover what is planned for v0.1, but taking over the system proxy has not been tested on real systems yet. On Windows only the command line works. There is no release so far.
+
+What it does:
+
+- Captures HTTP/1.1, HTTP/2, server-sent events and WebSockets, and names the program behind each request
+- Works next to Clash and other proxies, and gives the system proxy back even after a crash
+- Shows JSON (fold and search), forms, images, events and messages; exports HAR
+- Edits and sends requests again; reads and writes curl commands
+- Answers requests from a local file, and changes headers, by rule
 
 ```bash
 go -C engine build -o ../bin/shunt ./cmd/shunt
@@ -22,7 +30,7 @@ open build/macos/Build/Products/Debug/shunt.app
 
 Native Go and Swift programs on macOS ignore `SSL_CERT_FILE`, so they need `bin/shunt ca install` first.
 
-Captured sessions contain cookies and tokens. They stay on your machine, readable only by you.
+Captured sessions contain cookies and tokens. They stay on your machine, readable only by you. The app deletes its session when you quit; export a HAR file to keep it. The last sessions of the command line are kept, up to 2 GB.
 
 Design: [docs/architecture.md](docs/architecture.md) · Progress: [docs/sprint0.md](docs/sprint0.md)
 
