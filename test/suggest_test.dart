@@ -40,10 +40,13 @@ void main() {
     addTearDown(() => dir.deleteSync(recursive: true));
     final path = '${dir.path}/ui.json';
     final p = Prefs(path)..sidebar = 300;
+    expect(p.appearance.value, 'dark');
+    p.appearance.value = 'light';
     for (final q in ['a', 'b', ' a ', '', 'c', 'd', 'e', 'f', 'g']) {
       p.remember(q);
     }
     p.saveNow();
+    expect(Prefs(path).appearance.value, 'light');
     expect((Prefs(path).sidebar, Prefs(path).recent.length), (300.0, 6));
     expect(p.recent, ['g', 'f', 'e', 'd', 'c', 'a']);
     File(path).writeAsStringSync('{"sidebar": "wide"');

@@ -11,6 +11,7 @@ import '../engine/models.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
 import 'actions.dart';
+import 'app_icon.dart';
 import 'commands.dart';
 import 'context_menu.dart';
 import 'memo.dart';
@@ -288,9 +289,18 @@ class _RecordListState extends State<RecordList> {
                       ? const SizedBox()
                       : Memo(
                           key: ValueKey(r.id),
-                          on: [i, r, columns, s.filter.host.isEmpty, s.picked.contains(r.id), r.id == _clicked],
+                          on: [
+                            i,
+                            r,
+                            columns,
+                            s.filter.host.isEmpty,
+                            s.picked.contains(r.id),
+                            r.id == _clicked,
+                            s.pathOf(r.app),
+                          ],
                           builder: () => _Row(
                             record: r,
+                            appPath: s.pathOf(r.app),
                             columns: columns,
                             showHost: s.filter.host.isEmpty,
                             selected: s.picked.contains(r.id),
@@ -336,9 +346,6 @@ class _Footer extends StatelessWidget {
     return Container(
       height: Sizes.footer,
       padding: const EdgeInsets.only(left: 14, right: 6),
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: p.line)),
-      ),
       child: Row(
         children: [
           Expanded(
@@ -384,7 +391,7 @@ class _Cells extends StatelessWidget {
     child: Row(
       children: [
         SizedBox(width: 68, child: status),
-        SizedBox(width: 68, child: method),
+        SizedBox(width: 60, child: method),
         Expanded(child: address),
         if (columns != _Columns.few) ...[
           const SizedBox(width: 12),
@@ -464,9 +471,6 @@ class _Header extends StatelessWidget {
     return Container(
       height: Sizes.header,
       margin: const EdgeInsets.symmetric(horizontal: 6),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: p.line)),
-      ),
       child: _Cells(
         columns: columns,
         status: label(t.status, 'status'),
@@ -487,6 +491,7 @@ class _Row extends StatefulWidget {
   const _Row({
     required this.record,
     required this.columns,
+    required this.appPath,
     required this.showHost,
     required this.selected,
     required this.clicked,
@@ -495,6 +500,7 @@ class _Row extends StatefulWidget {
   });
 
   final Summary record;
+  final String appPath;
   final _Columns columns;
   final bool showHost, selected;
 
@@ -540,8 +546,13 @@ class _RowState extends State<_Row> {
                   ? p.hover
                   : null,
               borderRadius: Sizes.radius,
-              border: widget.clicked ? Border.all(color: p.accent) : null,
             ),
+            foregroundDecoration: widget.clicked
+                ? BoxDecoration(
+                    borderRadius: Sizes.radius,
+                    border: Border.all(color: p.accent),
+                  )
+                : null,
             child: _Cells(
               columns: widget.columns,
               status: Row(
@@ -574,6 +585,12 @@ class _RowState extends State<_Row> {
               ),
               address: Row(
                 children: [
+                  // Requests of other devices have no program.
+                  if (r.app.isEmpty)
+                    const SizedBox(width: 16)
+                  else
+                    Tooltip(message: r.app, child: AppIcon(widget.appPath)),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text.rich(
                       TextSpan(

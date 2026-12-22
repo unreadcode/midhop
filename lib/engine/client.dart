@@ -111,7 +111,8 @@ class EngineClient {
   Future<Groups> groups(Filter filter) async {
     final j = await _json('GET', _uri('/groups', _query(filter)));
     List<Group> read(String list, String name) => [
-      for (final g in (j[list] as List).cast<Map<String, dynamic>>()) Group(g[name] as String, g['count'] as int),
+      for (final g in (j[list] as List).cast<Map<String, dynamic>>())
+        Group(g[name] as String, g['count'] as int, g['path'] as String? ?? ''),
     ];
     return Groups(
       total: j['total'] as int,

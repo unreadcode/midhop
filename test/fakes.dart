@@ -163,7 +163,7 @@ class FakeSession extends EngineSession {
     groups = Groups(
       total: rows.length,
       hosts: [if (rows.isNotEmpty) Group('api.example.com', rows.length)],
-      apps: [if (rows.isNotEmpty) Group('Safari', rows.length)],
+      apps: [if (rows.isNotEmpty) Group('Safari', rows.length, '/Applications/Safari.app')],
     );
     names = groups;
     status = EngineStatus.fromJson(const {
@@ -214,21 +214,22 @@ Held heldMessage(int id, {int status = 0}) => Held.fromJson({
   'size': 7,
 });
 
-Summary record(int id, int status, {bool done = true, String error = '', bool marked = false}) => Summary.fromJson({
-  'id': id,
-  'kind': 'http',
-  'method': 'GET',
-  'url': 'https://api.example.com/v1/items/$id?with=a-rather-long-query-string',
-  'status': status,
-  'type': 'application/json',
-  'resp_size': 123456,
-  'first_byte_us': 80000,
-  'duration_us': 250000,
-  'done': done,
-  'error': error,
-  'app': 'Safari',
-  'marked': marked,
-});
+Summary record(int id, int status, {bool done = true, String error = '', bool marked = false, String app = 'Safari'}) =>
+    Summary.fromJson({
+      'id': id,
+      'kind': 'http',
+      'method': 'GET',
+      'url': 'https://api.example.com/v1/items/$id?with=a-rather-long-query-string',
+      'status': status,
+      'type': 'application/json',
+      'resp_size': 123456,
+      'first_byte_us': 80000,
+      'duration_us': 250000,
+      'done': done,
+      'error': error,
+      'app': app,
+      'marked': marked,
+    });
 
 Future<void> pump(WidgetTester tester, EngineSession s, Locale locale, Brightness b, Size size) async {
   tester.view

@@ -35,15 +35,14 @@ class Toolbar extends StatelessWidget {
     );
     return Container(
       height: Sizes.toolbar,
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: p.line)),
-      ),
+      color: p.sheet,
       child: WindowBar(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: Sizes.gap),
           child: Row(
             children: [
               Segments(
+                quiet: true,
                 options: [('', t.all), ('json', t.json), ('stream', t.streams), ('error', t.errors)],
                 selected: s.filter.only,
                 onSelect: (only) => s.setFilter(s.filter.copyWith(only: only)),

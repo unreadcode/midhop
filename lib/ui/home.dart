@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -135,65 +136,68 @@ class _HomeState extends State<Home> {
 
   Widget _ready(BuildContext context) {
     final s = widget.session, p = Palette.of(context), t = AppLocalizations.of(context);
-    final main = Column(
-      children: [
-        Memo(
-          on: [s.filter, s.status, s.total == 0, s.count <= s.filter.after],
-          builder: () => Toolbar(session: s, query: _query, onQueryDone: _list.requestFocus),
-        ),
-        if (s.status?.systemProxy == 'lost') _Notice(t.lost),
-        if (s.held.isNotEmpty)
-          _Notice(t.heldNow(s.held.length), action: t.reviewHeld, onAction: () => unawaited(showHeld(context, s))),
-        if (s.status case final status? when status.upstreamDown)
-          _Notice(
-            t.upstreamDown(status.upstream.replaceFirst('http://', '')),
-            action: t.goDirect,
-            onAction: () => unawaited(s.client?.goDirect().catchError((Object _) {})),
+    final main = ColoredBox(
+      color: p.sheet,
+      child: Column(
+        children: [
+          Memo(
+            on: [s.filter, s.status, s.total == 0, s.count <= s.filter.after],
+            builder: () => Toolbar(session: s, query: _query, onQueryDone: _list.requestFocus),
           ),
-        if (s.status case final status? when status.restored > 0 && !_restoredSeen)
-          _Notice(t.restored(status.restored), action: t.close, onAction: () => setState(() => _restoredSeen = true)),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final open = s.selected != null;
-              final width = (box.maxWidth * s.prefs.detail).clamp(
-                min<double>(320, box.maxWidth / 2),
-                max<double>(box.maxWidth - 320, box.maxWidth / 2),
-              );
-              final row = Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: RecordList(session: s, focus: _list),
-                  ),
-                  if (open) ...[
-                    Container(width: 1, color: p.line),
-                    SizedBox(
-                      width: width,
-                      child: DetailPane(session: s, id: s.selected!),
+          if (s.status?.systemProxy == 'lost') _Notice(t.lost),
+          if (s.held.isNotEmpty)
+            _Notice(t.heldNow(s.held.length), action: t.reviewHeld, onAction: () => unawaited(showHeld(context, s))),
+          if (s.status case final status? when status.upstreamDown)
+            _Notice(
+              t.upstreamDown(status.upstream.replaceFirst('http://', '')),
+              action: t.goDirect,
+              onAction: () => unawaited(s.client?.goDirect().catchError((Object _) {})),
+            ),
+          if (s.status case final status? when status.restored > 0 && !_restoredSeen)
+            _Notice(t.restored(status.restored), action: t.close, onAction: () => setState(() => _restoredSeen = true)),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final open = s.selected != null;
+                final width = (box.maxWidth * s.prefs.detail).clamp(
+                  min<double>(320, box.maxWidth / 2),
+                  max<double>(box.maxWidth - 320, box.maxWidth / 2),
+                );
+                final row = Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: RecordList(session: s, focus: _list),
                     ),
+                    if (open) ...[
+                      Container(width: 1, color: p.line),
+                      SizedBox(
+                        width: width,
+                        child: DetailPane(session: s, id: s.selected!),
+                      ),
+                    ],
                   ],
-                ],
-              );
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  row,
-                  if (open)
-                    _Handle(
-                      right: width - 3,
-                      onDrag: (by) => setState(() {
-                        s.prefs
-                          ..detail = (s.prefs.detail - by / box.maxWidth).clamp(.2, .8)
-                          ..save();
-                      }),
-                    ),
-                ],
-              );
-            },
+                );
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    row,
+                    if (open)
+                      _Handle(
+                        right: width - 3,
+                        onDrag: (by) => setState(() {
+                          s.prefs
+                            ..detail = (s.prefs.detail - by / box.maxWidth).clamp(.2, .8)
+                            ..save();
+                        }),
+                      ),
+                  ],
+                );
+              },
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
     // The list and the detail need 320 each.
     final broad = (MediaQuery.sizeOf(context).width - 641).clamp(_narrow, _broad);
@@ -263,16 +267,14 @@ class _Notice extends StatelessWidget {
     final p = Palette.of(context);
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(
-        color: p.sheet,
-        border: Border(
-          left: BorderSide(color: p.warning, width: 4),
-          bottom: BorderSide(color: p.line),
-        ),
-      ),
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+      constraints: const BoxConstraints(minHeight: 36),
+      decoration: BoxDecoration(color: p.warning.withValues(alpha: .12), borderRadius: Sizes.radius),
       child: Row(
         children: [
+          Icon(CupertinoIcons.exclamationmark_triangle, size: 14, color: p.warning),
+          const SizedBox(width: 8),
           Expanded(child: Text(text)),
           if (action.isNotEmpty) TextButton(onPressed: onAction, child: Text(action)),
         ],

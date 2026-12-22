@@ -11,6 +11,7 @@ import '../engine/models.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
 import 'actions.dart';
+import 'app_icon.dart';
 import 'body_view.dart';
 import 'breakpoint.dart';
 import 'commands.dart';
@@ -330,7 +331,11 @@ class _DetailPaneState extends State<DetailPane> {
                         spacing: 24,
                         runSpacing: 8,
                         children: [
-                          if (d.app.isNotEmpty) Tooltip(message: d.appPath, child: _Fact(t.app, d.app)),
+                          if (d.app.isNotEmpty)
+                            Tooltip(
+                              message: d.appPath,
+                              child: _Fact(t.app, d.app, icon: AppIcon(d.appPath, size: 14)),
+                            ),
                           _Fact(t.size, formatSize(d.response.size)),
                           _Fact(t.waited, formatTime(d.firstByte > Duration.zero ? d.firstByte : d.duration)),
                           if (d.firstByte > Duration.zero) _Fact(t.receivedIn, formatTime(d.duration - d.firstByte)),
@@ -391,8 +396,9 @@ class _DetailPaneState extends State<DetailPane> {
 
 /// A figure under its name.
 class _Fact extends StatelessWidget {
-  const _Fact(this.name, this.value);
+  const _Fact(this.name, this.value, {this.icon});
   final String name, value;
+  final Widget? icon;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -400,7 +406,13 @@ class _Fact extends StatelessWidget {
     children: [
       Text(name, style: Type.caption.copyWith(color: Palette.of(context).faint)),
       const SizedBox(height: 1),
-      Text(value, style: Type.small.merge(Type.figures)),
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[icon!, const SizedBox(width: 5)],
+          Flexible(child: Text(value, style: Type.small.merge(Type.figures))),
+        ],
+      ),
     ],
   );
 }

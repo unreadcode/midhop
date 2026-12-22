@@ -38,12 +38,47 @@ class MainFlutterWindow: NSWindow {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = call.arguments as? String ?? ""
         self?.ask(panel, result)
+      case "icon":
+        let path = call.arguments as? String ?? ""
+        DispatchQueue.global(qos: .userInitiated).async {
+          let png = Self.icon(of: path)
+          DispatchQueue.main.async { result(png.map { FlutterStandardTypedData(bytes: $0) }) }
+        }
+      case "appearance":
+        switch call.arguments as? String {
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        default: NSApp.appearance = nil
+        }
+        result(nil)
       default:
         result(FlutterMethodNotImplemented)
       }
     }
 
     super.awakeFromNib()
+  }
+
+  /// The icon of an application. Other programs have none, and the one that the
+  /// system shows for them is hard to see on a dark ground.
+  private static func icon(of path: String) -> Data? {
+    let info = path.hasSuffix(".app") ? Bundle(path: path)?.infoDictionary : nil
+    guard info?["CFBundleIconFile"] != nil || info?["CFBundleIconName"] != nil else { return nil }
+    let image = NSWorkspace.shared.icon(forFile: path)
+    let side = 64  // enough for 32 points on a Retina display
+    guard
+      let bitmap = NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4,
+        hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+      let context = NSGraphicsContext(bitmapImageRep: bitmap)
+    else { return nil }
+    NSGraphicsContext.saveGraphicsState()
+    defer { NSGraphicsContext.restoreGraphicsState() }
+    NSGraphicsContext.current = context
+    context.imageInterpolation = .high
+    image.draw(in: NSRect(x: 0, y: 0, width: side, height: side))
+    context.flushGraphics()
+    return bitmap.representation(using: .png, properties: [:])
   }
 
   private func ask(_ panel: NSSavePanel, _ result: @escaping FlutterResult) {

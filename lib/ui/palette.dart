@@ -26,6 +26,8 @@ class Palette extends ThemeExtension<Palette> {
     required this.removedWord,
     required this.added,
     required this.addedWord,
+    required this.executable,
+    required this.onExecutable,
   });
 
   // Every text colour reaches a contrast of 4.5 on chrome, sheet and selection.
@@ -51,36 +53,41 @@ class Palette extends ThemeExtension<Palette> {
     removedWord: Color(0xFFF9CFCA),
     added: Color(0xFFEAF6ED),
     addedWord: Color(0xFFBFE5CA),
+    executable: Color(0xFF6B6C75),
+    onExecutable: Color(0xFFFFFFFF),
   );
 
+  // Greys rather than black.
   static const dark = Palette(
-    chrome: Color(0xFF2A2A2D),
-    sheet: Color(0xFF1E1E20),
-    ink: Color(0xFFF0F0F2),
-    faint: Color(0xFFA6A6AE),
-    line: Color(0xFF3C3C41),
-    raised: Color(0xFF636369),
+    chrome: Color(0xFF35363A),
+    sheet: Color(0xFF2D2E31),
+    ink: Color(0xFFF2F2F4),
+    faint: Color(0xFFB4B5BC),
+    line: Color(0xFF46474C),
+    raised: Color(0xFF6A6B73),
     hover: Color(0x0DFFFFFF),
-    accent: Color(0xFF6CB0FF),
+    accent: Color(0xFF7DB8FF),
     onAccent: Color(0xFF0B1E36),
-    selection: Color(0xFF223B59),
-    success: Color(0xFF62CC86),
-    warning: Color(0xFFF0B252),
-    danger: Color(0xFFFF938A),
-    codeName: Color(0xFFCBA9F2),
-    codeText: Color(0xFF7FD1C9),
-    codeValue: Color(0xFF8DBEFF),
-    found: Color(0xFF574500),
-    removed: Color(0xFF3A2523),
-    removedWord: Color(0xFF66302B),
-    added: Color(0xFF1F3527),
-    addedWord: Color(0xFF285C3B),
+    selection: Color(0xFF30465F),
+    success: Color(0xFF6FD492),
+    warning: Color(0xFFF2B95F),
+    danger: Color(0xFFFFA49C),
+    codeName: Color(0xFFD3B5F5),
+    codeText: Color(0xFF8AD8D0),
+    codeValue: Color(0xFF9AC6FF),
+    found: Color(0xFF574710),
+    removed: Color(0xFF4A3231),
+    removedWord: Color(0xFF6E3833),
+    added: Color(0xFF2F4536),
+    addedWord: Color(0xFF2D5A41),
+    executable: Color(0xFF55565D),
+    onExecutable: Color(0xFFE6E6EA),
   );
 
-  /// The surface of the sidebar and the toolbar.
+  /// The surface of the sidebar, and of the filter field.
   final Color chrome;
 
-  /// The surface of the list and the detail.
+  /// The surface of everything else.
   final Color sheet;
 
   /// The selected one of several segments. Always lighter than [line] around it.
@@ -98,6 +105,9 @@ class Palette extends ThemeExtension<Palette> {
   /// Behind lines that differ in a comparison, and behind the part of them
   /// that does.
   final Color removed, removedWord, added, addedWord;
+
+  /// The icon of a program that has none.
+  final Color executable, onExecutable;
   final Color ink, faint, line, accent, onAccent, selection, success, warning, danger;
 
   static Palette of(BuildContext context) => Theme.of(context).extension<Palette>()!;
@@ -171,6 +181,9 @@ ThemeData buildTheme(Brightness brightness) {
         .apply(bodyColor: p.ink, displayColor: p.ink),
     filledButtonTheme: FilledButtonThemeData(style: button),
     textButtonTheme: TextButtonThemeData(style: button),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: button.copyWith(side: WidgetStatePropertyAll(BorderSide(color: p.line))),
+    ),
     iconButtonTheme: const IconButtonThemeData(style: ButtonStyle(shape: WidgetStatePropertyAll(shape))),
     dialogTheme: const DialogThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12))),

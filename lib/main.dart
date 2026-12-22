@@ -8,6 +8,7 @@ import 'engine/session.dart';
 import 'l10n/app_localizations.dart';
 import 'ui/home.dart';
 import 'ui/palette.dart';
+import 'ui/window.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -37,24 +38,39 @@ class _ShuntAppState extends State<ShuntApp> {
         return AppExitResponse.exit;
       },
     );
+    widget.session.prefs.appearance.addListener(_appearance);
+    _appearance();
     unawaited(widget.session.connect());
   }
 
+  void _appearance() => unawaited(setAppearance(widget.session.prefs.appearance.value));
+
   @override
   void dispose() {
+    widget.session.prefs.appearance.removeListener(_appearance);
     _lifecycle.dispose();
     widget.session.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'shunt',
-    debugShowCheckedModeBanner: false,
-    theme: buildTheme(Brightness.light),
-    darkTheme: buildTheme(Brightness.dark),
-    localizationsDelegates: AppLocalizations.localizationsDelegates,
-    supportedLocales: AppLocalizations.supportedLocales,
-    home: Home(session: widget.session),
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: widget.session.prefs.appearance,
+    builder: (_, look, home) => MaterialApp(
+      title: 'shunt',
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(Brightness.light),
+      darkTheme: buildTheme(Brightness.dark),
+      themeMode: switch (look) {
+        'light' => ThemeMode.light,
+        'system' => ThemeMode.system,
+        _ => ThemeMode.dark,
+      },
+      themeAnimationDuration: Duration.zero,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: home,
+    ),
+    child: Home(session: widget.session),
   );
 }

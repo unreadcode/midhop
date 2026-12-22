@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+
 /// How the user arranged the window. Losing it does no harm, so problems with
 /// the file are ignored.
 class Prefs {
@@ -10,6 +12,7 @@ class Prefs {
       final j = jsonDecode(File(_path).readAsStringSync()) as Map<String, dynamic>;
       sidebar = (j['sidebar'] as num?)?.toDouble() ?? sidebar;
       detail = (j['detail'] as num?)?.toDouble() ?? detail;
+      if (j['appearance'] case final String a when appearances.contains(a)) appearance.value = a;
       recent = (j['recent'] as List? ?? const []).cast<String>().take(_mostRecent).toList();
     } on Object {
       // The defaults stay.
@@ -20,6 +23,10 @@ class Prefs {
 
   final String _path;
   Timer? _saving;
+
+  static const appearances = ['dark', 'light', 'system'];
+
+  final appearance = ValueNotifier('dark');
 
   /// The width of the sidebar.
   double sidebar = 212;
@@ -48,7 +55,9 @@ class Prefs {
     _saving!.cancel();
     _saving = null;
     try {
-      File(_path).writeAsStringSync(jsonEncode({'sidebar': sidebar, 'detail': detail, 'recent': recent}));
+      File(_path).writeAsStringSync(
+        jsonEncode({'appearance': appearance.value, 'sidebar': sidebar, 'detail': detail, 'recent': recent}),
+      );
     } on FileSystemException {
       // See above.
     }

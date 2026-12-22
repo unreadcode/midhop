@@ -24,6 +24,25 @@ Future<String?> _path(String method, [String? argument]) async {
   }
 }
 
+/// The icon of a program as PNG. Returns null where the system has none to give.
+Future<Uint8List?> programIcon(String path) async {
+  try {
+    return await _channel.invokeMethod<Uint8List>('icon', path);
+  } on MissingPluginException {
+    return null;
+  }
+}
+
+/// Gives the title bar and the dialogs of the system the look of the app:
+/// "dark", "light" or "system".
+Future<void> setAppearance(String name) async {
+  try {
+    await _channel.invokeMethod<void>('appearance', name);
+  } on MissingPluginException {
+    // Only macOS needs this.
+  }
+}
+
 /// Whether [pickFile] and [pickSave] work here.
 bool get hasFileDialogs => defaultTargetPlatform == TargetPlatform.macOS;
 

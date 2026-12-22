@@ -98,6 +98,9 @@ class EngineSession extends ChangeNotifier {
   /// All hosts and programs seen, whatever the filter field says.
   Groups names = const Groups();
 
+  /// Where a program is, or "" if that is not known.
+  String pathOf(String app) => names.apps.where((g) => g.name == app).firstOrNull?.path ?? '';
+
   void _learnNames(Groups g, bool all) {
     List<Group> join(List<Group> old, List<Group> now) {
       final have = {for (final n in now) n.name};

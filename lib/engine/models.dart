@@ -377,15 +377,18 @@ class Page {
 
 /// How many requests went to one host or came from one program.
 class Group {
-  Group(this.name, this.count);
+  Group(this.name, this.count, [this.path = '']);
   final String name;
   final int count;
 
-  @override
-  bool operator ==(Object other) => other is Group && other.name == name && other.count == count;
+  /// Where the program is, if this is one.
+  final String path;
 
   @override
-  int get hashCode => Object.hash(name, count);
+  bool operator ==(Object other) => other is Group && other.name == name && other.count == count && other.path == path;
+
+  @override
+  int get hashCode => Object.hash(name, count, path);
 }
 
 class Groups {

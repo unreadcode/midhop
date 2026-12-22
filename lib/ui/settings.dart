@@ -100,7 +100,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(title, style: Type.strong),
-          Text(help, style: Type.small.copyWith(color: p.faint)),
+          if (help.isNotEmpty) Text(help, style: Type.small.copyWith(color: p.faint)),
         ],
       ),
     );
@@ -120,6 +120,21 @@ class _SettingsSheetState extends State<SettingsSheet> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
         children: [
+          heading(t.appearance, ''),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Segments(
+              options: [('dark', t.dark), ('light', t.light), ('system', t.likeSystem)],
+              selected: widget.session.prefs.appearance.value,
+              // Shows at once, so there is nothing to save.
+              onSelect: (v) => setState(() {
+                widget.session.prefs
+                  ..appearance.value = v
+                  ..save();
+              }),
+            ),
+          ),
+          gap,
           heading(t.upstream, t.upstreamHelp),
           Align(
             alignment: Alignment.centerLeft,
@@ -175,7 +190,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
           const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,
-            child: TextButton(
+            child: OutlinedButton(
               onPressed: _busy ? null : () => unawaited(_trust(!c.trusted)),
               child: Text(c.trusted ? t.untrust : t.trust),
             ),

@@ -209,5 +209,9 @@
   "release": "放行",
   "releaseChanged": "修改後放行",
   "abort": "中止",
-  "compareCut": "內容較長，只保留或比較了前 1 MB。"
+  "compareCut": "內容較長，只保留或比較了前 1 MB。",
+  "appearance": "外觀",
+  "dark": "深色",
+  "light": "淺色",
+  "likeSystem": "跟隨系統"
 }

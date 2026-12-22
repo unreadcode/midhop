@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../engine/format.dart';
@@ -7,6 +8,7 @@ import '../engine/models.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
 import 'actions.dart';
+import 'app_icon.dart';
 import 'capture_switch.dart';
 import 'context_menu.dart';
 import 'palette.dart';
@@ -37,7 +39,9 @@ class Sidebar extends StatelessWidget {
     // A second click takes the choice back.
     final a = RequestActions(context, s);
     Widget item(String label, VoidCallback run) => MenuItemButton(onPressed: run, child: Text(label));
+    Widget sign(IconData icon) => Icon(icon, size: 14, color: p.faint);
     Widget app(Group g) => _Entry(
+      icon: AppIcon(g.path.isEmpty ? s.pathOf(g.name) : g.path),
       label: g.name,
       count: g.count,
       menu: () => [
@@ -48,6 +52,7 @@ class Sidebar extends StatelessWidget {
       onTap: () => s.setFilter(f.copyWith(app: g.name == f.app ? '' : g.name)),
     );
     Widget host(Group g) => _Entry(
+      icon: sign(CupertinoIcons.globe),
       label: g.name,
       count: g.count,
       menu: () => [
@@ -71,6 +76,7 @@ class Sidebar extends StatelessWidget {
             child: Column(
               children: [
                 _Entry(
+                  icon: sign(CupertinoIcons.tray),
                   label: t.allRequests,
                   count: f.marked ? null : s.groups.total,
                   selected: f.host.isEmpty && f.app.isEmpty && !f.marked,
@@ -78,6 +84,7 @@ class Sidebar extends StatelessWidget {
                 ),
                 if (s.groups.marked > 0 || f.marked)
                   _Entry(
+                    icon: sign(CupertinoIcons.bookmark),
                     label: t.markedOnes,
                     count: s.groups.marked,
                     selected: f.marked,
@@ -111,9 +118,6 @@ class Sidebar extends StatelessWidget {
           ),
           Container(
             padding: const EdgeInsets.fromLTRB(14, 10, 10, 12),
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: p.line)),
-            ),
             child: CaptureSwitch(session: s),
           ),
         ],
@@ -123,8 +127,16 @@ class Sidebar extends StatelessWidget {
 }
 
 class _Entry extends StatelessWidget {
-  const _Entry({required this.label, required this.count, required this.selected, required this.onTap, this.menu});
+  const _Entry({
+    required this.icon,
+    required this.label,
+    required this.count,
+    required this.selected,
+    required this.onTap,
+    this.menu,
+  });
 
+  final Widget icon;
   final String label;
   final int? count;
   final bool selected;
@@ -153,6 +165,8 @@ class _Entry extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Row(
                 children: [
+                  SizedBox(width: 16, child: Center(child: icon)),
+                  const SizedBox(width: 8),
                   Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
                   const SizedBox(width: 8),
                   Text(count == null ? '' : '$count', style: Type.small.merge(Type.figures).copyWith(color: p.faint)),

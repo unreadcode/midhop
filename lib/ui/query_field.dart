@@ -193,7 +193,7 @@ class _QueryFieldState extends State<QueryField> {
               decoration: InputDecoration(
                 isDense: true,
                 filled: true,
-                fillColor: p.sheet,
+                fillColor: p.chrome,
                 hintText: t.filterHint,
                 hintStyle: Type.body.copyWith(color: p.faint),
                 hintMaxLines: 1,
@@ -208,7 +208,7 @@ class _QueryFieldState extends State<QueryField> {
                         onPressed: _clear,
                       ),
                 suffixIconConstraints: const BoxConstraints(maxWidth: 28, maxHeight: Sizes.control),
-                enabledBorder: border(p.line, 1),
+                enabledBorder: border(Colors.transparent, 1),
                 focusedBorder: border(p.accent, 2),
               ),
             ),
