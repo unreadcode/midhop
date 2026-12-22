@@ -46,11 +46,11 @@ func Crashed(root string, alive func(addr, id string) bool) string {
 }
 
 // Prune deletes the oldest sessions until the rest fits into limit bytes. It
-// spares sessions in use and those that may be about to be.
+// spares the newest one, sessions in use and those that may be about to be.
 func Prune(root string, limit int64, alive func(addr, id string) bool) error {
 	var total int64
-	for _, ss := range sessions(root) { // newest first
-		if total += ss.size; total <= limit || time.Since(ss.changed) < time.Minute {
+	for i, ss := range sessions(root) { // newest first
+		if total += ss.size; i == 0 || total <= limit || time.Since(ss.changed) < time.Minute {
 			continue
 		}
 		if o := ss.owner; o != nil && alive(o.Addr, o.ID) {

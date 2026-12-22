@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -136,7 +137,10 @@ func (e *Engine) SetUpstream(ctx context.Context, up *url.URL) error {
 }
 
 // SetPassthrough applies to new connections.
-func (e *Engine) SetPassthrough(hosts []string) { e.pass.Store(&hosts) }
+func (e *Engine) SetPassthrough(hosts []string) {
+	hosts = slices.Clone(hosts)
+	e.pass.Store(&hosts)
+}
 
 func (e *Engine) passthrough() []string {
 	if p := e.pass.Load(); p != nil {
@@ -205,6 +209,10 @@ func (e *Engine) Close() {
 	e.wg.Wait()
 }
 
+// ErrUpstreamLoop means that the upstream must not be used at all, as opposed
+// to one that is down.
+var ErrUpstreamLoop = errors.New("proxy loop: the upstream proxy sends traffic back to this engine")
+
 // CheckLoop asks the upstream for a random name. If that request arrives at
 // this engine, the upstream sends traffic back here.
 func (e *Engine) CheckLoop(ctx context.Context) error {
@@ -231,14 +239,13 @@ func (e *Engine) CheckLoop(ctx context.Context) error {
 		}
 		failed <- err
 	}()
-	loop := errors.New("proxy loop: the upstream proxy sends traffic back to this engine")
 	select {
 	case <-hit:
-		return loop
+		return ErrUpstreamLoop
 	case err := <-failed:
 		select {
 		case <-hit:
-			return loop
+			return ErrUpstreamLoop
 		default:
 		}
 		var op *net.OpError

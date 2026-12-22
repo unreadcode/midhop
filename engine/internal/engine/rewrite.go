@@ -78,13 +78,16 @@ type localFile struct {
 // openLocal never fails: a problem with the file becomes the answer, so that
 // it shows up where the user looks.
 func openLocal(r *rules.Rule) (localFile, error) {
-	f, err := os.Open(r.File)
-	var st os.FileInfo
+	var f *os.File
+	st, err := os.Stat(r.File) // first, because opening a pipe would wait for its other end
+	if err == nil && !st.Mode().IsRegular() {
+		err = fmt.Errorf("%s is not a file", r.File)
+	}
 	if err == nil {
-		if st, err = f.Stat(); err == nil && !st.Mode().IsRegular() {
-			err = fmt.Errorf("%s is not a file", r.File)
-		}
-		if err != nil {
+		f, err = os.Open(r.File)
+	}
+	if err == nil {
+		if st, err = f.Stat(); err != nil {
 			f.Close()
 		}
 	}

@@ -20,6 +20,13 @@ func TestMatch(t *testing.T) {
 		"https://api.test/v1":              false,
 		"*":                                true,
 		"*users*users":                     false,
+		"https://API.test/v1/users":        true,
+		"API.test/v1/users":                true,
+		"https://api.test:443/v1/users":    true,
+		"api.test:443/v1/users":            true,
+		"api.test:80/v1/users":             false,
+		"https://api.test/V1/users":        false,
+		"HTTPS://Api.*":                    true,
 	} {
 		s := new(Set)
 		if err := s.Replace([]Rule{{Name: "x", On: true, Kind: Header, Op: "remove", Field: "a", URL: p}}); err != nil {
@@ -84,5 +91,21 @@ func TestKept(t *testing.T) {
 	}
 	if !s.MayMap("anything") {
 		t.Error("a pattern for every address may map any host")
+	}
+}
+
+func TestMatchOddAddresses(t *testing.T) {
+	for _, c := range [][2]string{
+		{"https://api.test", "https://api.test/"},
+		{"api.test", "http://api.test/?a=1"},
+		{"api.test/login?next=https://x.test/", "https://api.test/login?next=https://x.test/"},
+	} {
+		s := new(Set)
+		if err := s.Replace([]Rule{{On: true, Kind: MapLocal, File: "/x", URL: c[0]}}); err != nil {
+			t.Fatal(err)
+		}
+		if s.Match("GET", c[1]).Local == nil || !s.MayMap("api.test") {
+			t.Errorf("%s does not cover %s", c[0], c[1])
+		}
 	}
 }

@@ -124,3 +124,18 @@ func TestCrashedAndPrune(t *testing.T) {
 		t.Error(es)
 	}
 }
+
+func TestPruneKeepsTheNewest(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "20260101-000000.000000")
+	_ = os.Mkdir(dir, 0o700)
+	_ = os.WriteFile(filepath.Join(dir, "index.jsonl"), make([]byte, 100), 0o600)
+	old := time.Now().Add(-time.Hour)
+	_ = os.Chtimes(filepath.Join(dir, "index.jsonl"), old, old)
+	if err := Prune(root, 10, func(string, string) bool { return false }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); err != nil {
+		t.Error(err)
+	}
+}

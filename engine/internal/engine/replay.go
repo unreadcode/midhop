@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"shunt/internal/capture"
+	"shunt/internal/dial"
 )
 
 // Replay is a request to send again, perhaps changed.
@@ -99,6 +100,11 @@ func (e *Engine) Replay(r Replay) (int64, error) {
 		cancel()
 		e.wg.Done()
 		return 0, err
+	}
+	if req.URL.Scheme == "https" && dial.Match(e.passthrough(), req.URL.Hostname()) {
+		cancel()
+		e.wg.Done()
+		return 0, fmt.Errorf("%s is set not to be decrypted, so its requests cannot be sent from here", req.URL.Hostname())
 	}
 	roots := x509.NewCertPool()
 	roots.AddCert(e.CA.Cert)

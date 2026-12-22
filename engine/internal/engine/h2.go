@@ -182,11 +182,7 @@ func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
 	for k, v := range resp.Header {
 		h[k] = v
 	}
-	for _, k := range []string{"Date", "Content-Type"} { // do not invent fields
-		if _, ok := h[k]; !ok {
-			h[k] = nil
-		}
-	}
+	inventNothing(h)
 	tx.Edit(func(rec *capture.Record) {
 		rec.Status, rec.FirstByte = resp.StatusCode, tx.Since()
 		rec.RespHeader = pseudo(fmt.Sprintf(":status: %d", resp.StatusCode)) + headerText(resp.Header)
@@ -216,6 +212,15 @@ func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
 	tx.End(nil)
 }
 
+// inventNothing keeps net/http from adding fields that were not sent.
+func inventNothing(h http.Header) {
+	for _, k := range []string{"Date", "Content-Type"} {
+		if _, ok := h[k]; !ok {
+			h[k] = nil
+		}
+	}
+}
+
 func (e *Engine) answerLocalH2(w http.ResponseWriter, r *http.Request, hit rules.Hit, tx *capture.Tx) {
 	if _, err := io.Copy(tx.ReqBody(), r.Body); err != nil {
 		tx.End(err)
@@ -232,7 +237,7 @@ func (e *Engine) answerLocalH2(w http.ResponseWriter, r *http.Request, hit rules
 		rec.Status, rec.FirstByte = l.status, tx.Since()
 		rec.RespHeader = pseudo(fmt.Sprintf(":status: %d", l.status)) + headerText(h)
 	})
-	h["Date"] = nil
+	inventNothing(h)
 	w.WriteHeader(l.status)
 	if r.Method != http.MethodHead {
 		if err := l.send(w, http.NewResponseController(w).Flush, tx); err != nil {

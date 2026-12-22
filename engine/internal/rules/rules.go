@@ -211,9 +211,24 @@ func (r *Rule) title() string {
 // covers the page whatever its parameters are.
 func (r *Rule) covers(url, bare string) bool {
 	p := r.URL
-	if !strings.Contains(p, "://") && !strings.HasPrefix(p, "*") {
-		_, url, _ = strings.Cut(url, "://")
-		_, bare, _ = strings.Cut(bare, "://")
+	if !strings.HasPrefix(p, "*") {
+		own, host, path := split(p)
+		scheme, _, _ := strings.Cut(url, "://")
+		if own == "" {
+			_, url, _ = strings.Cut(url, "://")
+			_, bare, _ = strings.Cut(bare, "://")
+		} else {
+			scheme, own = strings.ToLower(own), strings.ToLower(own)+"://"
+		}
+		if path == "" && !strings.HasSuffix(host, "*") {
+			path = "/"
+		}
+		// What follows a star may belong to the path, where the case counts.
+		fixed, rest, star := strings.Cut(host, "*")
+		if fixed = strings.ToLower(fixed); star {
+			rest = "*" + rest
+		}
+		p = own + trimPort(scheme, fixed+rest) + path
 	}
 	return glob(p, url) || glob(p, bare)
 }
@@ -225,11 +240,7 @@ func (s *Set) MayMap(host string) bool {
 		if !r.On || r.Kind != MapLocal {
 			continue
 		}
-		p := r.URL
-		if _, rest, ok := strings.Cut(p, "://"); ok {
-			p = rest
-		}
-		p, _, _ = strings.Cut(p, "/")
+		_, p, _ := split(r.URL)
 		if strings.Contains(p, "*") || strings.EqualFold(p, host) || strings.HasPrefix(strings.ToLower(p), strings.ToLower(host)+":") {
 			return true
 		}
@@ -237,22 +248,32 @@ func (s *Set) MayMap(host string) bool {
 	return false
 }
 
+// split cuts an address, or a pattern for one, into its parts. Only what comes
+// before the path can be a scheme.
+func split(url string) (scheme, host, path string) {
+	if i := strings.Index(url, "://"); i >= 0 && !strings.ContainsAny(url[:i], "/?") {
+		scheme, url = url[:i], url[i+3:]
+	}
+	if i := strings.IndexAny(url, "/?"); i >= 0 {
+		return scheme, url[:i], url[i:]
+	}
+	return scheme, url, ""
+}
+
+func trimPort(scheme, host string) string {
+	if scheme == "https" || scheme == "wss" {
+		return strings.TrimSuffix(host, ":443")
+	}
+	return strings.TrimSuffix(host, ":80")
+}
+
 // plainPort drops the port that the scheme implies.
 func plainPort(url string) string {
-	scheme, rest, ok := strings.Cut(url, "://")
-	if !ok {
+	scheme, host, path := split(url)
+	if scheme == "" {
 		return url
 	}
-	host, path := rest, ""
-	if i := strings.IndexAny(rest, "/?"); i >= 0 {
-		host, path = rest[:i], rest[i:]
-	}
-	if scheme == "https" || scheme == "wss" {
-		host = strings.TrimSuffix(host, ":443")
-	} else {
-		host = strings.TrimSuffix(host, ":80")
-	}
-	return scheme + "://" + strings.ToLower(host) + path
+	return scheme + "://" + strings.ToLower(trimPort(scheme, host)) + path
 }
 
 // glob matches s against a pattern in which "*" stands for any text.

@@ -107,6 +107,33 @@ func TestWebSocketMessages(t *testing.T) {
 	}
 }
 
+// Little data can stand for a lot. Only the page asked for may stay in memory.
+func TestInflatedMessagesAreNotKept(t *testing.T) {
+	s, srv := newAPI(t)
+	tx := s.Begin("websocket", "c", "GET", "https://a.test/ws")
+	tx.Edit(func(r *capture.Record) {
+		r.RespHeader = "HTTP/1.1 101 Switching Protocols\r\nSec-WebSocket-Extensions: permessage-deflate; server_no_context_takeover\r\n\r\n"
+	})
+	packed := deflated(strings.Repeat("x", 1<<20))[0]
+	for range 30 {
+		tx.AddFrame(capture.Frame{Fin: true, Op: 1, RSV: 4, Len: int64(len(packed))})
+		_, _ = tx.RespBody().Write(packed)
+	}
+	tx.End(nil)
+	eventually(t, func() bool { b, _ := get(t, srv.URL+"/records/1"); return strings.Contains(b, `"done":true`) })
+	eventually(t, func() bool { // until the body has reached the disk
+		total, ms := messages(t, srv.URL+"/records/1/messages?offset=28&limit=5")
+		return total == 30 && len(ms) == 2 && ms[1].Size == 1<<20 && len(ms[1].Data) == maxShown
+	})
+	p := &page{from: 0, limit: 2}
+	for range 5 {
+		p.add(Message{}, make([]byte, 1<<20))
+	}
+	if p.total != 5 || len(p.list) != 2 || cap(p.list[0].Data) > 2*maxShown {
+		t.Errorf("%d kept, %d bytes each", len(p.list), cap(p.list[0].Data))
+	}
+}
+
 func TestModernEncodings(t *testing.T) {
 	s, srv := newAPI(t)
 	text := strings.Repeat("hello ", 1000)

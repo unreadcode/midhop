@@ -85,3 +85,11 @@ func TestReplay(t *testing.T) {
 		}
 	}
 }
+
+func TestReplayToUndecryptedHost(t *testing.T) {
+	l := newLab(t, http.NotFoundHandler(), true, true, capture.DefaultLimits)
+	l.e.SetPassthrough([]string{"example.com"})
+	if _, err := l.e.Replay(Replay{Method: "GET", URL: "https://example.com/"}); err == nil || l.e.Store.Count() != 0 {
+		t.Error("claims to have sent a request that cannot be read", err)
+	}
+}

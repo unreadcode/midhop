@@ -127,3 +127,27 @@ func TestMapLocalWithoutServer(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalAnswerHeadersAreTheSameInBothVersions(t *testing.T) {
+	l := newLab(t, http.NotFoundHandler(), true, true, capture.DefaultLimits)
+	file := filepath.Join(t.TempDir(), "a.json")
+	_ = os.WriteFile(file, []byte("{}"), 0o600)
+	l.e.Rules = new(rules.Set)
+	if err := l.e.Rules.Replace([]rules.Rule{
+		{On: true, Kind: rules.MapLocal, URL: "*", File: file},
+		{On: true, Kind: rules.Header, URL: "*", Response: true, Op: "set", Field: "Date", Value: "then"},
+		{On: true, Kind: rules.Header, URL: "*", Response: true, Op: "remove", Field: "Content-Type"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, h2 := range []bool{false, true} {
+		resp, err := l.client(h2).Get("https://example.com/")
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if got := fmt.Sprint(resp.Header["Date"], resp.Header["Content-Type"]); got != "[then] []" {
+			t.Errorf("h2=%v: %s", h2, got)
+		}
+	}
+}

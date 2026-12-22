@@ -1,10 +1,12 @@
 package main
 
 import (
+	"net"
 	"testing"
 
 	"shunt/internal/control"
 	"shunt/internal/dial"
+	"shunt/internal/sysproxy"
 )
 
 func TestSettings(t *testing.T) {
@@ -52,5 +54,60 @@ func TestSettings(t *testing.T) {
 	}
 	if g := again.Get(); g.Upstream != "auto" || !dial.Match(g.Passthrough, "www.bank.test") {
 		t.Errorf("%+v", g)
+	}
+}
+
+// Whoever changes the settings starts from what Get returns.
+func TestRefusedSettingsChangeNothing(t *testing.T) {
+	to, _, _ := newTakeover(t, upstream(t))
+	s, _ := loadSettings(to.dir)
+	if err := s.Set(control.Settings{Upstream: "direct", Passthrough: []string{"bank.test"}}, to, to.e); err != nil {
+		t.Fatal(err)
+	}
+	in := s.Get()
+	in.Passthrough[0] = "not a host"
+	if err := s.Set(in, to, to.e); err == nil {
+		t.Error("accepted")
+	}
+	if got := s.Get().Passthrough; got[0] != "bank.test" {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestPassthroughChangesWhileTheUpstreamIsDown(t *testing.T) {
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	dead := "http://" + ln.Addr().String()
+	to, _, _ := newTakeover(t, upstream(t))
+	s, _ := loadSettings(to.dir)
+	s.now.Upstream = dead
+	ln.Close()
+	if err := s.Set(control.Settings{Upstream: dead, Passthrough: []string{"bank.test"}}, to, to.e); err != nil {
+		t.Error(err)
+	}
+	if got := s.Get().Passthrough; len(got) != 1 {
+		t.Errorf("%q", got)
+	}
+	if err := s.Set(control.Settings{Upstream: dead + "0"}, to, to.e); err == nil {
+		t.Error("accepted a new upstream that is down")
+	}
+}
+
+// The app reaches its settings only through a running engine.
+func TestAppStartsWithoutItsUpstream(t *testing.T) {
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	dead := "http://" + ln.Addr().String()
+	ln.Close()
+	o := options{listen: "127.0.0.1:0", upstream: dead}
+	if _, err := start(o, t.TempDir(), sysproxy.State{}); err == nil {
+		t.Error("a command goes on although its upstream is down")
+	}
+	o.managed = true
+	e, err := start(o, t.TempDir(), sysproxy.State{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { e.Close(); e.Store.Close() }()
+	if !e.Dialer.Down() {
+		t.Error("the upstream is not reported as down")
 	}
 }

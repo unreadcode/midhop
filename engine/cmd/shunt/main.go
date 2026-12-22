@@ -132,7 +132,13 @@ func start(o options, dir string, cur sysproxy.State) (*engine.Engine, error) {
 		if env := runenv.Upstream(); env != "" && !o.system {
 			up, bypass = env, runenv.NoProxy()
 		} else if up, err = sysproxy.Upstream(cur); err != nil {
-			return nil, err
+			if !o.managed {
+				return nil, err
+			}
+			// The app must start, or its settings could not be reached.
+			// Taking over the system proxy fails with the same reason.
+			fmt.Fprintln(os.Stderr, "shunt:", err)
+			up = "direct"
 		}
 	}
 	u, err := dial.Parse(up)
@@ -183,7 +189,9 @@ func start(o options, dir string, cur sysproxy.State) (*engine.Engine, error) {
 		desc = u.Redacted()
 	}
 	fmt.Fprintf(os.Stderr, "shunt: listening on %s, upstream %s\n", e.Addr(), desc)
-	if err := e.CheckLoop(context.Background()); err != nil {
+	if err := e.CheckLoop(context.Background()); err != nil && o.managed && !errors.Is(err, engine.ErrUpstreamLoop) {
+		fmt.Fprintln(os.Stderr, "shunt:", err) // the app offers to go on without it
+	} else if err != nil {
 		e.Close()
 		store.Close()
 		return nil, err

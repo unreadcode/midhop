@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -41,7 +42,9 @@ func loadSettings(dir string) (*settings, error) {
 func (s *settings) Get() control.Settings {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.now
+	out := s.now
+	out.Passthrough = slices.Clone(out.Passthrough) // decoding into it would write to the one in use
+	return out
 }
 
 // Set applies new settings to a running engine and keeps them if they work.
@@ -63,7 +66,9 @@ func (s *settings) Set(in control.Settings, t *takeover, e *engine.Engine) error
 		hosts = append(hosts, h)
 	}
 	in.Passthrough = hosts
-	if err := t.SetUpstream(in.Upstream); err != nil {
+	// An upstream that is down is no reason to refuse the other settings,
+	// unless it is the new one.
+	if err := t.SetUpstream(in.Upstream); err != nil && (in.Upstream != s.now.Upstream || errors.Is(err, engine.ErrUpstreamLoop)) {
 		return err
 	}
 	e.SetPassthrough(hosts)
