@@ -428,7 +428,7 @@ func serve(args []string) error {
 				once.Do(func() { quit = !keep; close(stop) })
 			},
 			Trusted: e.CA.Trusted, Trust: func() error { return trust(e.CA) },
-			Share: e.Share, Rules: e.Rules, Replay: e.Replay, Holds: e, Settings: kept.Get,
+			Share: e.Share, Devices: e.Devices, Rules: e.Rules, Replay: e.Replay, Holds: e, Settings: kept.Get,
 			SetSettings: func(s control.Settings) error { return kept.Set(s, t, e) },
 			Direct:      func() { e.Dialer.Use(nil) },
 			Certificate: func() control.Certificate {

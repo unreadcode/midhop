@@ -629,3 +629,22 @@ class Filter {
     sort: sort ?? this.sort,
   );
 }
+
+/// A phone or the like that uses the shared address, and how far it got.
+class Device {
+  Device.fromJson(Map<String, dynamic> j)
+    : ip = j['ip'] as String,
+      name = j['name'] as String,
+      proxied = j['proxied'] as bool,
+      https = j['https'] as bool,
+      refused = j['refused'] as String;
+
+  /// The kind of device, or "" if it is not known.
+  final String ip, name;
+
+  /// Whether it uses the proxy, and has accepted the certificate.
+  final bool proxied, https;
+
+  /// The last host for which it did not accept the certificate, or "".
+  final String refused;
+}

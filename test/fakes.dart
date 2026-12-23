@@ -210,6 +210,11 @@ class FakeClient extends EngineClient {
   @override
   Future<void> share(String ip) async => ip == '10.0.0.9' ? throw EngineError(409, 'in use') : shares.add(ip);
 
+  List<Device> found = [];
+
+  @override
+  Future<List<Device>> devices() async => found;
+
   final captured = <(bool, bool)>[];
 
   @override
@@ -238,8 +243,8 @@ class FakeSession extends EngineSession {
       ],
     );
     names = groups;
-    status = EngineStatus.fromJson(const {
-      'protocol': 10,
+    status = EngineStatus.fromJson({
+      'protocol': EngineSession.protocol,
       'managed': true,
       'addr': '127.0.0.1:9080',
       'upstream': 'http://127.0.0.1:7890',
@@ -250,7 +255,7 @@ class FakeSession extends EngineSession {
 
   void proxy(String state, {String shared = ''}) {
     status = EngineStatus.fromJson({
-      'protocol': 10,
+      'protocol': EngineSession.protocol,
       'managed': true,
       'addr': '127.0.0.1:9080',
       'upstream': 'direct',

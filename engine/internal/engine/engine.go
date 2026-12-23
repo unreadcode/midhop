@@ -60,7 +60,9 @@ type Engine struct {
 	mu    sync.Mutex
 	conns map[net.Conn]net.Listener // and where each came in
 	down  bool
-	quit  chan struct{} // closed by Close
+	// Other devices by IP address; guarded by mu.
+	devices map[string]*Device
+	quit    chan struct{} // closed by Close
 
 	remote   *http.Transport
 	replayed sync.Map // client addresses of requests sent from here
@@ -168,7 +170,7 @@ func (e *Engine) Share(ip string) error {
 		return net.ErrClosed
 	}
 	old := e.share
-	e.share = ln
+	e.share, e.devices = ln, nil
 	var cs []net.Conn
 	for c, from := range e.conns {
 		if old != nil && from == old {
@@ -414,6 +416,7 @@ var serverFirst = map[string]bool{"21": true, "22": true, "23": true, "25": true
 // client hears "200", so a failure shows up as a proxy error and not as a TLS
 // error.
 func (s *session) connect(req *http.Request) {
+	s.note(func(d *Device) { d.Proxied = true })
 	addr := req.Host
 	if _, _, err := net.SplitHostPort(addr); err != nil {
 		addr = net.JoinHostPort(strings.Trim(addr, "[]"), "443")
@@ -563,11 +566,13 @@ func (s *session) intercept(up net.Conn, upErr error, host, addr string) {
 		return // the engine is stopping
 	}
 	if err != nil {
+		s.note(func(d *Device) { d.Refused = name })
 		tx := s.begin("event", "TLS", "https://"+addr+"/")
 		// A client that pins certificates or lacks the CA ends up here.
 		tx.End(fmt.Errorf(RefusedByClient+" for %s (certificate pinning or CA not trusted; consider --passthrough %s): %w", name, name, err))
 		return
 	}
+	s.note(func(d *Device) { d.HTTPS = true })
 	st := down.ConnectionState()
 	s.link.TLS.ClientVersion, s.link.TLS.ClientCipher = tls.VersionName(st.Version), tls.CipherSuiteName(st.CipherSuite)
 	if upErr != nil && !errors.Is(upErr, ErrLoop) && s.e.Rules.MayAnswer(name) {

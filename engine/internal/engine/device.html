@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tapira</title>
+<style>
+:root { color-scheme: light dark; --faint: #666; --band: #f0f0f2; --accent: #0a7a4b; --on: #fff }
+@media (prefers-color-scheme: dark) { :root { --faint: #a0a0a5; --band: #2a2a2c; --accent: #4cc38a; --on: #06170f } }
+body { font: 17px/1.5 system-ui, sans-serif; max-width: 34em; margin: 0 auto; padding: 24px 20px 48px }
+h1 { font-size: 24px; line-height: 1.25 }
+h2 { font-size: 19px; margin: 32px 0 8px }
+h3 { font-size: 15px; margin: 16px 0 4px; color: var(--faint) }
+p { margin: 8px 0 }
+ol { padding-left: 1.3em }
+li { margin: 8px 0 }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; background: var(--band); border-radius: 12px; padding: 14px 16px }
+dt { color: var(--faint) }
+dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; -webkit-user-select: all; user-select: all }
+a { display: block; text-align: center; background: var(--accent); color: var(--on); font-weight: 600; text-decoration: none; border-radius: 12px; padding: 13px }
+.note { color: var(--faint); font-size: 15px }
+</style>
+{{if eq .Lang "zh-Hans"}}
+<h1>用 Tapira 抓取这台设备</h1>
+<h2>1. 设置代理</h2>
+{{if ne .Device "Android"}}{{if not .Device}}<h3>iPhone, iPad</h3>{{end}}<p>设置 › 无线局域网 › 当前网络右边的 ⓘ › 配置代理 › 手动，填入下面两项后存储。</p>{{end}}
+{{if or (eq .Device "Android") (not .Device)}}{{if not .Device}}<h3>Android</h3>{{end}}<p>设置 › WLAN › 当前网络的详情或修改 › 代理 › 手动，填入下面两项后保存。各品牌的名称略有不同。</p>{{end}}
+<dl><dt>服务器</dt><dd>{{.Host}}</dd><dt>端口</dt><dd>{{.Port}}</dd></dl>
+<h2>2. 安装证书</h2>
+<a href="{{.Cert}}">下载证书</a>
+{{if ne .Device "Android"}}{{if not .Device}}<h3>iPhone, iPad</h3>{{end}}<ol><li>用 Safari 打开本页，点“下载证书”，再点“允许”。</li><li>设置 › 通用 › VPN 与设备管理，安装刚下载的描述文件。</li><li>设置 › 通用 › 关于本机 › 证书信任设置，打开“{{.Name}}”。少了这一步，HTTPS 仍会报错。</li></ol>{{end}}
+{{if or (eq .Device "Android") (not .Device)}}{{if not .Device}}<h3>Android</h3>{{end}}<ol><li>点“下载证书”，保存文件。</li><li>在设置里搜索“CA 证书”，选“仍然安装”，再选刚下载的 tapira.crt。</li><li>Android 7 以后，应用默认不信任自己安装的证书。浏览器一般可以抓，其他应用需要开发者允许。</li></ol>{{end}}
+<h2>3. 完成</h2>
+<p>打开任意 HTTPS 网站，电脑上会显示结果。</p>
+<p class="note">抓完后请把代理改回“关闭”，否则 Tapira 退出后这台设备无法上网。不再使用时，也请删除证书。</p>
+{{else if eq .Lang "zh-Hant"}}
+<h1>用 Tapira 擷取這台裝置</h1>
+<h2>1. 設定代理伺服器</h2>
+{{if ne .Device "Android"}}{{if not .Device}}<h3>iPhone, iPad</h3>{{end}}<p>設定 › Wi-Fi › 目前網路右邊的 ⓘ › 設定代理伺服器 › 手動，填入下面兩項後儲存。</p>{{end}}
+{{if or (eq .Device "Android") (not .Device)}}{{if not .Device}}<h3>Android</h3>{{end}}<p>設定 › Wi-Fi › 目前網路的詳細資料或修改 › Proxy › 手動，填入下面兩項後儲存。各品牌的名稱略有不同。</p>{{end}}
+<dl><dt>伺服器</dt><dd>{{.Host}}</dd><dt>連接埠</dt><dd>{{.Port}}</dd></dl>
+<h2>2. 安裝憑證</h2>
+<a href="{{.Cert}}">下載憑證</a>
+{{if ne .Device "Android"}}{{if not .Device}}<h3>iPhone, iPad</h3>{{end}}<ol><li>用 Safari 開啟本頁，點「下載憑證」，再點「允許」。</li><li>設定 › 一般 › VPN 與裝置管理，安裝剛下載的描述檔。</li><li>設定 › 一般 › 關於本機 › 憑證信任設定，開啟「{{.Name}}」。少了這一步，HTTPS 仍會出錯。</li></ol>{{end}}
+{{if or (eq .Device "Android") (not .Device)}}{{if not .Device}}<h3>Android</h3>{{end}}<ol><li>點「下載憑證」，儲存檔案。</li><li>在設定裡搜尋「CA 憑證」，選「仍要安裝」，再選剛下載的 tapira.crt。</li><li>Android 7 以後，App 預設不信任自行安裝的憑證。瀏覽器一般可以擷取，其他 App 需要開發者允許。</li></ol>{{end}}
+<h2>3. 完成</h2>
+<p>開啟任何 HTTPS 網站，電腦上會顯示結果。</p>
+<p class="note">擷取完請把代理伺服器改回「關閉」，否則 Tapira 結束後這台裝置無法上網。不再使用時，也請刪除憑證。</p>
+{{else}}
+<h1>Capture this device with Tapira</h1>
+<h2>1. Set the proxy</h2>
+{{if ne .Device "Android"}}{{if not .Device}}<h3>iPhone, iPad</h3>{{end}}<p>Settings › Wi-Fi › ⓘ next to the current network › Configure Proxy › Manual. Enter these two and save.</p>{{end}}
+{{if or (eq .Device "Android") (not .Device)}}{{if not .Device}}<h3>Android</h3>{{end}}<p>Settings › Wi-Fi › details or edit of the current network › Proxy › Manual. Enter these two and save. Names differ between brands.</p>{{end}}
+<dl><dt>Server</dt><dd>{{.Host}}</dd><dt>Port</dt><dd>{{.Port}}</dd></dl>
+<h2>2. Install the certificate</h2>
+<a href="{{.Cert}}">Download certificate</a>
+{{if ne .Device "Android"}}{{if not .Device}}<h3>iPhone, iPad</h3>{{end}}<ol><li>Open this page in Safari, tap “Download certificate”, then “Allow”.</li><li>Settings › General › VPN &amp; Device Management: install the profile you downloaded.</li><li>Settings › General › About › Certificate Trust Settings: turn on “{{.Name}}”. Without this, HTTPS still fails.</li></ol>{{end}}
+{{if or (eq .Device "Android") (not .Device)}}{{if not .Device}}<h3>Android</h3>{{end}}<ol><li>Tap “Download certificate” and keep the file.</li><li>Search the settings for “CA certificate”, choose “Install anyway”, then the file tapira.crt.</li><li>Since Android 7, apps do not trust certificates you install unless their developer allows it. Browsers usually do.</li></ol>{{end}}
+<h2>3. Done</h2>
+<p>Open any HTTPS website. The computer shows the result.</p>
+<p class="note">When you have finished, turn the proxy off again, or this device has no internet once Tapira quits. If you no longer need the certificate, remove it, too.</p>
+{{end}}
+</html>

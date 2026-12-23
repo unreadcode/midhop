@@ -7,6 +7,7 @@ import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
 import 'commands.dart';
 import 'palette.dart';
+import 'phone.dart';
 import 'rules.dart';
 import 'settings.dart';
 
@@ -45,6 +46,12 @@ class Rail extends StatelessWidget {
             onTap: () => unawaited(showRules(context, s)),
           ),
           const Spacer(),
+          _Item(
+            tooltip: t.phone,
+            icon: CupertinoIcons.device_phone_portrait,
+            marked: s.status?.shared.isNotEmpty ?? false,
+            onTap: () => unawaited(showPhone(context, s)),
+          ),
           _Item(
             tooltip: t.showSources,
             icon: CupertinoIcons.sidebar_left,

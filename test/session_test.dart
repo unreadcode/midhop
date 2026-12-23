@@ -115,6 +115,7 @@ void main() {
       expect(await body(), 'data: 1\n\ndata: 2\n\n');
 
       final client = session.client!;
+      expect(await client.devices(), isEmpty);
       final (events, messages) = await client.messages(id, offset: 1, limit: 10);
       expect((events, utf8.decode(messages.single.data)), (2, '2'));
 

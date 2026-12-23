@@ -213,6 +213,12 @@ class EngineClient {
   /// "", no longer.
   Future<void> share(String ip) => _json('PUT', _uri('/shared'), {'ip': ip});
 
+  /// The devices that came in at that address, the latest first.
+  Future<List<Device>> devices() async => [
+    for (final d in (await _json('GET', _uri('/devices')))['devices'] as List)
+      Device.fromJson(d as Map<String, dynamic>),
+  ];
+
   Future<bool> trustCertificate() async => (await _json('POST', _uri('/certificate/trust')))['trusted'] as bool;
 
   /// Ends the engine. With [keep], the next one goes on with its requests.

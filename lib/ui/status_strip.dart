@@ -10,6 +10,7 @@ import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
 import 'address_menu.dart';
 import 'palette.dart';
+import 'phone.dart';
 import 'settings.dart';
 
 /// What is going on, at a glance: where the engine listens and whether
@@ -156,6 +157,7 @@ class _StatusStripState extends State<StatusStrip> {
               shared: shared,
               onShare: (ip) => unawaited(_share(ip)),
               onCopy: () => unawaited(_copy(address)),
+              onPhone: () => unawaited(showPhone(context, s)),
               builder: (open) => _Part(
                 tooltip:
                     '${paused ? '${t.pausedNow}\n' : ''}${t.listening(address, upstream)}'

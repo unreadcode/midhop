@@ -585,5 +585,40 @@
   },
   "addProtos": "Show field names from .proto files",
   "protoType": "Read as this message",
-  "protoNumbers": "Field numbers"
+  "protoNumbers": "Field numbers",
+  "phone": "Capture a phone",
+  "phoneNetwork": "Choose the network that the phone is in",
+  "phoneNetworkHelp": "Every device in that network can then use this proxy, until you stop it or quit.",
+  "stopSharing": "Stop sharing",
+  "done": "Done",
+  "phoneCode": "QR code for {page}",
+  "@phoneCode": {
+    "placeholders": {
+      "page": {"type": "String"}
+    }
+  },
+  "phoneUnreachable": "If the page does not open, check that both are in the same network, that the firewall lets Tapira accept connections, and that the network lets devices reach each other.",
+  "phoneDevice": "Device",
+  "phoneScan": "Scan the code with the camera",
+  "phoneScanHelp": "The page it opens has the certificate and these steps.",
+  "phoneProxy": "Set the proxy",
+  "phoneProxyApple": "Settings › Wi-Fi › ⓘ next to the network › Configure Proxy › Manual",
+  "phoneProxyAndroid": "Settings › Wi-Fi › details or edit of the network › Proxy › Manual",
+  "phoneServer": "Server",
+  "phonePort": "Port",
+  "phoneCert": "Install the certificate",
+  "phoneCertApple": "Download it on the page and tap Allow. Install it under Settings › General › VPN & Device Management. Then turn it on under General › About › Certificate Trust Settings.",
+  "phoneCertAndroid": "Download it on the page. Search the settings for “CA certificate”, choose Install anyway, then the file tapira.crt.",
+  "phoneAppsAndroid": "Since Android 7, apps trust it only if their developer allows it. Copy the configuration for an app of your own.",
+  "copyAndroidConfig": "Copy the app configuration",
+  "phoneTry": "Open any HTTPS website",
+  "phoneTryHelp": "A tick appears here as soon as HTTPS can be read.",
+  "phoneRefused": "The device does not accept the certificate yet ({host}). Some apps never do; try the browser.",
+  "@phoneRefused": {
+    "placeholders": {
+      "host": {"type": "String"}
+    }
+  },
+  "phoneReady": "HTTPS can be read. The requests are in the list.",
+  "phoneAfter": "When you have finished, turn the proxy off on the phone. Otherwise it has no internet once Tapira quits."
 }

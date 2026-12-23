@@ -26,7 +26,7 @@ class EngineSession extends ChangeNotifier {
   final Prefs prefs;
   late final protos = Protos(prefs);
 
-  static const protocol = 10;
+  static const protocol = 11;
   static const pageSize = 100;
   static const _maxPages = 40;
 

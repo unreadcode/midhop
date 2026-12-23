@@ -28,6 +28,7 @@ class AddressMenu extends StatefulWidget {
     required this.shared,
     required this.onShare,
     required this.onCopy,
+    required this.onPhone,
     required this.builder,
   });
 
@@ -37,6 +38,9 @@ class AddressMenu extends StatefulWidget {
   /// Gets an IP address, or "" for this computer only.
   final ValueChanged<String> onShare;
   final VoidCallback onCopy;
+
+  /// Shows how to set up another device.
+  final VoidCallback onPhone;
   final Widget Function(VoidCallback open) builder;
 
   @override
@@ -99,6 +103,7 @@ class _AddressMenuState extends State<AddressMenu> {
         ),
         const Divider(height: 9),
         MenuItemButton(onPressed: widget.onCopy, leadingIcon: const SizedBox(width: 12), child: Text(t.copyAddress)),
+        MenuItemButton(onPressed: widget.onPhone, leadingIcon: const SizedBox(width: 12), child: Text('${t.phone}…')),
       ],
       builder: (_, _, _) => widget.builder(() => unawaited(_open())),
     );

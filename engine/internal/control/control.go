@@ -22,7 +22,7 @@ import (
 )
 
 // Protocol is raised when a change would confuse an older UI.
-const Protocol = 10
+const Protocol = 11
 
 // Path returns the socket file.
 func Path(dir string) string { return filepath.Join(dir, "control.sock") }
@@ -47,10 +47,11 @@ type Engine struct {
 	Store          *capture.Store
 	Status         func() Status
 	SetSystemProxy func(on bool) error
-	Share          func(ip string) error // listens for other devices, too; "" ends that
-	Trusted        func() bool           // whether HTTPS can be read without errors in other programs
-	Trust          func() error          // asks the user to trust the certificate
-	Shutdown       func(keep bool)       // keep leaves the session to the next engine
+	Share          func(ip string) error  // listens for other devices, too; "" ends that
+	Devices        func() []engine.Device // that came in since then
+	Trusted        func() bool            // whether HTTPS can be read without errors in other programs
+	Trust          func() error           // asks the user to trust the certificate
+	Shutdown       func(keep bool)        // keep leaves the session to the next engine
 	Rules          *rules.Set
 	Replay         func(engine.Replay) (int64, error)
 	Settings       func() Settings
@@ -138,6 +139,9 @@ func (e *Engine) Handler() http.Handler {
 	})
 	m.HandleFunc("GET /events", e.events)
 	m.HandleFunc("PUT /system-proxy", e.systemProxy)
+	m.HandleFunc("GET /devices", func(w http.ResponseWriter, r *http.Request) {
+		send(w, map[string]any{"devices": e.Devices()})
+	})
 	m.HandleFunc("PUT /shared", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			IP string `json:"ip"`

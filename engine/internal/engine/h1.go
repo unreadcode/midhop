@@ -260,7 +260,19 @@ func (s *session) exchange(raw []byte, req *http.Request) bool {
 				fmt.Fprintf(s.conn, "HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s", len(s.e.ID), s.e.ID)
 				return false
 			}
-			reply(s.conn, http.StatusBadRequest, "this is an HTTP proxy")
+			if !s.welcome(req) {
+				reply(s.conn, http.StatusBadRequest, "this is an HTTP proxy")
+			}
+			return false
+		}
+		s.note(func(d *Device) {
+			d.Proxied = true
+			if d.Name == "" {
+				d.Name = deviceName(req.UserAgent())
+			}
+		})
+		// A device that already uses the proxy asks through it.
+		if req.URL.Scheme == "http" && withPort(req.URL) == s.conn.LocalAddr().String() && s.welcome(req) {
 			return false
 		}
 		if req.URL.Scheme != "http" && req.URL.Scheme != "ws" {
