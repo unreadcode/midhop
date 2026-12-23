@@ -233,7 +233,7 @@ class _DetailPaneState extends State<DetailPane> {
       IconButton(
         tooltip: t.close,
         icon: const Icon(CupertinoIcons.xmark, size: 13),
-        onPressed: () => widget.session.select(null),
+        onPressed: widget.session.closeDetail,
       ),
     ];
   }

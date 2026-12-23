@@ -109,7 +109,7 @@ class _RecordListState extends State<RecordList> {
   /// In a sorted list the row may have moved since it was chosen.
   int? get _rangeStart => (_anchorId == null ? null : s.indexOf(_anchorId!)) ?? _anchor ?? _index;
 
-  void _select(int index) {
+  void _select(int index, {bool open = false}) {
     final row = s.row(index);
     if (row == null) {
       // Far away and not loaded yet.
@@ -119,11 +119,20 @@ class _RecordListState extends State<RecordList> {
       return;
     }
     _setAnchor(index, row.id);
-    s.select(row.id, index: index);
+    s.select(row.id, index: index, open: open);
     _bring(index);
   }
 
-  void _tap(int index, Summary r) {
+  /// The last plain click: when, and on which request.
+  (Duration, int)? _click;
+
+  /// As long as systems usually wait for the second click. A recognizer for
+  /// double clicks would hold back the first one for as long.
+  static const _double = Duration(milliseconds: 500);
+
+  void _tap(int index, Summary r, [Duration? at]) {
+    final last = _click;
+    _click = null;
     widget.focus.requestFocus();
     final keys = HardwareKeyboard.instance;
     final add = defaultTargetPlatform == TargetPlatform.macOS ? keys.isMetaPressed : keys.isControlPressed;
@@ -137,8 +146,10 @@ class _RecordListState extends State<RecordList> {
       _setAnchor(index, r.id);
       _cursor = null;
     } else {
+      final second = at != null && last != null && last.$2 == r.id && at - last.$1 < _double;
+      if (at != null && !second) _click = (at, r.id);
       _cursor = null;
-      _select(index);
+      _select(index, open: second);
     }
   }
 
@@ -195,8 +206,19 @@ class _RecordListState extends State<RecordList> {
       }
       return KeyEventResult.handled;
     }
+    if ((e.logicalKey == LogicalKeyboardKey.enter || e.logicalKey == LogicalKeyboardKey.numpadEnter) &&
+        s.selected != null) {
+      s.select(s.selected, index: _index, open: true);
+      return KeyEventResult.handled;
+    }
     if (e.logicalKey == LogicalKeyboardKey.escape) {
-      s.picked.length > 1 && s.selected != null ? s.select(s.selected, index: _index) : s.select(null);
+      if (s.picked.length > 1 && s.selected != null) {
+        s.select(s.selected, index: _index);
+      } else if (s.detail != null) {
+        s.closeDetail();
+      } else {
+        s.select(null);
+      }
       _cursor = _anchor = _anchorId = null;
       return KeyEventResult.handled;
     }
@@ -299,22 +321,25 @@ class _RecordListState extends State<RecordList> {
           itemCount: s.total,
           itemBuilder: (context, i) {
             final r = s.row(i);
-            return r == null
-                ? const SizedBox()
-                : Memo(
-                    key: ValueKey(r.id),
-                    on: [i, r, s.picked.contains(r.id), r.id == _clicked, s.pathOf(r.app), columns, numbers],
-                    builder: () => _Row(
-                      record: r,
-                      columns: columns,
-                      numbers: numbers,
-                      appPath: s.pathOf(r.app),
-                      selected: s.picked.contains(r.id),
-                      clicked: r.id == _clicked,
-                      onTap: () => _tap(i, r),
-                      onMenu: (at) => _openMenu(i, r, at),
-                    ),
-                  );
+            if (r == null) return const SizedBox();
+            bool chosen(int i) => i >= 0 && i < s.total && s.picked.contains(s.row(i)?.id);
+            final selected = chosen(i), above = selected && chosen(i - 1), below = selected && chosen(i + 1);
+            return Memo(
+              key: ValueKey(r.id),
+              on: [i, r, selected, above, below, r.id == _clicked, s.pathOf(r.app), columns, numbers],
+              builder: () => _Row(
+                record: r,
+                columns: columns,
+                numbers: numbers,
+                appPath: s.pathOf(r.app),
+                selected: selected,
+                above: above,
+                below: below,
+                clicked: r.id == _clicked,
+                onTap: ([at]) => _tap(i, r, at),
+                onMenu: (at) => _openMenu(i, r, at),
+              ),
+            );
           },
         ),
       ),
@@ -479,6 +504,8 @@ class _Row extends StatefulWidget {
     required this.numbers,
     required this.appPath,
     required this.selected,
+    required this.above,
+    required this.below,
     required this.clicked,
     required this.onTap,
     required this.onMenu,
@@ -490,9 +517,14 @@ class _Row extends StatefulWidget {
   final String appPath;
   final bool selected;
 
+  /// The next row on that side is chosen as well, so the two are joined.
+  final bool above, below;
+
   /// The open menu belongs to this row.
   final bool clicked;
-  final VoidCallback onTap;
+
+  /// With the time of the click, if it was one.
+  final void Function([Duration? at]) onTap;
   final ValueChanged<Offset> onMenu;
 
   @override
@@ -501,6 +533,7 @@ class _Row extends StatefulWidget {
 
 class _RowState extends State<_Row> {
   bool _hovered = false;
+  Duration? _pressed;
 
   @override
   Widget build(BuildContext context) {
@@ -553,105 +586,111 @@ class _RowState extends State<_Row> {
         if (r.changed) t.stateChanged,
         if (r.marked) t.markedOnes,
       ].where((w) => w.isNotEmpty).join(', '),
-      onTap: widget.onTap,
+      onTap: () => widget.onTap(),
       child: MouseRegion(
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (_) => widget.onTap(),
-          onSecondaryTapDown: (d) => widget.onMenu(d.globalPosition),
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(_Width.start, 0, _Width.end, 0),
-            decoration: BoxDecoration(
-              color: selected
-                  ? p.selection
-                  : _hovered
-                  ? p.hover
+        child: Listener(
+          onPointerDown: (e) => _pressed = e.timeStamp,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (_) => widget.onTap(_pressed),
+            onSecondaryTapDown: (d) => widget.onMenu(d.globalPosition),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(_Width.start, 0, _Width.end, 0),
+              decoration: BoxDecoration(
+                color: selected
+                    ? p.selection
+                    : _hovered
+                    ? p.hover
+                    : null,
+                borderRadius: BorderRadius.vertical(
+                  top: widget.above ? Radius.zero : Sizes.radius.topLeft,
+                  bottom: widget.below ? Radius.zero : Sizes.radius.bottomLeft,
+                ),
+              ),
+              foregroundDecoration: widget.clicked
+                  ? BoxDecoration(
+                      borderRadius: Sizes.radius,
+                      border: Border.all(color: p.faint),
+                    )
                   : null,
-              borderRadius: Sizes.radius,
-            ),
-            foregroundDecoration: widget.clicked
-                ? BoxDecoration(
-                    borderRadius: Sizes.radius,
-                    border: Border.all(color: p.faint),
-                  )
-                : null,
-            child: Row(
-              children: [
-                if (widget.columns.has(_Columns.size))
+              child: Row(
+                children: [
+                  if (widget.columns.has(_Columns.size))
+                    SizedBox(
+                      width: widget.numbers,
+                      child: Text('${r.id}', maxLines: 1, style: faint.merge(Type.figures)),
+                    ),
+                  r.method.isEmpty ? const SizedBox(width: MethodTag.width) : MethodTag(r.method),
+                  const SizedBox(width: 10),
                   SizedBox(
-                    width: widget.numbers,
-                    child: Text('${r.id}', maxLines: 1, style: faint.merge(Type.figures)),
+                    width: _Width.icon,
+                    child: format == null
+                        ? null
+                        : Align(
+                            alignment: Alignment.centerLeft,
+                            child: Tooltip(message: r.type.isEmpty ? 'WebSocket' : r.type, child: format),
+                          ),
                   ),
-                r.method.isEmpty ? const SizedBox(width: MethodTag.width) : MethodTag(r.method),
-                const SizedBox(width: 10),
-                SizedBox(
-                  width: _Width.icon,
-                  child: format == null
-                      ? null
-                      : Align(
-                          alignment: Alignment.centerLeft,
-                          child: Tooltip(message: r.type.isEmpty ? 'WebSocket' : r.type, child: format),
-                        ),
-                ),
-                SizedBox(
-                  width: _Width.status,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: r.status == 0 && failed && r.done
-                        ? Icon(CupertinoIcons.exclamationmark_circle, size: 14, color: status.color)
-                        : Text(r.status > 0 ? '${r.status}' : '', style: status),
+                  SizedBox(
+                    width: _Width.status,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: r.status == 0 && failed && r.done
+                          ? Icon(CupertinoIcons.exclamationmark_circle, size: 14, color: status.color)
+                          : Text(r.status > 0 ? '${r.status}' : '', style: status),
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: Text.rich(
-                    TextSpan(
-                      style: TextStyle(color: selected ? p.onSelection : p.ink),
-                      children: [
-                        TextSpan(
-                          text: r.url.substring(0, r.url.indexOf('://') + (r.url.contains('://') ? 3 : 1)),
-                          style: TextStyle(color: faint.color),
-                        ),
-                        TextSpan(text: host + (query < 0 ? path : path.substring(0, query))),
-                        if (query >= 0)
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(
+                        style: TextStyle(color: selected ? p.onSelection : p.ink),
+                        children: [
                           TextSpan(
-                            text: path.substring(query),
+                            text: r.url.substring(0, r.url.indexOf('://') + (r.url.contains('://') ? 3 : 1)),
                             style: TextStyle(color: faint.color),
                           ),
-                      ],
+                          TextSpan(text: host + (query < 0 ? path : path.substring(0, query))),
+                          if (query >= 0)
+                            TextSpan(
+                              text: path.substring(query),
+                              style: TextStyle(color: faint.color),
+                            ),
+                        ],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
-                if (r.held) sign(CupertinoIcons.pause_circle_fill),
-                if (r.changed) sign(CupertinoIcons.slider_horizontal_3),
-                if (r.marked) sign(CupertinoIcons.bookmark_fill),
-                // Requests of other devices have no program.
-                Container(
-                  width: broad ? _Width.app : _Width.appIcon,
-                  padding: const EdgeInsets.only(left: _Width.gap),
-                  child: r.app.isEmpty
-                      ? null
-                      : Row(
-                          children: [
-                            Tooltip(message: r.app, child: AppIcon(widget.appPath, size: 14)),
-                            if (broad) ...[
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(r.app, maxLines: 1, overflow: TextOverflow.ellipsis, style: faint),
-                              ),
+                  if (r.held) sign(CupertinoIcons.pause_circle_fill),
+                  if (r.changed) sign(CupertinoIcons.slider_horizontal_3),
+                  if (r.marked) sign(CupertinoIcons.bookmark_fill),
+                  // Requests of other devices have no program.
+                  Container(
+                    width: broad ? _Width.app : _Width.appIcon,
+                    padding: const EdgeInsets.only(left: _Width.gap),
+                    child: r.app.isEmpty
+                        ? null
+                        : Row(
+                            children: [
+                              Tooltip(message: r.app, child: AppIcon(widget.appPath, size: 14)),
+                              if (broad) ...[
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(r.app, maxLines: 1, overflow: TextOverflow.ellipsis, style: faint),
+                                ),
+                              ],
                             ],
-                          ],
-                        ),
-                ),
-                if (widget.columns.has(_Columns.server))
-                  column(_Width.server, r.via ? t.viaUpstream : _address(r.server), style: faint.merge(Type.figures)),
-                if (widget.columns.has(_Columns.size))
-                  column(_Width.size, event ? '' : formatSize(r.size), figure: true),
-                column(_Width.time, event ? '' : time, figure: true, style: timeStyle),
-              ],
+                          ),
+                  ),
+                  if (widget.columns.has(_Columns.server))
+                    column(_Width.server, r.via ? t.viaUpstream : _address(r.server), style: faint.merge(Type.figures)),
+                  if (widget.columns.has(_Columns.size))
+                    column(_Width.size, event ? '' : formatSize(r.size), figure: true),
+                  column(_Width.time, event ? '' : time, figure: true, style: timeStyle),
+                ],
+              ),
             ),
           ),
         ),

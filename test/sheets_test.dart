@@ -14,7 +14,7 @@ void main() {
   Future<FakeSession> open(WidgetTester tester, int id, [Locale locale = const Locale('en'), Size size = wide]) async {
     final s = FakeSession([for (var i = 1; i <= 5; i++) record(i, 200)]);
     await pump(tester, s, locale, Brightness.light, size);
-    s.select(id);
+    s.select(id, open: true);
     await tester.pumpAndSettle();
     return s;
   }
@@ -23,7 +23,7 @@ void main() {
     testWidgets('details and dialogs fit the smallest window in $locale', (tester) async {
       final s = await open(tester, 1, locale, const Size(960, 480));
       for (final id in [2, 3, 4, 5, 1]) {
-        s.select(id);
+        s.select(id, open: true);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: 'record $id');
       }
@@ -159,7 +159,7 @@ void main() {
     );
     await tester.ensureVisible(find.text('Response body'));
     await tester.tap(find.text('Response body'));
-    s.select(4);
+    s.select(4, open: true);
     await tester.pumpAndSettle();
     expect(find.textContaining('message 0'), findsNothing, reason: 'the choice of the raw response is kept');
     await tester.tap(find.text('Messages'));
@@ -241,7 +241,7 @@ void main() {
   testWidgets('a record whose body is gone still shows its headers', (tester) async {
     final s = await open(tester, 2);
     s.fake.evicted = true;
-    s.select(1);
+    s.select(1, open: true);
     await tester.pumpAndSettle();
     expect(find.text('this body was removed'), findsOneWidget);
     await tester.tap(find.textContaining(RegExp(r'^Response headers \d+$')).last);

@@ -156,7 +156,7 @@ class _ComposeState extends State<_Compose> {
         http1: d?.proto.startsWith('HTTP/1') ?? false,
       );
       if (!mounted) return;
-      widget.session.select(id);
+      widget.session.select(id, open: true); // the answer is what one waits for
       closeSheet(context);
     } on EngineError catch (e) {
       if (mounted) setState(() => _error = e.message);

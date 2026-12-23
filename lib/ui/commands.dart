@@ -90,6 +90,7 @@ Future<void> showShortcuts(BuildContext context) => showDialog<void>(
       for (final c in Command.values) (c.keys, _name(t, c)),
       (mac ? '⌘1 – ⌘9' : 'Ctrl+1 – 9', t.tabsKey),
       ('↑ ↓', t.moveKey),
+      (t.openKeys, t.openKey),
       (mac ? '⇧ / ⌘' : 'Shift / Ctrl', t.pickKey),
       ('Esc', t.escapeKey),
     ];

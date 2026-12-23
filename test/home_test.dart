@@ -57,7 +57,7 @@ void main() {
         await pump(tester, s, locale, b, const Size(960, 480));
         expect(find.textContaining('/v1/items/'), findsNWidgets(4));
       }
-      s.select(1); // the detail opens; without an engine it stays empty
+      s.select(1, open: true); // the detail opens; without an engine it stays empty
       await tester.pump();
       expect(tester.takeException(), isNull);
       final empty = FakeSession([]);
@@ -116,6 +116,9 @@ void main() {
     expect(full, greaterThan(1200));
     expect(find.text('Safari'), findsWidgets);
     await tester.tap(row);
+    await tester.pump();
+    expect(find.byType(DetailPane), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(find.byType(DetailPane), findsOneWidget);
     expect(tester.getSize(list).width, lessThan(full * .7));
@@ -211,6 +214,31 @@ void main() {
     await tester.pump();
     expect(s.selected, isNotNull);
     handle.dispose();
+    s.prefs.saveNow();
+  });
+
+  testWidgets('chosen rows next to each other look like one block', (tester) async {
+    final s = FakeSession([for (var id = 1; id <= 6; id++) record(id, 200)])
+      ..selected = 1
+      ..selectedIndex = 0
+      ..picked = {1, 2, 3, 5};
+    await pump(tester, s, const Locale('en'), Brightness.dark, const Size(1280, 700));
+    BorderRadius corners(int id) {
+      final box = find.ancestor(of: find.text('$id'), matching: find.byType(Container)).first;
+      return (tester.widget<Container>(box).decoration! as BoxDecoration).borderRadius! as BorderRadius;
+    }
+
+    const r = Radius.circular(6);
+    expect(Sizes.radius, const BorderRadius.all(r));
+    expect(corners(1), const BorderRadius.vertical(top: r));
+    expect(corners(2), BorderRadius.zero);
+    expect(corners(3), const BorderRadius.vertical(bottom: r));
+    expect(corners(5), Sizes.radius);
+    // The row above changes with its neighbour.
+    s.toggle(2, 1);
+    await tester.pump();
+    expect(corners(1), Sizes.radius);
+    expect(corners(3), Sizes.radius);
     s.prefs.saveNow();
   });
 
@@ -477,7 +505,7 @@ void main() {
       s.filtering = true;
       s.setConditions([for (final f in FilterField.values) Condition(value: 'x').about(f)]);
       await pump(tester, s, locale, Brightness.dark, const Size(960, 480));
-      s.select(1, index: 0);
+      s.select(1, index: 0, open: true);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     }
@@ -506,6 +534,60 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('only a double click opens the detail', (tester) async {
+    final s = await list(tester, 20);
+    final detail = find.byType(DetailPane);
+    Future<void> click(int id, int ms) async {
+      final g = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await g.down(tester.getCenter(row(id)), timeStamp: Duration(milliseconds: ms));
+      await g.up(timeStamp: Duration(milliseconds: ms + 20));
+      await g.removePointer();
+      await tester.pumpAndSettle();
+    }
+
+    await click(3, 1000);
+    expect(s.selected, 3);
+    await click(3, 3000); // too late for a double click
+    await click(4, 3200); // another row
+    await hold(tester, LogicalKeyboardKey.shift, () => click(6, 5000));
+    await hold(tester, LogicalKeyboardKey.control, () => click(8, 7000));
+    await hold(tester, LogicalKeyboardKey.control, () => click(8, 7100));
+    await hold(tester, LogicalKeyboardKey.control, () => click(9, 9000));
+    expect(s.picked, {4, 5, 6, 9});
+    expect(detail, findsNothing);
+
+    await click(5, 11000);
+    await click(5, 11200);
+    expect(tester.widget<DetailPane>(detail).id, 5);
+    // An open one follows the choice.
+    await click(7, 13000);
+    expect(tester.widget<DetailPane>(detail).id, 7);
+
+    // Closing it keeps the choice, and the next click does not bring it back.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(detail, findsNothing);
+    expect(s.picked, {7});
+    await click(8, 15000);
+    expect(detail, findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(tester.widget<DetailPane>(detail).id, 8);
+    await tester.tap(find.descendant(of: detail, matching: tip('Close')));
+    await tester.pumpAndSettle();
+    expect(detail, findsNothing);
+    expect(s.picked, {8});
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    expect(s.picked, isEmpty);
+
+    // Nor does it come back after the list was cleared.
+    await click(8, 17000);
+    await click(8, 17100);
+    s.clear();
+    await click(9, 19000);
+    expect(detail, findsNothing);
   });
 
   testWidgets('a slow range does not replace a newer choice', (tester) async {
@@ -561,7 +643,7 @@ void main() {
       ..prefs.sources = true;
     await pump(tester, s, const Locale('en'), Brightness.light, const Size(960, 600));
     await tester.pumpAndSettle();
-    s.select(1, index: 0);
+    s.select(1, index: 0, open: true);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.byType(RecordList), findsOneWidget);

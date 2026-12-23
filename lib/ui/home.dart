@@ -167,9 +167,9 @@ class _HomeState extends State<Home> {
         final broad = max(_narrow, room - _list - _detail - 2 * Sizes.gap);
         final sidebar = prefs.sidebar.clamp(_narrow, min(broad, 400.0)).toDouble();
         final left = room - (prefs.sources ? sidebar + Sizes.gap : 0);
-        // Without a request to show, the list has all the room. It stays the
+        // Without a detail to show, the list has all the room. It stays the
         // same widget, so that it keeps its place when one is opened.
-        final open = s.selected;
+        final open = s.detail;
         final list = (left * prefs.share).clamp(_list, max(_list, left - _detail - Sizes.gap)).toDouble();
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,

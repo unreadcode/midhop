@@ -292,7 +292,9 @@
   "tabsKey": "Switch the view of a request",
   "moveKey": "Move through the list",
   "pickKey": "With a click: choose several requests",
-  "escapeKey": "Close the request",
+  "openKeys": "Enter / Double-click",
+  "openKey": "Open the request",
+  "escapeKey": "Close the request, or choose none",
   "requestCount": "{count, plural, =1{1 request} other{{count} requests}}",
   "@requestCount": {
     "placeholders": {

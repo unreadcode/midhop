@@ -130,8 +130,14 @@ class EngineSession extends ChangeNotifier {
   List<Held> held = const [];
   int _heldAt = 0;
 
-  /// The request whose detail is open, and its row if the filter shows it.
+  /// The request chosen last, and its row if the filter shows it.
   int? selected, selectedIndex;
+
+  /// The detail is open. It shows [selected], whichever that is.
+  bool _opened = false;
+
+  /// The request whose detail is open.
+  int? get detail => _opened ? selected : null;
 
   /// All chosen requests, [selected] among them.
   Set<int> picked = const {};
@@ -401,11 +407,16 @@ class EngineSession extends ChangeNotifier {
     _choice++;
     selected = selectedIndex = null;
     picked = const {};
+    _opened = false;
   }
 
-  void select(int? id, {int? index}) {
+  /// Chooses one request, or none. Its detail opens if [open] says so, and an
+  /// open one goes on to it.
+  void select(int? id, {int? index, bool open = false}) {
+    final opened = _opened || open;
     _unselect();
     if (id != null) {
+      _opened = opened;
       selected = id;
       selectedIndex = index;
       picked = {id};
@@ -414,6 +425,12 @@ class EngineSession extends ChangeNotifier {
         unawaited(refresh()); // finds the row
       }
     }
+    _notify();
+  }
+
+  /// Closes the detail. The request stays chosen.
+  void closeDetail() {
+    _opened = false;
     _notify();
   }
 
@@ -426,6 +443,7 @@ class EngineSession extends ChangeNotifier {
       selectedIndex = index;
     } else if (selected == id) {
       selected = picked.isEmpty ? null : picked.last;
+      if (selected == null) _opened = false;
       selectedIndex = null;
       if (selected != null) unawaited(refresh()); // finds the row
     }
