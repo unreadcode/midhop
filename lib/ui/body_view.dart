@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import '../engine/client.dart';
 import '../engine/format.dart';
 import '../engine/models.dart';
+import '../engine/protobuf.dart';
 import '../l10n/app_localizations.dart';
 import 'commands.dart';
 import 'copy_button.dart';
@@ -114,19 +115,27 @@ class _BodyViewState extends State<BodyView> {
     _binary = !widget.raw && (widget.data.encoding.isNotEmpty || looksBinary(bytes));
     _form = widget.raw || widget.data.encoding.isNotEmpty || bytes.isEmpty ? null : parseForm(_contentType, bytes);
     _reading = null;
-    if (_binary) {
+    final message = !widget.raw && widget.data.encoding.isEmpty && mayBeProtobuf(_contentType);
+    if (_binary && !message) {
       _body = null;
     } else if (bytes.length < 200000) {
-      _show(TextBody(bytes));
+      _show(message ? _protobuf((_contentType, _messageEncoding, bytes)) : TextBody(bytes));
     } else {
       _reading = bytes;
-      unawaited(_readAside(bytes));
+      unawaited(_readAside(bytes, message: message));
     }
   }
 
+  static TextBody _protobuf((String, String, Uint8List) of) {
+    final (type, encoding, bytes) = of;
+    return TextBody(bytes, shown: readProtobuf(type, encoding, bytes));
+  }
+
   /// Reads a long body without holding up the window.
-  Future<void> _readAside(Uint8List bytes) async {
-    final body = await compute(TextBody.new, bytes);
+  Future<void> _readAside(Uint8List bytes, {required bool message}) async {
+    final body = message
+        ? await compute(_protobuf, (_contentType, _messageEncoding, bytes))
+        : await compute(TextBody.new, bytes);
     if (!mounted || _reading != bytes) return;
     setState(() {
       _reading = null;
@@ -211,12 +220,15 @@ class _BodyViewState extends State<BodyView> {
     _visible = visible;
   }
 
-  String get _contentType {
-    for (final (name, value) in parseHeaders(widget.header)) {
-      if (name.toLowerCase() == 'content-type') return value;
-    }
-    return '';
-  }
+  String get _contentType => contentType(widget.header);
+
+  /// What compresses the single messages of gRPC and Connect.
+  String get _messageEncoding =>
+      parseHeaders(widget.header)
+          .where((h) => const {'grpc-encoding', 'connect-content-encoding'}.contains(h.$1.toLowerCase()))
+          .firstOrNull
+          ?.$2 ??
+      '';
 
   bool get _image => RegExp('^image/(png|jpe?g|gif|webp|bmp)', caseSensitive: false).hasMatch(_contentType);
 

@@ -351,9 +351,14 @@ List<int> findAll(String text, String query, {int most = 10000}) => query.isEmpt
     ? const []
     : [for (final m in RegExp(RegExp.escape(query), caseSensitive: false).allMatches(text).take(most)) m.start];
 
-/// A body as text, and indented if it is JSON.
+/// A body as text, and indented if it is JSON. [shown] is JSON to show for a
+/// body that is not text.
 class TextBody {
-  TextBody(Uint8List bytes) : plain = Lines(utf8.decode(bytes, allowMalformed: true)) {
+  TextBody(Uint8List bytes, {String? shown}) : plain = Lines(utf8.decode(bytes, allowMalformed: true)) {
+    if (shown != null) {
+      if (indentJson(shown) case final text?) json = Lines(text, json: true);
+      return;
+    }
     final start = plain.text.trimLeft();
     if (!start.startsWith('{') && !start.startsWith('[')) return;
     if (indentJson(plain.text) case final text?) json = Lines(text, json: true);

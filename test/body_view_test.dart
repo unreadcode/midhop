@@ -12,8 +12,9 @@ import 'package:tapira/ui/palette.dart';
 
 final wrap = ValueNotifier(true);
 
-Future<void> show(WidgetTester tester, String text) async {
-  final bytes = utf8.encode(text);
+Future<void> show(WidgetTester tester, String text) => showBytes(tester, utf8.encode(text));
+
+Future<void> showBytes(WidgetTester tester, Uint8List bytes, {String header = ''}) async {
   await tester.pumpWidget(
     MaterialApp(
       theme: buildTheme(Brightness.light),
@@ -23,7 +24,7 @@ Future<void> show(WidgetTester tester, String text) async {
         body: BodyView(
           info: BodyInfo(size: bytes.length, stored: bytes.length),
           data: BodyData(bytes, ''),
-          header: '',
+          header: header,
           running: false,
           wrap: wrap,
         ),
@@ -45,6 +46,22 @@ void main() {
     await tester.tap(find.byIcon(CupertinoIcons.chevron_right));
     await tester.pump();
     expect(line('inner'), findsOneWidget);
+  });
+
+  testWidgets('messages of gRPC show their fields, and the bytes stay at hand', (tester) async {
+    const header = 'HTTP/2.0 200\ncontent-type: application/grpc\n';
+    await showBytes(tester, Uint8List.fromList([0, 0, 0, 0, 4, 0x12, 2, 104, 105]), header: header);
+    expect(line('"2": "hi"'), findsOneWidget);
+    expect(find.text('Text'), findsNothing);
+    await tester.tap(find.text('Hex'));
+    await tester.pumpAndSettle();
+    expect(line('"2"'), findsNothing);
+    expect(find.text('0000'), findsOneWidget);
+    // Not what the type says: only the bytes.
+    await showBytes(tester, Uint8List.fromList([9, 0, 0, 0, 1, 255]), header: header);
+    await tester.pumpAndSettle();
+    expect(find.text('Formatted'), findsNothing);
+    expect(find.text('0000'), findsOneWidget);
   });
 
   testWidgets('lines of bytes are as long as there is room', (tester) async {
