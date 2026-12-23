@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart' hide Summary;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/services.dart';
 
 import '../engine/format.dart';
@@ -293,6 +294,8 @@ class _RecordListState extends State<RecordList> {
           controller: _scroll,
           padding: const EdgeInsets.all(_margin),
           itemExtent: _rowHeight,
+          // By default a jump builds about as many rows out of sight as in it.
+          scrollCacheExtent: const ScrollCacheExtent.pixels(2 * _rowHeight),
           itemCount: s.total,
           itemBuilder: (context, i) {
             final r = s.row(i);
@@ -531,13 +534,26 @@ class _RowState extends State<_Row> {
         style: style ?? (figure ? faint.merge(Type.figures) : faint),
       ),
     );
-    Widget sign(IconData icon, [String? label]) => Padding(
+    Widget sign(IconData icon) => Padding(
       padding: const EdgeInsets.only(left: 4),
-      child: Icon(icon, size: 12, color: selected ? p.onSelection : p.faint, semanticLabel: label),
+      child: Icon(icon, size: 12, color: selected ? p.onSelection : p.faint),
     );
     return Semantics(
       selected: selected,
       button: true,
+      // One node instead of one for each cell, which took a fifth of the time
+      // of a jump and had to be read piece by piece.
+      excludeSemantics: true,
+      label: [
+        r.method,
+        if (failed) t.failed else if (r.status > 0) '${r.status}',
+        r.url,
+        r.app,
+        if (!event) ...[formatSize(r.size), time],
+        if (r.changed) t.stateChanged,
+        if (r.marked) t.markedOnes,
+      ].where((w) => w.isNotEmpty).join(', '),
+      onTap: widget.onTap,
       child: MouseRegion(
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
@@ -584,12 +600,7 @@ class _RowState extends State<_Row> {
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: r.status == 0 && failed && r.done
-                        ? Icon(
-                            CupertinoIcons.exclamationmark_circle,
-                            size: 14,
-                            color: status.color,
-                            semanticLabel: t.failed,
-                          )
+                        ? Icon(CupertinoIcons.exclamationmark_circle, size: 14, color: status.color)
                         : Text(r.status > 0 ? '${r.status}' : '', style: status),
                   ),
                 ),
@@ -615,8 +626,8 @@ class _RowState extends State<_Row> {
                   ),
                 ),
                 if (r.held) sign(CupertinoIcons.pause_circle_fill),
-                if (r.changed) sign(CupertinoIcons.slider_horizontal_3, t.stateChanged),
-                if (r.marked) sign(CupertinoIcons.bookmark_fill, t.markedOnes),
+                if (r.changed) sign(CupertinoIcons.slider_horizontal_3),
+                if (r.marked) sign(CupertinoIcons.bookmark_fill),
                 // Requests of other devices have no program.
                 Container(
                   width: broad ? _Width.app : _Width.appIcon,

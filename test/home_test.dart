@@ -15,6 +15,7 @@ import 'package:shunt/ui/address_menu.dart';
 import 'package:shunt/ui/list_head.dart';
 import 'package:shunt/ui/method_tag.dart';
 import 'package:shunt/ui/filter_form.dart';
+import 'package:shunt/ui/palette.dart';
 import 'package:shunt/ui/rail.dart';
 import 'package:shunt/ui/record_list.dart';
 import 'package:shunt/ui/sidebar.dart';
@@ -190,6 +191,26 @@ void main() {
       expect(tag.left - number.right, greaterThanOrEqualTo(0));
       expect(tag.left - number.left - wide.getMaxIntrinsicWidth(double.infinity), greaterThanOrEqualTo(8));
     }
+    s.prefs.saveNow();
+  });
+
+  testWidgets('a jump builds few rows out of sight, and a row reads as one', (tester) async {
+    final handle = tester.ensureSemantics();
+    final s = FakeSession([for (var id = 1; id <= 200; id++) record(id, 200)]);
+    await pump(tester, s, const Locale('en'), Brightness.light, const Size(1280, 700));
+    final list = find.descendant(of: find.byType(RecordList), matching: find.byType(ListView));
+    final built = find.descendant(of: list, matching: find.byType(MethodTag, skipOffstage: false), skipOffstage: false);
+    final pos = tester.widget<ListView>(list).controller!.position;
+    pos.jumpTo(pos.maxScrollExtent / 2);
+    await tester.pump();
+    final most = tester.getSize(list).height / Sizes.row + 6;
+    expect(built.evaluate().length, lessThanOrEqualTo(most));
+    final row = find.semantics.byLabel(RegExp('GET, 200, '));
+    expect(row, findsWidgets);
+    tester.semantics.tap(row.first);
+    await tester.pump();
+    expect(s.selected, isNotNull);
+    handle.dispose();
     s.prefs.saveNow();
   });
 
