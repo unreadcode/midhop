@@ -374,5 +374,6 @@
   "deleteFavorite": "删除这条请求？",
   "favoriteUnfit": ".http 文件存不了这条请求，例如正文里有以 ### 开头的行。",
   "favoriteChanged": "文件刚被改动过，请重新打开。",
-  "favoriteMissing": "这些变量没有值：{names}。请在文件里定义，例如 @name = value。"
+  "favoriteMissing": "这些变量没有值：{names}。请在文件里定义，例如 @name = value。",
+  "morePaths": "还有 {count} 项"
 }

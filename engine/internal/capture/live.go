@@ -145,6 +145,7 @@ type Filter struct {
 	Terms []Term // all must hold, see Compile
 	Only  string // names of kinds with commas between them, or empty
 	Host  string // with the port, as Groups returns it, or empty
+	Path  string // with everything below it, or empty; only with a host
 	App   string // the name of a program, or empty
 
 	// Marked selects marked records only, whatever After says: a mark is how
@@ -268,6 +269,7 @@ type HostCount struct {
 
 	// Alone means that some of them came from no known program.
 	Alone bool `json:"alone,omitempty"`
+	More  bool `json:"more,omitempty"` // there are paths below it, not told for those of a program
 }
 
 // AppCount is how many records came from one program, and where they went.
@@ -288,13 +290,18 @@ type Groups struct {
 	// Bytes is the size of the responses that the filter's host and program
 	// leave.
 	Bytes int64
+
+	// Levels are the parts of the paths that were asked for, by host and path.
+	Levels map[string]Level
 }
 
 // Groups counts the matching records by program and by host. Each count tells
 // what choosing that entry would show, so the host and the program that the
 // filter names do not matter. The order is alphabetical, so that the lists do
-// not jump around while requests arrive.
-func (s *Store) Groups(f Filter) (g Groups) {
+// not jump around while requests arrive. open names the hosts and paths, such as
+// "a.test/v1", whose next level is counted, too.
+func (s *Store) Groups(f Filter, open ...string) (g Groups) {
+	paths := newTree(open)
 	type app struct {
 		AppCount
 		hosts map[string]*HostCount
@@ -329,10 +336,12 @@ func (s *Store) Groups(f Filter) (g Groups) {
 		}
 		g.Total++
 		host := hostOf(sum.URL)
-		if (f.Host == "" || f.Host == host) && (f.App == "" || f.App == sum.App) {
+		if f.holds(sum, host) {
 			g.Bytes += sum.RespSize
 		}
-		h := count(byHost, host)
+		h, at := count(byHost, host), steps(sum.URL)
+		h.More = h.More || at != ""
+		paths.add(host, at)
 		if sum.App == "" {
 			h.Alone = true
 			return
@@ -353,6 +362,7 @@ func (s *Store) Groups(f Filter) (g Groups) {
 	slices.SortFunc(g.Apps, func(a, b AppCount) int {
 		return cmp.Or(strings.Compare(strings.ToLower(a.App), strings.ToLower(b.App)), strings.Compare(a.App, b.App))
 	})
+	g.Levels = paths.levels()
 	return g
 }
 
@@ -391,7 +401,7 @@ func (s *Store) each(f Filter, visit func(sum *Summary, marked bool)) (searching
 // chosen visits all that match.
 func (s *Store) chosen(f Filter, visit func(sum *Summary, marked bool)) bool {
 	return s.each(f, func(sum *Summary, mark bool) {
-		if (f.Host == "" || hostOf(sum.URL) == f.Host) && (f.App == "" || sum.App == f.App) {
+		if f.holds(sum, hostOf(sum.URL)) {
 			visit(sum, mark)
 		}
 	})

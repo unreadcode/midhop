@@ -83,6 +83,12 @@ void main() {
       expect(session.groups.total, 1, reason: 'the sidebar counts what the filter lets through');
       expect(session.groups.hosts.single.name, '127.0.0.1:${server.port}');
 
+      final host = session.groups.hosts.single.name;
+      session.fold(host);
+      await until(() => session.groups.levels[host]?.paths.single.name == 'bad');
+      session.setFilter(Filter(host: host, path: '/a'));
+      await until(() => session.total == 1 && session.groups.levels[host]!.paths.length == 3);
+
       // A mistake is explained, and the rows stay.
       session
         ..setFilter(const Filter())

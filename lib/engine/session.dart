@@ -29,7 +29,7 @@ class EngineSession extends ChangeNotifier {
   /// The file with the requests that the user keeps.
   String get favorites => '${_launcher.directory}${Platform.pathSeparator}favorites.http';
 
-  static const protocol = 11;
+  static const protocol = 12;
   static const pageSize = 100;
   static const _maxPages = 40;
 
@@ -132,6 +132,23 @@ class EngineSession extends ChangeNotifier {
   /// The hosts and programs behind the requests that the filter lets through.
   Groups groups = const Groups();
   (int, Filter)? _groupsAt; // what they were counted at
+
+  /// The hosts and paths that are open in the tree, such as "a.test/v1". The
+  /// oldest close by themselves, because each has to be counted. A change makes
+  /// a new set.
+  Set<String> opened = const {};
+  static const _mostOpened = 100;
+
+  /// Opens a host or a path, or closes it.
+  void fold(String at) {
+    final now = {...opened};
+    if (!now.remove(at)) now.add(at);
+    if (now.length > _mostOpened) now.remove(now.first);
+    opened = now;
+    _groupsAt = null;
+    _notify();
+    unawaited(refresh());
+  }
 
   /// The messages that wait at breakpoints, oldest first.
   List<Held> held = const [];
@@ -518,7 +535,7 @@ class EngineSession extends ChangeNotifier {
       // Scrolling does not change the groups.
       final at = (tick, wanted);
       if (at != _groupsAt) {
-        final counts = await client.groups(wanted);
+        final counts = await client.groups(wanted, open: opened);
         if (client != _client || wanted != filter) return;
         if (counts != groups) groups = counts;
         _learnNames(counts, wanted.where.isEmpty && !wanted.marked && wanted.only.isEmpty);

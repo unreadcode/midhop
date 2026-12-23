@@ -374,5 +374,6 @@
   "deleteFavorite": "刪除這個請求？",
   "favoriteUnfit": ".http 檔案存不了這個請求，例如內容裡有以 ### 開頭的行。",
   "favoriteChanged": "檔案剛被更動過，請重新開啟。",
-  "favoriteMissing": "這些變數沒有值：{names}。請在檔案裡定義，例如 @name = value。"
+  "favoriteMissing": "這些變數沒有值：{names}。請在檔案裡定義，例如 @name = value。",
+  "morePaths": "還有 {count} 項"
 }

@@ -22,7 +22,7 @@ import (
 )
 
 // Protocol is raised when a change would confuse an older UI.
-const Protocol = 11
+const Protocol = 12
 
 // Path returns the socket file.
 func Path(dir string) string { return filepath.Join(dir, "control.sock") }
@@ -342,7 +342,7 @@ func filter(r *http.Request, after int64) (f capture.Filter, err error) {
 		return f, err
 	}
 	return capture.Filter{
-		After: after, Terms: terms, Only: q.Get("only"), Host: q.Get("host"), App: q.Get("app"),
+		After: after, Terms: terms, Only: q.Get("only"), Host: q.Get("host"), Path: q.Get("path"), App: q.Get("app"),
 		Marked: q.Get("marked") == "1", Sort: q.Get("sort"),
 	}, nil
 }
@@ -358,8 +358,19 @@ func (e *Engine) groups(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, err)
 		return
 	}
-	g := e.Store.Groups(f)
-	send(w, map[string]any{"total": g.Total, "marked": g.Marked, "hosts": g.Hosts, "apps": g.Apps, "bytes": g.Bytes})
+	var open []string
+	if s := r.URL.Query().Get("open"); s != "" {
+		if err := json.Unmarshal([]byte(s), &open); err != nil {
+			fail(w, http.StatusBadRequest, err)
+			return
+		}
+	}
+	g := e.Store.Groups(f, open...)
+	out := map[string]any{"total": g.Total, "marked": g.Marked, "hosts": g.Hosts, "apps": g.Apps, "bytes": g.Bytes}
+	if len(open) > 0 {
+		out["levels"] = g.Levels
+	}
+	send(w, out)
 }
 
 func (e *Engine) find(w http.ResponseWriter, r *http.Request) (rec capture.Record, done, ok bool) {

@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -509,7 +509,7 @@ class Page {
 
 /// How many requests went to one host or came from one program.
 class Group {
-  Group(this.name, this.count, {this.path = '', this.hosts = const [], this.alone = false});
+  Group(this.name, this.count, {this.path = '', this.hosts = const [], this.alone = false, this.more = false});
   final String name;
   final int count;
 
@@ -522,6 +522,9 @@ class Group {
   /// Whether some of the requests to a host came from no known program.
   final bool alone;
 
+  /// Whether a host or a path has paths below it.
+  final bool more;
+
   @override
   bool operator ==(Object other) =>
       other is Group &&
@@ -529,20 +532,44 @@ class Group {
       other.count == count &&
       other.path == path &&
       other.alone == alone &&
+      other.more == more &&
       listEquals(other.hosts, hosts);
 
   @override
   int get hashCode => Object.hash(name, count, path);
 }
 
+/// What is directly below a host or a path, and how many more there are.
+class Level {
+  const Level(this.paths, [this.rest = 0]);
+  final List<Group> paths;
+  final int rest;
+
+  @override
+  bool operator ==(Object other) => other is Level && other.rest == rest && listEquals(other.paths, paths);
+
+  @override
+  int get hashCode => Object.hash(paths.length, rest);
+}
+
 class Groups {
-  const Groups({this.total = 0, this.marked = 0, this.bytes = 0, this.hosts = const [], this.apps = const []});
+  const Groups({
+    this.total = 0,
+    this.marked = 0,
+    this.bytes = 0,
+    this.hosts = const [],
+    this.apps = const [],
+    this.levels = const {},
+  });
   final int total, marked;
 
   /// The size of all responses in the list.
   final int bytes;
   final List<Group> hosts;
   final List<Group> apps;
+
+  /// The open hosts and paths, such as "a.test/v1".
+  final Map<String, Level> levels;
 
   @override
   bool operator ==(Object other) =>
@@ -551,7 +578,8 @@ class Groups {
       other.marked == marked &&
       other.bytes == bytes &&
       listEquals(other.hosts, hosts) &&
-      listEquals(other.apps, apps);
+      listEquals(other.apps, apps) &&
+      mapEquals(other.levels, levels);
 
   @override
   int get hashCode => Object.hash(total, marked, hosts.length, apps.length);
@@ -571,6 +599,7 @@ class Filter {
     this.where = const [],
     this.only = '',
     this.host = '',
+    this.path = '',
     this.app = '',
     this.after = 0,
     this.marked = false,
@@ -585,6 +614,9 @@ class Filter {
 
   /// With the port, or empty.
   final String host;
+
+  /// A path on [host] with everything below it, or empty.
+  final String path;
 
   /// The name of a program, or empty.
   final String app;
@@ -603,18 +635,20 @@ class Filter {
   bool operator ==(Object other) =>
       other is Filter &&
       listEquals(other.where, where) &&
-      (other.only, other.host, other.app, other.after, other.marked, other.sort) ==
-          (only, host, app, after, marked, sort);
+      (other.only, other.host, other.path, other.app, other.after, other.marked, other.sort) ==
+          (only, host, path, app, after, marked, sort);
 
   @override
-  int get hashCode => Object.hash(where.length, only, host, app, after, marked, sort);
+  int get hashCode => Object.hash(where.length, only, host, path, app, after, marked, sort);
 
   bool get isActive => where.isNotEmpty || only.isNotEmpty || host.isNotEmpty || app.isNotEmpty || marked;
 
+  /// Another host drops the path.
   Filter copyWith({
     List<Condition>? where,
     String? only,
     String? host,
+    String? path,
     String? app,
     int? after,
     bool? marked,
@@ -623,6 +657,7 @@ class Filter {
     where: where ?? this.where,
     only: only ?? this.only,
     host: host ?? this.host,
+    path: path ?? (host == null ? this.path : ''),
     app: app ?? this.app,
     after: after ?? this.after,
     marked: marked ?? this.marked,

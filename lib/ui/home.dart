@@ -183,7 +183,7 @@ class _HomeState extends State<Home> {
               SizedBox(
                 width: sidebar,
                 child: Memo(
-                  on: [s.filter, s.groups],
+                  on: [s.filter, s.groups, s.opened],
                   builder: () => Sidebar(session: s, onDone: _focus.requestFocus),
                 ),
               ),

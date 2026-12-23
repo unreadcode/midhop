@@ -81,6 +81,7 @@ class EngineClient {
     if (filter.where.isNotEmpty) 'where': jsonEncode(filter.where),
     if (filter.only.isNotEmpty) 'only': filter.only,
     if (filter.host.isNotEmpty) 'host': filter.host,
+    if (filter.path.isNotEmpty) 'path': filter.path,
     if (filter.app.isNotEmpty) 'app': filter.app,
     if (filter.marked) 'marked': '1',
     if (filter.sort.isNotEmpty) 'sort': filter.sort,
@@ -108,8 +109,13 @@ class EngineClient {
 
   /// The matching requests by host and by program. Each list disregards the
   /// filter's own choice in it, and the total disregards both.
-  Future<Groups> groups(Filter filter) async {
-    final j = await _json('GET', _uri('/groups', _query(filter)));
+  ///
+  /// [open] names the hosts and paths of which the next level is wanted, too.
+  Future<Groups> groups(Filter filter, {Iterable<String> open = const []}) async {
+    final j = await _json(
+      'GET',
+      _uri('/groups', {..._query(filter), if (open.isNotEmpty) 'open': jsonEncode(open.toList())}),
+    );
     List<Group> read(Object? list, String name) => [
       for (final g in (list as List? ?? const []).cast<Map<String, dynamic>>())
         Group(
@@ -118,6 +124,7 @@ class EngineClient {
           path: g['path'] as String? ?? '',
           hosts: read(g['hosts'], 'host'),
           alone: g['alone'] as bool? ?? false,
+          more: g['more'] as bool? ?? false,
         ),
     ];
     return Groups(
@@ -126,6 +133,10 @@ class EngineClient {
       bytes: j['bytes'] as int? ?? 0,
       hosts: read(j['hosts'], 'host'),
       apps: read(j['apps'], 'app'),
+      levels: {
+        for (final MapEntry(:key, :value) in (j['levels'] as Map<String, dynamic>? ?? const {}).entries)
+          key: Level(read((value as Map)['paths'], 'name'), value['rest'] as int? ?? 0),
+      },
     );
   }
 

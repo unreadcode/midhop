@@ -639,5 +639,11 @@
     "placeholders": {
       "names": {"type": "String"}
     }
+  },
+  "morePaths": "{count} more",
+  "@morePaths": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
   }
 }

@@ -690,6 +690,61 @@ void main() {
     expect(s.selected, 1);
   });
 
+  testWidgets('a host opens into its paths, and one of them is chosen', (tester) async {
+    final s = await list(tester, 3);
+    s
+      ..groups = Groups(
+        total: 9,
+        hosts: [Group('a.test', 5, more: true), Group('b.test', 1)],
+        levels: {
+          'a.test': Level([Group('v1', 4, more: true), Group('%E4%BD%A0', 1)], 7),
+          'a.test/v1': Level([Group('items', 3)]),
+        },
+      )
+      ..setFilter(const Filter());
+    await sources(tester);
+    Finder fold(String name) => find.descendant(
+      of: find.ancestor(of: source(name), matching: find.byType(InkWell)).first,
+      matching: find.byWidgetPredicate((w) => w is Icon && (w.size == 9)),
+    );
+    expect(fold('b.test'), findsNothing, reason: 'nothing is below it');
+    expect(source('v1'), findsNothing);
+    await tester.tap(fold('a.test'));
+    await tester.pumpAndSettle();
+    expect(s.filter.host, '', reason: 'opening chooses nothing');
+    expect(source('你'), findsOneWidget);
+    expect(source('7 more'), findsOneWidget);
+    await tester.tap(fold('v1'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(source('items')).dx, greaterThan(tester.getTopLeft(source('v1')).dx));
+    await tester.tap(source('items'));
+    await tester.pumpAndSettle();
+    expect((s.filter.host, s.filter.path), ('a.test', '/v1/items'));
+
+    // The choice stays in view when what it is in closes.
+    await tester.tap(fold('a.test'));
+    await tester.pumpAndSettle();
+    expect(source('v1'), findsNothing);
+    await tester.tap(source('/v1/items'));
+    await tester.pumpAndSettle();
+    expect((s.filter.host, s.filter.path), ('', ''));
+
+    await tester.tap(fold('a.test'));
+    await tester.pumpAndSettle();
+    await tester.tap(source('items'));
+    await tester.tap(source('b.test'));
+    expect((s.filter.host, s.filter.path), ('b.test', ''), reason: 'a path belongs to its host');
+    await tester.tap(source('items'));
+    await tester.pumpAndSettle();
+    await tester.tap(source('v1'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hide /v1'));
+    await tester.pumpAndSettle();
+    expect((s.filter.host, s.filter.path), ('', ''));
+    expect(s.filter.where.single.value, '*://a.test/v1*');
+    s.prefs.saveNow();
+  });
+
   testWidgets('groups of sources close, and keep the chosen one in view', (tester) async {
     final s = await list(tester, 3);
     s

@@ -361,7 +361,7 @@ func TestGroups(t *testing.T) {
 		if want := []AppCount{{"A", "", 1, []HostCount{x}}, {"b", "", 2, []HostCount{x, y}}}; !reflect.DeepEqual(g.Apps, want) {
 			t.Errorf("%+v: %+v", c.f, g.Apps)
 		}
-		if want := []HostCount{{"x.test", 3, true}, y}; !slices.Equal(g.Hosts, want) || g.Total != 4 || g.Bytes != c.bytes {
+		if want := []HostCount{{"x.test", 3, true, true}, {"y.test", 1, false, true}}; !slices.Equal(g.Hosts, want) || g.Total != 4 || g.Bytes != c.bytes {
 			t.Errorf("%+v: %+v", c.f, g)
 		}
 	}
