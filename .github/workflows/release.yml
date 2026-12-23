@@ -81,7 +81,9 @@ jobs:
       - name: Put the engine into the app and sign it
         run: |
           APP=build/macos/Build/Products/Release/shunt.app
-          cp dist/shunt/shunt "$APP/Contents/Resources/shunt"
+          cp dist/shunt/shunt "$APP/Contents/Resources/shunt-engine"
+          # The same file under a second name, which is what a list of processes shows.
+          ln "$APP/Contents/Resources/shunt-engine" "$APP/Contents/Resources/shunt-guardian"
           mkdir "$APP/Contents/Resources/licenses"
           cp dist/shunt/LICENSE*.txt "$APP/Contents/Resources/licenses/"
           codesign --force --sign - --entitlements macos/Runner/Release.entitlements "$APP"
@@ -89,7 +91,7 @@ jobs:
       - name: Pack
         run: |
           mkdir stage
-          cp -R build/macos/Build/Products/Release/shunt.app stage/
+          ditto build/macos/Build/Products/Release/shunt.app stage/shunt.app # keeps the two names one file
           ln -s /Applications stage/Applications
           hdiutil create -volname shunt -srcfolder stage -format UDZO "dist/shunt-$GITHUB_REF_NAME-macos-${{ matrix.arch }}.dmg"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

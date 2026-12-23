@@ -159,3 +159,40 @@ func TestOneEnginePerDirectory(t *testing.T) {
 		t.Errorf("%d sessions are left after the user quit", n)
 	}
 }
+
+// The guardian runs under its own name where there is one that works.
+func TestGuardianName(t *testing.T) {
+	script := func(path, who string) {
+		body := "#!/bin/sh\necho " + who + " > \"$SHUNT_HOME/who\"\necho ready\ncat > /dev/null\n"
+		if who == "" {
+			body = "#!/bin/sh\nexit 1\n"
+		}
+		if err := os.WriteFile(path, []byte(body), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		name, want string
+		add        func(path string)
+	}{
+		{"named", "guardian", func(p string) { script(p, "guardian") }},
+		{"missing", "engine", func(string) {}},
+		{"broken", "engine", func(p string) { script(p, "") }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			exe := filepath.Join(dir, "shunt-engine")
+			script(exe, "engine")
+			c.add(filepath.Join(dir, "shunt-guardian"))
+			g, err := startGuardianBeside(exe, dir, "id")
+			if err != nil {
+				t.Fatal(err)
+			}
+			g.stop()
+			got, _ := os.ReadFile(filepath.Join(dir, "who"))
+			if strings.TrimSpace(string(got)) != c.want {
+				t.Errorf("ran %q, want %q", got, c.want)
+			}
+		})
+	}
+}

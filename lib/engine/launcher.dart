@@ -28,7 +28,8 @@ class EngineLauncher {
     if (custom != null && custom.isNotEmpty) return File(custom).existsSync() ? custom : null;
     final name = Platform.isWindows ? 'shunt.exe' : 'shunt';
     var dir = File(Platform.resolvedExecutable).parent;
-    final shipped = File('${dir.parent.path}/Resources/$name');
+    // Named differently from the app, to tell them apart in a list of processes.
+    final shipped = File('${dir.parent.path}/Resources/shunt-engine');
     if (Platform.isMacOS && shipped.existsSync()) return shipped.path;
     while (dir.path != dir.parent.path) {
       final built = File('${dir.path}/bin/$name');

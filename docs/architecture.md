@@ -55,7 +55,7 @@ CLI ─────────┼─ 本地 IPC（UDS / Named Pipe）─► 引
 
 **仓库布局：** 根目录是 UI 层（Flutter 工程，C 组开始时创建），引擎是其中的一个目录 `engine/`，为独立的 Go 模块，不依赖 UI 即可构建和测试。构建产物放在根目录的 `bin/`。
 
-- engine 与 guardian 是同一个 Go 二进制的不同子命令。
+- engine 与 guardian 是同一个 Go 二进制的不同子命令。在 macOS 应用包里它叫 `shunt-engine`，另有一个硬链接 `shunt-guardian`，便于在活动监视器里区分；后者缺失或启动失败时，由引擎自身的文件启动 guardian。命令行版本仍叫 `shunt`。
 - IPC 校验对端为同一系统用户。UI 按“视图 + 偏移量”取数据，不持有全量列表。详见 §3.9。
 
 ### 3.1 代理核

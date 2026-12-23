@@ -455,6 +455,22 @@ func startGuardian(dir, id string) (*guard, error) {
 	if err != nil {
 		return nil, err
 	}
+	return startGuardianBeside(exe, dir, id)
+}
+
+func startGuardianBeside(exe, dir, id string) (*guard, error) {
+	// The app has this program under a second name, so that a list of processes
+	// tells the two apart. Without it, or if it does not work, this one does.
+	named := filepath.Join(filepath.Dir(exe), "shunt-guardian"+filepath.Ext(exe))
+	if _, err := os.Stat(named); err == nil {
+		if g, err := startGuardianAt(named, dir, id); err == nil {
+			return g, nil
+		}
+	}
+	return startGuardianAt(exe, dir, id)
+}
+
+func startGuardianAt(exe, dir, id string) (*guard, error) {
 	c := exec.Command(exe, "guardian", id)
 	c.Env = append(os.Environ(), "SHUNT_HOME="+dir)
 	detach(c)
@@ -471,6 +487,8 @@ func startGuardian(dir, id string) (*guard, error) {
 	}
 	if _, err := bufio.NewReader(out).ReadString('\n'); err != nil {
 		in.Close()
+		_ = c.Process.Kill()
+		_ = c.Wait()
 		return nil, fmt.Errorf("guardian did not report ready: %w", err)
 	}
 	gone := make(chan struct{})
