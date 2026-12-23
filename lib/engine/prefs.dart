@@ -49,7 +49,7 @@ class Prefs {
   /// Whether long lines of a body go on below.
   final wrap = ValueNotifier(true);
 
-  /// The programs whose hosts are not shown.
+  /// The closed groups of the panel with the sources.
   Set<String> folded = {};
 
   /// Texts that were filtered by, the latest first.

@@ -130,7 +130,7 @@ void main() {
     await sources(tester);
     await tester.tap(source('api.example.com'));
     await tester.pump();
-    expect((s.filter.app, s.filter.host), ('Safari', 'api.example.com'));
+    expect((s.filter.app, s.filter.host), ('', 'api.example.com'));
     // Clearing the list removes the host, but not the way back.
     final groups = s.groups;
     s
@@ -153,7 +153,7 @@ void main() {
     s.prefs.saveNow();
   });
 
-  testWidgets('hosts without a program are sources of their own', (tester) async {
+  testWidgets('programs and hosts are two groups, and one of them is chosen', (tester) async {
     final s = FakeSession([record(1, 200)]);
     s.groups = Groups(
       total: 3,
@@ -164,9 +164,11 @@ void main() {
     );
     await pump(tester, s, const Locale('en'), Brightness.light, const Size(1280, 700));
     await sources(tester);
-    expect(source('api.example.com'), findsNWidgets(2));
+    expect(source('api.example.com'), findsOneWidget);
     expect(source('b.test'), findsOneWidget);
-    await tester.tap(source('api.example.com').last);
+    await tester.tap(source('Safari'));
+    await tester.pump();
+    await tester.tap(source('api.example.com'));
     expect((s.filter.app, s.filter.host), ('', 'api.example.com'));
     s.prefs.saveNow();
   });
@@ -549,43 +551,38 @@ void main() {
     expect(s.selected, 1);
   });
 
-  testWidgets('programs close, and keep the chosen host in view', (tester) async {
+  testWidgets('groups of sources close, and keep the chosen one in view', (tester) async {
     final s = await list(tester, 3);
     s
       ..groups = Groups(
         total: 3,
-        apps: [
-          Group('Safari', 3, hosts: [for (final h in 'abc'.split('')) Group('$h.test', 1)]),
-          Group('curl', 1, hosts: [Group('d.test', 1)]),
-        ],
+        hosts: [for (final h in 'abc'.split('')) Group('$h.test', 1)],
+        apps: [Group('Safari', 3)],
       )
       ..setFilter(const Filter());
     await sources(tester);
     await tester.tap(source('b.test'));
-    await tester.tap(find.bySemanticsLabel('Collapse').first);
+    await tester.tap(source('Host'));
     await tester.pump();
     expect(source('a.test'), findsNothing);
     expect(source('b.test'), findsOneWidget);
-    expect(source('d.test'), findsOneWidget, reason: 'the other program stays open');
-    expect(s.prefs.folded, {'Safari'});
+    expect(source('Safari'), findsOneWidget, reason: 'the other group stays open');
     expect(s.filter.host, 'b.test', reason: 'closing chooses nothing');
-    await tester.tap(find.bySemanticsLabel('Expand'));
+    await tester.tap(source('Host'));
     await tester.pump();
     expect(source('a.test'), findsOneWidget);
     s.prefs.saveNow();
   });
 
-  testWidgets('the search for a source looks into closed programs and leaves the list alone', (tester) async {
+  testWidgets('the search for a source looks into closed groups and leaves the list alone', (tester) async {
     final s = await list(tester, 3);
     s
       ..groups = Groups(
         total: 3,
-        apps: [
-          Group('Safari', 3, hosts: [Group('api.test', 2), Group('cdn.test', 1)]),
-          Group('curl', 1, hosts: [Group('d.test', 1)]),
-        ],
+        hosts: [Group('api.test', 2), Group('cdn.test', 1)],
+        apps: [Group('Safari', 3), Group('curl', 1)],
       )
-      ..prefs.folded = {'Safari'}
+      ..prefs.folded = {'hosts'}
       ..setFilter(const Filter());
     await sources(tester);
     await tester.tap(tip('Find an app or host'));
