@@ -5,10 +5,12 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../engine/client.dart';
+import '../engine/environments.dart';
 import '../engine/http_file.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
 import 'compose.dart';
+import 'environments.dart';
 import 'method_tag.dart';
 import 'palette.dart';
 import 'sheet.dart';
@@ -31,6 +33,7 @@ String? favoriteProblem(AppLocalizations t, Object e) => switch (e) {
   NotStorable() => t.favoriteUnfit,
   ChangedMeanwhile() => t.favoriteChanged,
   MissingVariables(:final names) => t.favoriteMissing(names.join(', ')),
+  BadEnvironments(:final path) => t.environmentsBad(path),
   FileSystemException(:final path, :final osError, :final message) => '${path ?? ''}: ${osError?.message ?? message}',
   FormatException() => t.notText,
   _ => null,
@@ -160,6 +163,7 @@ class _Favorites extends StatefulWidget {
 class _FavoritesState extends State<_Favorites> {
   final _query = TextEditingController();
   List<HttpSource>? _sources;
+  Set<String> _environments = {};
   String _error = '';
   bool _busy = false;
 
@@ -168,11 +172,13 @@ class _FavoritesState extends State<_Favorites> {
   @override
   void initState() {
     super.initState();
+    Environments.saved.addListener(_environmentsChanged);
     unawaited(_load());
   }
 
   @override
   void dispose() {
+    Environments.saved.removeListener(_environmentsChanged);
     _query.dispose();
     super.dispose();
   }
@@ -182,8 +188,14 @@ class _FavoritesState extends State<_Favorites> {
       HttpSource.load(_session.favorites, mayMiss: true),
       for (final path in _session.prefs.httpFiles) HttpSource.load(path),
     ]);
-    if (mounted) setState(() => _sources = sources);
+    if (!mounted) return;
+    _sources = sources;
+    _environmentsChanged();
   }
+
+  void _environmentsChanged() => setState(
+    () => _environments = {for (final s in _sources ?? const <HttpSource>[]) ...Environments.near(s.path).names},
+  );
 
   Future<void> _try(Future<void> Function() work) async {
     if (_busy) return;
@@ -206,7 +218,7 @@ class _FavoritesState extends State<_Favorites> {
   }
 
   Future<void> _send(HttpSource source, Saved r) => _try(() async {
-    final ready = await source.ready(r);
+    final ready = await source.ready(r, _session.prefs.environment.value);
     final id = await _session.connected.replay(
       method: ready.method,
       url: ready.url,
@@ -286,17 +298,27 @@ class _FavoritesState extends State<_Favorites> {
                 if (!none)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
-                    child: TextField(
-                      controller: _query,
-                      autofocus: true,
-                      style: Type.body,
-                      onChanged: (_) => setState(() {}),
-                      decoration: searchDecoration(
-                        p,
-                        hint: t.findFavorite,
-                        clearTip: t.clearFilter,
-                        onClear: query.isEmpty ? null : () => setState(_query.clear),
-                      ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _query,
+                            autofocus: true,
+                            style: Type.body,
+                            onChanged: (_) => setState(() {}),
+                            decoration: searchDecoration(
+                              p,
+                              hint: t.findFavorite,
+                              clearTip: t.clearFilter,
+                              onClear: query.isEmpty ? null : () => setState(_query.clear),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        EnvironmentChoice(session: _session, names: _environments),
+                        // With several files, each may have its own.
+                        if (sources.length == 1) EditEnvironments(session: _session, path: sources.single.path),
+                      ],
                     ),
                   ),
                 Expanded(
@@ -354,6 +376,7 @@ class _FavoritesState extends State<_Favorites> {
               ],
             ),
           ),
+          if (_sources!.length > 1 && source.error.isEmpty) EditEnvironments(session: _session, path: source.path),
           if (source.path != _session.favorites)
             IconButton(
               tooltip: t.closeHttpFile,

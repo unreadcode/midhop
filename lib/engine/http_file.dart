@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'environments.dart';
+
 /// A request in a .http file, as it is written there: with its variables.
 class Saved {
   const Saved({
@@ -210,14 +212,26 @@ class HttpFile {
   static final _use = RegExp(r'\{\{\s*([^{}]+?)\s*\}\}');
   static final _fromFile = RegExp(r'^<(@?)[ \t]+(\S[^\n]*)$');
 
-  /// Puts in the values of variables. Those without one stay, and go to
-  /// [missing].
-  String fill(String text, Set<String> missing, [int depth = 0]) => text.replaceAllMapped(_use, (m) {
-    final name = m[1]!;
-    if (name.startsWith(r'$')) {
-      if (_dynamic(name) case final value?) return value;
-    } else if (variables[name] case final value? when depth < 10) {
-      return fill(value, missing, depth + 1);
+  static final _shared = RegExp(r'^\$shared\s+(\S+)$');
+
+  /// Puts in the values of variables: from the environment that was [chosen],
+  /// else from the file, else from what is [shared] by all environments. Those
+  /// without one stay, and go to [missing]. To only [show] the text, the ones
+  /// that differ each time stay, too.
+  String fill(
+    String text,
+    Set<String> missing, {
+    Map<String, String> chosen = const {},
+    Map<String, String> shared = const {},
+    bool show = false,
+    int depth = 0,
+  }) => text.replaceAllMapped(_use, (m) {
+    final name = m[1]!, common = _shared.firstMatch(name)?[1];
+    final value = common != null ? shared[common] : chosen[name] ?? variables[name] ?? shared[name];
+    if (name.startsWith(r'$') && common == null) {
+      if (_dynamic(name) case final value?) return show ? m[0]! : value;
+    } else if (value != null && depth < 10) {
+      return fill(value, missing, chosen: chosen, shared: shared, show: show, depth: depth + 1);
     }
     missing.add(name);
     return m[0]!;
@@ -247,8 +261,14 @@ class HttpFile {
 
   /// The request as it is to be sent. [directory] is that of the file. In a
   /// body, a name without a value may well be meant literally.
-  Future<Saved> ready(Saved r, String directory) async {
+  Future<Saved> ready(
+    Saved r,
+    String directory, {
+    Map<String, String> chosen = const {},
+    Map<String, String> shared = const {},
+  }) async {
     final missing = <String>{};
+    String fill(String text, Set<String> missing) => this.fill(text, missing, chosen: chosen, shared: shared);
     final url = fill(r.url, missing), headers = fill(r.headers, missing);
     var body = r.body, literal = false;
     if (_fromFile.firstMatch(body) case final m?) {
@@ -290,7 +310,18 @@ class HttpSource {
     }
   }
 
-  Future<Saved> ready(Saved r) => file.ready(r, File(path).absolute.parent.path);
+  /// The request as it is to be sent, with the values that [environment] has
+  /// now. None is chosen if that is empty.
+  Future<Saved> ready(Saved r, [String environment = '']) async {
+    final all = Environments.near(path);
+    if (all.bad.isNotEmpty) throw BadEnvironments(all.bad);
+    return file.ready(
+      r,
+      File(path).absolute.parent.path,
+      chosen: environment.isEmpty ? const {} : all.values(environment),
+      shared: all.values(Environments.shared),
+    );
+  }
 
   /// Changes the file as it is now, not as it was when it was read. [old] is
   /// the request to replace, or to remove if [to] is null; without it, [to] is

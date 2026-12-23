@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tapira/ui/sheet.dart';
+
 import 'fakes.dart';
 
 void main() {
@@ -134,6 +136,74 @@ void main() {
     s.prefs.saveNow();
   });
 
+  testWidgets('an environment gives the variables their values', (tester) async {
+    own().writeAsStringSync('### Who\nGET {{host}}/me\nAuthorization: Bearer {{token}}\n');
+    final s = await open(tester);
+    await press(tester, LogicalKeyboardKey.keyB);
+    await tester.tap(tip('Edit environments'));
+    await tester.pumpAndSettle();
+    Finder hinted(String hint) =>
+        find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == hint, skipOffstage: false);
+    Future<void> tap(Finder f) async {
+      await tester.ensureVisible(f);
+      await tester.pumpAndSettle();
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.enterText(hinted('Name'), 'host');
+    await tester.enterText(hinted('Value'), 'http://localhost:3000');
+    await tap(find.text('Add a variable'));
+    await tester.enterText(hinted('Name').last, 'token');
+    await tester.enterText(hinted('Value').last, 'dev-token');
+    await tap(tip('Kept in the file that can be shared. Click to keep it private.').last);
+
+    // Another one starts with the same names.
+    await tap(tip('Add an environment'));
+    await tester.enterText(hinted('Value').first, 'https://api.test');
+    await tester.enterText(hinted('Value').last, 'live-token');
+    await tap(find.text('Save'));
+    expect(find.text('An environment has no name.'), findsOneWidget);
+    await tester.enterText(
+      find
+          .descendant(
+            of: find.ancestor(of: find.text('Name'), matching: find.byType(Field)),
+            matching: find.byType(TextField),
+          )
+          .first,
+      'prod',
+    );
+    await tap(find.text('Save'));
+    expect(find.text('Edit environments'), findsNothing);
+    expect(File('${home.path}/http-client.env.json').readAsStringSync(), isNot(contains('token')));
+    expect(File('${home.path}/http-client.private.env.json').readAsStringSync(), contains('live-token'));
+    expect(s.prefs.environment.value, 'prod', reason: 'the first ones are put to use');
+
+    await tester.tap(find.text('Who'));
+    await tester.pumpAndSettle();
+    expect(find.text('https://api.test/me'), findsOneWidget);
+    await tester.tap(find.text('prod').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, 'dev'));
+    await tester.pumpAndSettle();
+    expect(find.text('http://localhost:3000/me'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Send'));
+    await settle(tester);
+    expect(s.fake.sent.single['url'], 'http://localhost:3000/me');
+    expect(s.fake.sent.single['headers'], 'Authorization: Bearer dev-token');
+
+    // Removing the one in use leaves none.
+    await press(tester, LogicalKeyboardKey.keyB);
+    await tap(tip('Edit environments'));
+    await tap(find.text('Remove this environment'));
+    await tap(find.text('Save'));
+    expect(s.prefs.environment.value, isEmpty);
+    await tester.tap(tip('Send').last);
+    await settle(tester);
+    expect(find.textContaining('No value for: host, token.'), findsOneWidget);
+    s.prefs.saveNow();
+  });
+
   testWidgets('it fits into the smallest window in every language', (tester) async {
     own().writeAsStringSync('### ${'long ' * 40}\nGET https://a.test/${'x' * 300}\n');
     for (final locale in const [
@@ -146,6 +216,11 @@ void main() {
       await tester.tap(find.byIcon(CupertinoIcons.star));
       await settle(tester);
       expect(tester.takeException(), isNull);
+      await tester.tap(find.byIcon(CupertinoIcons.slider_horizontal_3).last);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byIcon(CupertinoIcons.xmark).last);
+      await tester.pumpAndSettle();
       await tester.tap(find.byIcon(CupertinoIcons.paperplane).first, warnIfMissed: false);
       await settle(tester);
       await tester.pumpWidget(const SizedBox());

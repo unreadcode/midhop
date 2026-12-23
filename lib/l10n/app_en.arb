@@ -642,7 +642,54 @@
   "deleteFavorite": "Delete this request?",
   "favoriteUnfit": "A .http file cannot hold this request, for example because a line of the body starts with ###.",
   "favoriteChanged": "The file was changed meanwhile. Open it again.",
-  "favoriteMissing": "No value for: {names}. Define it in the file, such as @name = value.",
+  "environment": "Environment",
+  "noEnvironment": "No environment",
+  "environments": "Environments",
+  "editEnvironments": "Edit environments",
+  "environmentsHelp": "Write {example} in a request, and it gets the value from the environment you choose.",
+  "@environmentsHelp": {
+    "placeholders": {
+      "example": {"type": "String"}
+    }
+  },
+  "allEnvironments": "All environments",
+  "allEnvironmentsHelp": "These values are used where an environment or the file has none of its own.",
+  "newEnvironment": "New environment",
+  "addEnvironment": "Add an environment",
+  "removeEnvironment": "Remove this environment",
+  "environmentName": "Name",
+  "environmentUnnamed": "An environment has no name.",
+  "nameTwice": "“{name}” is there twice.",
+  "@nameTwice": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "badVariable": "“{name}” cannot be the name of a variable. It must not be empty, start with $, or hold spaces or braces.",
+  "@badVariable": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "addVariable": "Add a variable",
+  "removeVariable": "Remove this variable",
+  "variableName": "Name",
+  "variableValue": "Value",
+  "variablePublic": "Kept in the file that can be shared. Click to keep it private.",
+  "variablePrivate": "Kept in the private file. Click to keep it with the others.",
+  "environmentFiles": "Values with a closed lock are kept as readable text in {file}. Leave that file out of Git. JetBrains editors use the same files.",
+  "@environmentFiles": {
+    "placeholders": {
+      "file": {"type": "String"}
+    }
+  },
+  "environmentsBad": "{path} cannot be read as JSON with environments. Correct it in an editor.",
+  "@environmentsBad": {
+    "placeholders": {
+      "path": {"type": "String"}
+    }
+  },
+  "favoriteMissing": "No value for: {names}. Set it in an environment, or in the file, such as @name = value.",
   "@favoriteMissing": {
     "placeholders": {
       "names": {"type": "String"}

@@ -7,11 +7,13 @@ import 'package:flutter/services.dart';
 
 import '../engine/client.dart';
 import '../engine/curl.dart';
+import '../engine/environments.dart';
 import '../engine/format.dart';
 import '../engine/http_file.dart';
 import '../engine/models.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
+import 'environments.dart';
 import 'favorites.dart';
 import 'palette.dart';
 import 'sheet.dart';
@@ -99,6 +101,7 @@ class _ComposeState extends State<_Compose> {
   /// Where the request is kept, and as what.
   late HttpSource? _source = widget.source;
   late Saved? _saved = widget.saved;
+  Environments? _environments;
 
   @override
   void initState() {
@@ -106,6 +109,9 @@ class _ComposeState extends State<_Compose> {
     for (final c in [_method, _url, _headers, _body]) {
       c.addListener(_typed);
     }
+    Environments.saved.addListener(_readEnvironments);
+    widget.session.prefs.environment.addListener(_readEnvironments);
+    _readEnvironments();
     if (widget.saved case final r?) {
       _method.text = r.method;
       _url.text = r.url;
@@ -124,15 +130,60 @@ class _ComposeState extends State<_Compose> {
 
   @override
   void dispose() {
+    Environments.saved.removeListener(_readEnvironments);
+    widget.session.prefs.environment.removeListener(_readEnvironments);
     for (final c in [_method, _url, _headers, _body]) {
       c.dispose();
     }
     super.dispose();
   }
 
-  /// For the button that saves.
+  /// For the button that saves, and the address with its values.
   void _typed() {
     if (mounted && _source != null) setState(() {});
+  }
+
+  void _readEnvironments() {
+    _environments = _source == null ? null : Environments.near(_source!.path);
+    _typed();
+  }
+
+  /// Which environment is in use, and what the address is with it.
+  Widget _environment(AppLocalizations t, Palette p, HttpSource source, Environments all) {
+    final missing = <String>{};
+    final url = source.file.fill(
+      _url.text.trim(),
+      missing,
+      chosen: all.values(widget.session.prefs.environment.value),
+      shared: all.values(Environments.shared),
+      show: true,
+    );
+    final (text, colour) = all.bad.isNotEmpty
+        ? (t.environmentsBad(all.bad), p.warning)
+        : missing.isNotEmpty
+        ? (t.favoriteMissing(missing.join(', ')), p.warning)
+        : (url == _url.text.trim() ? '' : url, p.faint);
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Tooltip(
+              message: text,
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Type.small.copyWith(color: colour),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          EnvironmentChoice(session: widget.session, names: all.names),
+          EditEnvironments(session: widget.session, path: source.path),
+        ],
+      ),
+    );
   }
 
   bool get _http1 => _saved?.http1 ?? widget.from?.proto.startsWith('HTTP/1') ?? false;
@@ -172,6 +223,7 @@ class _ComposeState extends State<_Compose> {
           orElse: () => now,
         );
       });
+      _readEnvironments();
     } on Exception catch (e) {
       final problem = favoriteProblem(t, e);
       if (problem == null) rethrow;
@@ -240,7 +292,10 @@ class _ComposeState extends State<_Compose> {
     }
     try {
       if (_source case final file?) {
-        final ready = await file.ready(Saved(url: url, headers: headers, body: body));
+        final ready = await file.ready(
+          Saved(url: url, headers: headers, body: body),
+          widget.session.prefs.environment.value,
+        );
         (url, headers, body) = (ready.url, ready.headers, ready.body);
       }
       final id = await widget.session.connected.replay(
@@ -324,6 +379,7 @@ class _ComposeState extends State<_Compose> {
                   ),
                 ],
               ),
+              if ((_source, _environments) case (final source?, final all?)) _environment(t, p, source, all),
               const SizedBox(height: 12),
               Expanded(
                 child: Field(
