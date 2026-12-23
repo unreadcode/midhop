@@ -560,6 +560,13 @@
       }
     }
   },
+  "reverse": "Reverse proxy",
+  "reverseHelp": "For programs that cannot use a proxy. What is sent to the port on this computer goes to the server and shows up in the list. Give the program http://127.0.0.1 with this port as its server address. No certificate is needed. While other devices may connect, they can use the port, too.",
+  "reversePort": "Port",
+  "reverseTo": "Server",
+  "copyReverse": "Copy the address for the program",
+  "addReverse": "Add a reverse proxy",
+  "removeReverse": "Remove this reverse proxy",
   "clientCerts": "Client certificates",
   "clientCertsHelp": "For servers that ask who you are (mTLS). Any program or device that goes through Tapira uses them. PEM files without a password; only their paths are kept. If a file changes, save again.",
   "clientCertHost": "Host, subdomains included",

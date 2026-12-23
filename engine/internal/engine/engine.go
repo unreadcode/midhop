@@ -75,7 +75,11 @@ type Engine struct {
 	pass  atomic.Pointer[[]string] // replaces Passthrough
 	certs atomic.Pointer[[]loadedCert]
 
-	sharing sync.Mutex // one call of Share at a time
+	sharing       sync.Mutex // one call of Share or SetReverse at a time
+	reverse       []Reverse  // guarded by sharing, as is the next
+	reverseFailed map[Reverse]error
+	reversed      map[string]*reversePort // by address; guarded by mu
+	fromReverse   sync.Map                // own addresses of connections made for them
 
 	probeMu sync.Mutex
 	probe   string
@@ -125,7 +129,8 @@ func (e *Engine) accept(ln net.Listener) {
 			time.Sleep(20 * time.Millisecond) // for example out of descriptors
 			continue
 		}
-		if !e.trackFrom(c, ln) {
+		base, ok := e.trackFrom(c, ln)
+		if !ok {
 			c.Close()
 			continue
 		}
@@ -133,7 +138,7 @@ func (e *Engine) accept(ln net.Listener) {
 		go func() {
 			defer e.wg.Done()
 			defer e.untrack(c)
-			e.serve(c)
+			e.serve(c, base)
 		}()
 	}
 }
@@ -187,6 +192,9 @@ func (e *Engine) Share(ip string) error {
 	}
 	for _, c := range cs {
 		c.Close()
+	}
+	for _, err := range e.applyReverse() {
+		e.Log.Print(err)
 	}
 	return nil
 }
@@ -262,15 +270,17 @@ func (e *Engine) track(c net.Conn) bool {
 }
 
 // trackFrom does the same for one that a listener accepted, unless that has
-// been closed since.
-func (e *Engine) trackFrom(c net.Conn, ln net.Listener) bool {
+// been closed since. It also returns the server that the listener stands for,
+// if it is not the proxy.
+func (e *Engine) trackFrom(c net.Conn, ln net.Listener) (base *url.URL, ok bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.down || ln != e.ln && ln != e.share {
-		return false
+	base = e.behind(ln)
+	if e.down || ln != e.ln && ln != e.share && base == nil {
+		return nil, false
 	}
 	e.conns[c] = ln
-	return true
+	return base, true
 }
 
 // enter registers a running handler that Close must wait for.
@@ -310,11 +320,16 @@ func (e *Engine) Close() {
 	for c := range e.conns {
 		cs = append(cs, c)
 	}
-	share := e.share
+	lns := []net.Listener{e.ln}
+	if e.share != nil {
+		lns = append(lns, e.share)
+	}
+	for _, p := range e.reversed {
+		lns = append(lns, p.ln)
+	}
 	e.mu.Unlock()
-	e.ln.Close()
-	if share != nil {
-		share.Close()
+	for _, ln := range lns {
+		ln.Close()
 	}
 	for _, c := range cs {
 		c.Close()
@@ -387,8 +402,8 @@ func (e *Engine) isProbe(host string) bool {
 	return true
 }
 
-func (e *Engine) serve(c net.Conn) {
-	s := &session{e: e, conn: c, br: bufio.NewReaderSize(c, maxHeader), client: c.RemoteAddr().String(), link: e.newLink(c)}
+func (e *Engine) serve(c net.Conn, base *url.URL) {
+	s := &session{e: e, conn: c, base: base, br: bufio.NewReaderSize(c, maxHeader), client: c.RemoteAddr().String(), link: e.newLink(c)}
 	if from, ok := c.RemoteAddr().(*net.TCPAddr); ok {
 		s.origin = e.procs.Find(from.AddrPort(), c.LocalAddr().(*net.TCPAddr).AddrPort())
 	}

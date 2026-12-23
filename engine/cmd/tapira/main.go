@@ -101,6 +101,7 @@ type options struct {
 	listen, upstream, upstreamCA, passthrough string
 	lan, system, managed                      bool
 	clientCerts                               []engine.ClientCert
+	reverse                                   []engine.Reverse
 }
 
 func parse(name string, args []string, defaults control.Settings) (options, []string, error) {
@@ -119,6 +120,11 @@ func parse(name string, args []string, defaults control.Settings) (options, []st
 		o.clientCerts = append(o.clientCerts, c)
 		return err
 	})
+	fs.Func("reverse", "port=https://api.example.com, a port of this machine that stands for that server; may be repeated", func(v string) error {
+		r, err := parseReverse(v)
+		o.reverse = append(o.reverse, r)
+		return err
+	})
 	fs.BoolVar(&o.lan, "lan", false, "allow listening on a non-loopback address")
 	if name == "serve" {
 		fs.BoolVar(&o.system, "system-proxy", false, "take over the system proxy while running")
@@ -129,6 +135,9 @@ func parse(name string, args []string, defaults control.Settings) (options, []st
 	}
 	if o.clientCerts == nil {
 		o.clientCerts = defaults.ClientCerts
+	}
+	if o.reverse == nil {
+		o.reverse = defaults.Reverse
 	}
 	h, _, ok := strings.Cut(o.listen, ":")
 	if !ok || (!o.lan && !dial.IsLoopback(h)) {
@@ -199,6 +208,14 @@ func start(o options, dir string, cur sysproxy.State) (*engine.Engine, error) {
 	if err := listen(e, o); err != nil {
 		store.Close()
 		return nil, err
+	}
+	for r, err := range e.SetReverse(o.reverse) {
+		if !o.managed {
+			e.Close()
+			store.Close()
+			return nil, err
+		}
+		fmt.Fprintf(os.Stderr, "tapira: %d to %s: %v\n", r.Port, r.To, err) // the settings show it
 	}
 	if err := store.Mark(e.ClientAddr(), e.ID, o.managed); err != nil {
 		e.Close()
@@ -438,7 +455,12 @@ func serve(args []string) error {
 				once.Do(func() { quit, cleared = !keep, after; close(stop) })
 			},
 			Trusted: e.CA.Trusted, Trust: func() error { return trust(e.CA) },
-			Share: e.Share, Devices: e.Devices, Rules: e.Rules, Replay: e.Replay, Holds: e, Settings: kept.Get,
+			Share: e.Share, Devices: e.Devices, Rules: e.Rules, Replay: e.Replay, Holds: e,
+			Settings: func() control.Settings {
+				s := kept.Get()
+				e.Explain(s.Reverse)
+				return s
+			},
 			SetSettings: func(s control.Settings) error { return kept.Set(s, t, e) },
 			Direct:      func() { e.Dialer.Use(nil) },
 			Certificate: func() control.Certificate {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net"
 	"path/filepath"
 	"slices"
@@ -149,6 +150,48 @@ func TestClientCertFlag(t *testing.T) {
 	for _, v := range []string{"a.pem", "*=a.pem", "a.test="} {
 		if _, err := parseClientCert(v); err == nil {
 			t.Errorf("accepted %q", v)
+		}
+	}
+}
+
+func TestReverseSettings(t *testing.T) {
+	to, _, _ := newTakeover(t, upstream(t))
+	s, _ := loadSettings(to.dir)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := parseReverse(fmt.Sprintf("%d=api.test", ln.Addr().(*net.TCPAddr).Port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := func(change func(*control.Settings)) error {
+		in := s.Get()
+		change(&in)
+		return s.Set(in, to, to.e)
+	}
+	// A port that is taken is refused, but later no reason to refuse the rest.
+	if set(func(in *control.Settings) { in.Reverse = []engine.Reverse{r} }) == nil {
+		t.Error("accepted a port that is taken")
+	}
+	ln.Close()
+	if err := set(func(in *control.Settings) { in.Reverse = []engine.Reverse{r, {}} }); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := loadSettings(to.dir); err != nil || !slices.Equal(again.Get().Reverse, []engine.Reverse{r}) {
+		t.Errorf("%+v %v", again.Get(), err)
+	}
+	to.e.SetReverse(nil)
+	if ln, err = net.Listen("tcp", ln.Addr().String()); err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	if err := set(func(in *control.Settings) { in.Passthrough = []string{"bank.test"} }); err != nil {
+		t.Error(err)
+	}
+	for _, bad := range []string{"", "x=api.test", "9001", "9001=", "0=api.test"} {
+		if _, err := parseReverse(bad); err == nil {
+			t.Errorf("accepted %q", bad)
 		}
 	}
 }

@@ -94,6 +94,26 @@ class _CertFields {
   }
 }
 
+/// The fields of a [Reverse].
+class _ReverseFields {
+  _ReverseFields(this.saved)
+    : port = TextEditingController(text: '${saved.port}'),
+      to = TextEditingController(text: saved.to);
+
+  final Reverse saved;
+  final TextEditingController port, to;
+
+  Reverse get value => Reverse(port: int.tryParse(port.text.trim()) ?? 0, to: to.text.trim());
+
+  /// Known only for what is in use, not for what is being typed.
+  String get problem => value.port == saved.port && value.to == saved.to ? saved.problem : '';
+
+  void dispose() {
+    port.dispose();
+    to.dispose();
+  }
+}
+
 class _SettingsSheetState extends State<SettingsSheet> {
   late String _kind = switch (widget.settings.upstream) {
     'auto' || 'direct' => widget.settings.upstream,
@@ -102,7 +122,9 @@ class _SettingsSheetState extends State<SettingsSheet> {
   late final _address = TextEditingController(text: _kind == 'custom' ? widget.settings.upstream : '');
   late final _hosts = TextEditingController(text: widget.settings.passthrough.join('\n'));
   late final _certs = [for (final c in widget.settings.clientCerts) _CertFields(c)];
+  late final _reverse = [for (final r in widget.settings.reverse) _ReverseFields(r)];
   final _removed = <_CertFields>[]; // still shown until the next frame
+  final _removedReverse = <_ReverseFields>[];
   final _newCert = GlobalKey(), _protosPart = GlobalKey();
   late final _protos = TextEditingController(text: widget.session.protos.paths.join('\n'));
   late ProtoSchema _schema = widget.session.protos.schema;
@@ -164,6 +186,9 @@ class _SettingsSheetState extends State<SettingsSheet> {
     for (final c in [..._certs, ..._removed]) {
       c.dispose();
     }
+    for (final r in [..._reverse, ..._removedReverse]) {
+      r.dispose();
+    }
     super.dispose();
   }
 
@@ -174,6 +199,15 @@ class _SettingsSheetState extends State<SettingsSheet> {
   void _addCert() {
     setState(() => _certs.add(_CertFields(ClientCert())));
     WidgetsBinding.instance.addPostFrameCallback((_) => _showNew());
+  }
+
+  void _addReverse() {
+    final used = {for (final r in _reverse) r.value.port};
+    var port = 9001;
+    while (used.contains(port)) {
+      port++;
+    }
+    setState(() => _reverse.add(_ReverseFields(Reverse(port: port))));
   }
 
   Future<void> _pick(TextEditingController c) async {
@@ -225,6 +259,10 @@ class _SettingsSheetState extends State<SettingsSheet> {
         upstream: _kind == 'custom' ? _address.text.trim() : _kind,
         passthrough: const LineSplitter().convert(_hosts.text),
         clientCerts: [for (final c in _certs) c.value],
+        reverse: [
+          for (final r in _reverse)
+            if (r.value.to.isNotEmpty) r.value,
+        ],
         keepSession: _keep,
       ),
     );
@@ -308,6 +346,55 @@ class _SettingsSheetState extends State<SettingsSheet> {
         ],
       ),
     );
+    Widget reverse(_ReverseFields r) => Padding(
+      key: ObjectKey(r),
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              SizedBox(
+                width: 90,
+                child: Field(
+                  label: t.reversePort,
+                  controller: r.port,
+                  hint: '9001',
+                  mono: true,
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Field(
+                  label: t.reverseTo,
+                  controller: r.to,
+                  hint: 'https://api.example.com',
+                  mono: true,
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              const SizedBox(width: 10),
+              CopyButton(() => 'http://127.0.0.1:${r.value.port}', tooltip: t.copyReverse),
+              IconButton(
+                tooltip: t.removeReverse,
+                icon: const Icon(CupertinoIcons.minus, size: 13),
+                onPressed: () => setState(() {
+                  _reverse.remove(r);
+                  _removedReverse.add(r);
+                }),
+              ),
+            ],
+          ),
+          if (r.problem.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(r.problem, style: Type.small.copyWith(color: p.warning)),
+            ),
+        ],
+      ),
+    );
     return Sheet(
       title: t.settings,
       width: 620,
@@ -370,6 +457,13 @@ class _SettingsSheetState extends State<SettingsSheet> {
                 onChanged: (_) => setState(() {}),
               ),
             ],
+            gap,
+            heading(t.reverse, t.reverseHelp),
+            for (final r in _reverse) reverse(r),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton(onPressed: _addReverse, child: Text(t.addReverse)),
+            ),
             gap,
             heading(t.passthrough, t.passthroughHelp),
             SizedBox(

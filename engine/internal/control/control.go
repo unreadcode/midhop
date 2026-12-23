@@ -22,7 +22,7 @@ import (
 )
 
 // Protocol is raised when a change would confuse an older UI.
-const Protocol = 16
+const Protocol = 17
 
 // Path returns the socket file.
 func Path(dir string) string { return filepath.Join(dir, "control.sock") }
@@ -80,6 +80,7 @@ type Settings struct {
 	Passthrough []string `json:"passthrough"` // hosts that are not decrypted
 
 	ClientCerts []engine.ClientCert `json:"client_certs"` // for servers that ask who the client is
+	Reverse     []engine.Reverse    `json:"reverse"`      // ports that stand for a server
 	KeepSession bool                `json:"keep_session"` // when the user quits the app
 }
 

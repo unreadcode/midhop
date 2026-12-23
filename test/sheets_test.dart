@@ -309,6 +309,7 @@ void main() {
       'upstream': 'auto',
       'passthrough': ['bank.example.com'],
       'client_certs': [isA<ClientCert>()],
+      'reverse': <Reverse>[],
       'keep_session': false,
     });
     final c = s.fake.settingsNow.clientCerts.single;
@@ -329,6 +330,54 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(s.fake.settingsNow.clientCerts, isEmpty);
+  });
+
+  testWidgets('a port can stand for a server', (tester) async {
+    final s = await open(tester, 1);
+    s.fake.settingsNow = Settings.fromJson({
+      'upstream': 'auto',
+      'reverse': [
+        {'port': 9001, 'to': 'https://one.test', 'problem': 'port 9001 cannot be used'},
+      ],
+    });
+    Future<void> show() async {
+      await tester.tap(tip('Settings'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Add a reverse proxy'));
+      await tester.pumpAndSettle();
+    }
+
+    Finder server(String now) => find.widgetWithText(TextField, now);
+    await show();
+    expect(find.text('port 9001 cannot be used'), findsOneWidget);
+    await tester.enterText(server('https://one.test'), 'https://other.test');
+    await tester.pumpAndSettle();
+    expect(find.text('port 9001 cannot be used'), findsNothing);
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.text('Add a reverse proxy'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Add a reverse proxy'));
+      await tester.pumpAndSettle();
+    }
+    // The next port is suggested, and a row without a server is left out.
+    expect(server('9003'), findsOneWidget);
+    await tester.enterText(server('https://api.example.com').at(1), ' localhost:3000 ');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(s.fake.settingsNow.reverse.map((r) => r.toJson()), [
+      {'port': 9001, 'to': 'https://other.test'},
+      {'port': 9002, 'to': 'localhost:3000'},
+    ]);
+
+    await show();
+    await tester.ensureVisible(tip('Remove this reverse proxy').first);
+    await tester.pumpAndSettle();
+    await tester.tap(tip('Remove this reverse proxy').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(s.fake.settingsNow.reverse.single.port, 9002);
+    expect(s.fake.settingsNow.copyWith(passthrough: []).reverse, hasLength(1));
   });
 
   testWidgets('files with definitions are checked while they are typed, and kept', (tester) async {

@@ -248,7 +248,13 @@ function onResponse(response, request) {
 }
 
 class Settings {
-  Settings({required this.upstream, required this.passthrough, this.clientCerts = const [], this.keepSession = false});
+  Settings({
+    required this.upstream,
+    required this.passthrough,
+    this.clientCerts = const [],
+    this.reverse = const [],
+    this.keepSession = false,
+  });
 
   Settings.fromJson(Map<String, dynamic> j)
     : upstream = j['upstream'] as String,
@@ -256,6 +262,7 @@ class Settings {
       clientCerts = [
         for (final c in j['client_certs'] as List? ?? const []) ClientCert.fromJson(c as Map<String, dynamic>),
       ],
+      reverse = [for (final r in j['reverse'] as List? ?? const []) Reverse.fromJson(r as Map<String, dynamic>)],
       keepSession = j['keep_session'] as bool? ?? false;
 
   /// "auto", "direct" or an address.
@@ -265,6 +272,9 @@ class Settings {
   /// For servers that ask who the client is.
   final List<ClientCert> clientCerts;
 
+  /// Ports of this machine that stand for a server.
+  final List<Reverse> reverse;
+
   /// Whether the requests are still there after the user quits the app.
   final bool keepSession;
 
@@ -272,6 +282,7 @@ class Settings {
     upstream: upstream,
     passthrough: passthrough ?? this.passthrough,
     clientCerts: clientCerts,
+    reverse: reverse,
     keepSession: keepSession,
   );
 
@@ -279,8 +290,27 @@ class Settings {
     'upstream': upstream,
     'passthrough': passthrough,
     'client_certs': clientCerts,
+    'reverse': reverse,
     'keep_session': keepSession,
   };
+}
+
+/// What is sent to [port] on this machine goes to the server [to].
+class Reverse {
+  Reverse({this.port = 0, this.to = '', this.problem = ''});
+
+  Reverse.fromJson(Map<String, dynamic> j)
+    : port = j['port'] as int,
+      to = j['to'] as String,
+      problem = j['problem'] as String? ?? '';
+
+  final int port;
+  final String to;
+
+  /// Why it does not work at the moment, or empty.
+  final String problem;
+
+  Map<String, dynamic> toJson() => {'port': port, 'to': to};
 }
 
 /// What the engine shows to [host] and its subdomains. Only the paths are

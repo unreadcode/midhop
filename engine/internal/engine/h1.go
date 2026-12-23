@@ -35,6 +35,11 @@ type session struct {
 	scheme, addr, sni string
 	alpn              []string
 
+	// The server behind a port that stands for it, see Reverse, and the address
+	// that the client has for it.
+	base *url.URL
+	here string
+
 	up     net.Conn
 	upBR   *bufio.Reader
 	upTo   target
@@ -108,6 +113,9 @@ func (s *session) setUp(c net.Conn, to target) {
 
 func (s *session) closeUp() {
 	if s.up != nil {
+		if s.base != nil {
+			s.e.fromReverse.Delete(s.up.LocalAddr().String())
+		}
 		s.e.untrack(s.up)
 		s.up = nil
 	}
@@ -130,6 +138,9 @@ func (s *session) dialUp(to target) error {
 	if !s.e.track(c) {
 		c.Close()
 		return net.ErrClosed
+	}
+	if s.base != nil {
+		s.e.fromReverse.Store(c.LocalAddr().String(), true)
 	}
 	s.setUp(c, to)
 	return nil
@@ -226,6 +237,10 @@ func (s *session) serveH1() {
 			reply(s.conn, http.StatusBadRequest, err.Error())
 			return
 		}
+		if req.Method == http.MethodConnect && s.base != nil {
+			reply(s.conn, http.StatusMethodNotAllowed, "this port stands for "+s.base.String()+" and is no proxy")
+			return
+		}
 		if req.Method == http.MethodConnect && s.scheme == "" {
 			s.connect(req)
 			return
@@ -254,7 +269,17 @@ func chunked(te []string) bool { return len(te) > 0 && te[0] == "chunked" }
 // client connection can carry another request.
 func (s *session) exchange(raw []byte, req *http.Request) bool {
 	to, full, start := target{s.scheme, s.addr, s.sni}, "", ""
-	if s.scheme == "" {
+	if s.base != nil {
+		if _, own := s.e.fromReverse.Load(s.client); own {
+			reply(s.conn, http.StatusLoopDetected, "this port leads back to itself")
+			return false
+		}
+		var path string
+		raw, path = s.forServer(raw, req)
+		to = target{s.base.Scheme, withPort(s.base), s.base.Hostname()}
+		full = s.base.Scheme + "://" + s.base.Host + path
+		start = req.Method + " " + path + " " + req.Proto
+	} else if s.scheme == "" {
 		if !req.URL.IsAbs() {
 			if req.URL.Path == PingPath {
 				fmt.Fprintf(s.conn, "HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s", len(s.e.ID), s.e.ID)
@@ -363,7 +388,7 @@ func (s *session) exchange(raw []byte, req *http.Request) bool {
 	head := rewriteHeader(raw, start, drop...)
 	hasBody := req.Body != nil && req.Body != http.NoBody
 
-	if s.scheme == "http" || hit.To != "" && to.scheme == "http" {
+	if s.scheme == "http" || s.base != nil && to.scheme == "http" || hit.To != "" && to.scheme == "http" {
 		end, err := s.e.loop.begin(head, maxSameHead)
 		if err != nil {
 			reply(s.conn, dialCode(err), err.Error())
@@ -498,7 +523,7 @@ func (s *session) exchange(raw []byte, req *http.Request) bool {
 		drop = append(drop, "Transfer-Encoding", "Trailer")
 	}
 	bw := bufio.NewWriterSize(s.conn, 36<<10)
-	_, _ = bw.Write(rewriteHeader(respRaw, "", drop...))
+	_, _ = bw.Write(rewriteHeader(s.fromServer(respRaw), "", drop...))
 	var out io.Writer = bw
 	var cw io.WriteCloser
 	if isChunked && !decode {
