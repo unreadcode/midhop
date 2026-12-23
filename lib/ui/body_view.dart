@@ -9,8 +9,11 @@ import 'package:flutter/services.dart';
 import '../engine/client.dart';
 import '../engine/format.dart';
 import '../engine/models.dart';
+import '../engine/proto_schema.dart';
 import '../engine/protobuf.dart';
+import '../engine/protos.dart';
 import '../l10n/app_localizations.dart';
+import 'choice.dart';
 import 'commands.dart';
 import 'copy_button.dart';
 import 'palette.dart';
@@ -18,6 +21,10 @@ import 'segments.dart';
 import 'sheet.dart';
 
 enum _Mode { formatted, text, hex }
+
+/// The content type, what compresses messages, the body, the definitions, the
+/// message to read it as, and the one that the address stands for.
+typedef _Question = (String, String, Uint8List, ProtoSchema?, String, String?);
 
 class BodyView extends StatefulWidget {
   const BodyView({
@@ -30,6 +37,10 @@ class BodyView extends StatefulWidget {
     this.raw = false,
     this.wire,
     this.onSave,
+    this.protos,
+    this.url = '',
+    this.response = true,
+    this.onProtos,
   });
 
   final BodyInfo info;
@@ -49,6 +60,14 @@ class BodyView extends StatefulWidget {
   /// Saves all of it to a file.
   final VoidCallback? onSave;
 
+  /// What names the fields of Protobuf, by the address and the side.
+  final Protos? protos;
+  final String url;
+  final bool response;
+
+  /// Opens the place where .proto files are given.
+  final VoidCallback? onProtos;
+
   @override
   State<BodyView> createState() => _BodyViewState();
 }
@@ -59,6 +78,12 @@ class _BodyViewState extends State<BodyView> {
   TextBody? _body;
   List<FormPart>? _form;
   Uint8List? _reading;
+
+  /// Whether the body is Protobuf, the message it is read as or "", and all
+  /// that it could be.
+  bool _message = false;
+  String _type = '';
+  List<String> _types = const [];
 
   final _scroll = ScrollController(), _side = ScrollController();
 
@@ -85,6 +110,7 @@ class _BodyViewState extends State<BodyView> {
     super.initState();
     HardwareKeyboard.instance.addHandler(_key);
     widget.wrap.addListener(_wrapped);
+    widget.protos?.addListener(_reread);
     _read();
   }
 
@@ -92,6 +118,7 @@ class _BodyViewState extends State<BodyView> {
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_key);
     widget.wrap.removeListener(_wrapped);
+    widget.protos?.removeListener(_reread);
     _side.dispose();
     _scroll.dispose();
     _query.dispose();
@@ -107,6 +134,10 @@ class _BodyViewState extends State<BodyView> {
 
   void _wrapped() => setState(() {});
 
+  void _reread() {
+    if (_message) setState(_read);
+  }
+
   Uint8List get _hexBytes => _wire ??= widget.wire?.call() ?? widget.data.bytes;
 
   void _read() {
@@ -115,32 +146,71 @@ class _BodyViewState extends State<BodyView> {
     _binary = !widget.raw && (widget.data.encoding.isNotEmpty || looksBinary(bytes));
     _form = widget.raw || widget.data.encoding.isNotEmpty || bytes.isEmpty ? null : parseForm(_contentType, bytes);
     _reading = null;
-    final message = !widget.raw && widget.data.encoding.isEmpty && mayBeProtobuf(_contentType);
-    if (_binary && !message) {
+    _message = !widget.raw && widget.data.encoding.isEmpty && mayBeProtobuf(_contentType);
+    _types = const [];
+    if (_binary && !_message) {
       _body = null;
-    } else if (bytes.length < 200000) {
-      _show(message ? _protobuf((_contentType, _messageEncoding, bytes)) : TextBody(bytes));
+    } else if (bytes.length < (_message && !(widget.protos?.schema.isEmpty ?? true) ? 20000 : 200000)) {
+      // Finding the types that fit takes one try for each.
+      _show(_message ? _named(_protobuf(_question)) : TextBody(bytes));
     } else {
       _reading = bytes;
-      unawaited(_readAside(bytes, message: message));
+      unawaited(_readAside(bytes));
     }
   }
 
-  static TextBody _protobuf((String, String, Uint8List) of) {
-    final (type, encoding, bytes) = of;
-    return TextBody(bytes, shown: readProtobuf(type, encoding, bytes));
+  /// All that reading Protobuf takes. Sets the type.
+  _Question get _question {
+    final protos = widget.protos, schema = protos?.schema;
+    final known = schema == null || schema.isEmpty
+        ? null
+        : schema.typeOf(widget.url, _contentType, response: widget.response);
+    _type = protos?.chosen(widget.url, response: widget.response) ?? known ?? '';
+    return (_contentType, _messageEncoding, widget.data.bytes, schema, _type, known);
+  }
+
+  static (TextBody, List<String>) _protobuf(_Question q) {
+    final (contentType, encoding, bytes, schema, type, known) = q;
+    final text = readProtobuf(contentType, encoding, bytes, schema: schema, type: type);
+    final types = {
+      if (schema != null && !schema.isEmpty && text != null) ...[
+        if (known != null) known else ...fittingTypes(contentType, encoding, bytes, schema),
+        if (type.isNotEmpty) type,
+      ],
+    };
+    return (TextBody(bytes, shown: text), types.toList());
+  }
+
+  TextBody _named((TextBody, List<String>) read) {
+    _types = read.$2;
+    return read.$1;
   }
 
   /// Reads a long body without holding up the window.
-  Future<void> _readAside(Uint8List bytes, {required bool message}) async {
-    final body = message
-        ? await compute(_protobuf, (_contentType, _messageEncoding, bytes))
-        : await compute(TextBody.new, bytes);
+  Future<void> _readAside(Uint8List bytes) async {
+    final (body, types) = _message
+        ? await compute(_protobuf, _question)
+        : (await compute(TextBody.new, bytes), const <String>[]);
     if (!mounted || _reading != bytes) return;
     setState(() {
       _reading = null;
+      _types = types;
       _show(body);
     });
+  }
+
+  void _choose(String type) => setState(() {
+    widget.protos!.choose(widget.url, type, response: widget.response);
+    _anchor = 0;
+    _picked = null;
+    _read();
+  });
+
+  /// Packages are written in lower case, and left out where nothing is lost.
+  List<(String, String)> get _typeNames {
+    final short = {for (final type in _types) type: type.replaceFirst(RegExp(r'^([a-z0-9_]+\.)+'), '')};
+    final clear = short.values.toSet().length == short.length;
+    return [for (final type in _types) (type, clear ? short[type]! : type)];
   }
 
   void _show(TextBody body) {
@@ -657,6 +727,23 @@ class _BodyViewState extends State<BodyView> {
             }),
           ),
         ),
+        if (_message && mode == _Mode.formatted)
+          if (_types.isNotEmpty)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 140),
+              child: Choice(
+                tooltip: t.protoType,
+                value: _type,
+                options: [('', t.protoNumbers), ..._typeNames],
+                onChoose: _choose,
+              ),
+            )
+          else if (widget.onProtos != null && (widget.protos?.schema.isEmpty ?? false))
+            IconButton(
+              tooltip: t.addProtos,
+              icon: const Icon(CupertinoIcons.tag, size: 15),
+              onPressed: widget.onProtos,
+            ),
         // An image has no text to copy.
         if (_lines != null && (mode == _Mode.text || _form == null) && mode != _Mode.hex)
           IconButton(

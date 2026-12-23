@@ -3,10 +3,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/foundation.dart' show compute, listEquals;
 import 'package:flutter/material.dart';
 
 import '../engine/client.dart';
 import '../engine/models.dart';
+import '../engine/proto_schema.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
 import 'copy_button.dart';
@@ -15,12 +17,14 @@ import 'segments.dart';
 import 'sheet.dart';
 import 'window.dart';
 
-/// With [atCertificate], it opens at that part. With [clientCertFor], it opens
+enum SettingsPart { protos, certificate }
+
+/// Opens at the part [at] if it is given. With [clientCertFor], it opens
 /// at a new client certificate for that host.
 Future<void> showSettings(
   BuildContext context,
   EngineSession session, {
-  bool atCertificate = false,
+  SettingsPart? at,
   String clientCertFor = '',
 }) async {
   final client = session.client;
@@ -35,7 +39,7 @@ Future<void> showSettings(
         session: session,
         settings: settings,
         certificate: certificate,
-        atCertificate: atCertificate,
+        at: at,
         clientCertFor: clientCertFor,
       ),
     );
@@ -51,14 +55,14 @@ class SettingsSheet extends StatefulWidget {
     required this.session,
     required this.settings,
     required this.certificate,
-    this.atCertificate = false,
+    this.at,
     this.clientCertFor = '',
   });
 
   final EngineSession session;
   final Settings settings;
   final Certificate certificate;
-  final bool atCertificate;
+  final SettingsPart? at;
   final String clientCertFor;
 
   @override
@@ -92,7 +96,10 @@ class _SettingsSheetState extends State<SettingsSheet> {
   late final _hosts = TextEditingController(text: widget.settings.passthrough.join('\n'));
   late final _certs = [for (final c in widget.settings.clientCerts) _CertFields(c)];
   final _removed = <_CertFields>[]; // still shown until the next frame
-  final _newCert = GlobalKey();
+  final _newCert = GlobalKey(), _protosPart = GlobalKey();
+  late final _protos = TextEditingController(text: widget.session.protos.paths.join('\n'));
+  late ProtoSchema _schema = widget.session.protos.schema;
+  Timer? _checking;
   late Certificate _certificate = widget.certificate;
   bool _busy = false;
   String _error = '';
@@ -105,9 +112,15 @@ class _SettingsSheetState extends State<SettingsSheet> {
       _certs.add(_CertFields(ClientCert(host: widget.clientCertFor)));
       WidgetsBinding.instance.addPostFrameCallback((_) => _showNew());
     }
-    if (widget.atCertificate) {
-      // It is the last part.
-      WidgetsBinding.instance.addPostFrameCallback((_) => _scroll.jumpTo(_scroll.position.maxScrollExtent));
+    if (_protos.text.isNotEmpty) _checkProtos(); // they may have changed since
+    switch (widget.at) {
+      case SettingsPart.certificate: // the last part
+        WidgetsBinding.instance.addPostFrameCallback((_) => _scroll.jumpTo(_scroll.position.maxScrollExtent));
+      case SettingsPart.protos:
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_protosPart.currentContext case final context?) unawaited(Scrollable.ensureVisible(context));
+        });
+      case null:
     }
   }
 
@@ -116,6 +129,8 @@ class _SettingsSheetState extends State<SettingsSheet> {
     _scroll.dispose();
     _address.dispose();
     _hosts.dispose();
+    _protos.dispose();
+    _checking?.cancel();
     for (final c in [..._certs, ..._removed]) {
       c.dispose();
     }
@@ -134,6 +149,27 @@ class _SettingsSheetState extends State<SettingsSheet> {
   Future<void> _pick(TextEditingController c) async {
     final path = await pickFile();
     if (path != null && mounted) c.text = path;
+  }
+
+  List<String> get _protoPaths => [
+    for (final line in const LineSplitter().convert(_protos.text))
+      if (line.trim().isNotEmpty) line.trim(),
+  ];
+
+  /// Shows what is in the files before they are saved.
+  void _checkProtos() {
+    _checking?.cancel();
+    _checking = Timer(const Duration(milliseconds: 400), () async {
+      final paths = _protoPaths, schema = await compute(ProtoSchema.load, paths);
+      if (mounted && listEquals(paths, _protoPaths)) setState(() => _schema = schema);
+    });
+  }
+
+  Future<void> _addProtos() async {
+    final path = await pickFile(folders: true);
+    if (path == null || !mounted || _protoPaths.contains(path)) return;
+    _protos.text = [..._protoPaths, path].join('\n');
+    _checkProtos();
   }
 
   Future<void> _run(Future<void> Function() work) async {
@@ -161,6 +197,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
         clientCerts: [for (final c in _certs) c.value],
       ),
     );
+    unawaited(widget.session.protos.use(_protoPaths));
     if (mounted) closeSheet(context);
   });
 
@@ -304,6 +341,39 @@ class _SettingsSheetState extends State<SettingsSheet> {
               alignment: Alignment.centerLeft,
               child: OutlinedButton(onPressed: _addCert, child: Text(t.addClientCert)),
             ),
+            gap,
+            KeyedSubtree(key: _protosPart, child: heading(t.protos, t.protosHelp)),
+            SizedBox(
+              height: 74,
+              child: Field(
+                controller: _protos,
+                hint: '/Users/me/project/proto',
+                mono: true,
+                fill: true,
+                onChanged: (_) => _checkProtos(),
+              ),
+            ),
+            if (_protoPaths.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  [
+                    t.protosRead(_schema.files, _schema.own.length),
+                    if (_schema.problems.isNotEmpty)
+                      t.protosUnread(
+                        '${_schema.problems.take(3).join(', ')}${_schema.problems.length > 3 ? ' … +${_schema.problems.length - 3}' : ''}',
+                      ),
+                  ].join('\n'),
+                  style: Type.small.copyWith(color: _schema.problems.isEmpty ? p.faint : p.warning),
+                ),
+              ),
+            if (hasFileDialogs) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton(onPressed: () => unawaited(_addProtos()), child: Text(t.addProtoPath)),
+              ),
+            ],
             gap,
             heading(
               t.certificate,

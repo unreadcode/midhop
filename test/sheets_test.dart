@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
@@ -229,6 +230,32 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(s.fake.settingsNow.clientCerts, isEmpty);
+  });
+
+  testWidgets('files with definitions are checked while they are typed, and kept', (tester) async {
+    final s = await open(tester, 1);
+    await tester.tap(tip('Settings'));
+    await tester.pumpAndSettle();
+    final field = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == '/Users/me/project/proto');
+    await tester.ensureVisible(field);
+    await tester.enterText(field, 'test/protos\n /no/such.proto \n');
+    await tester.pump(const Duration(milliseconds: 500));
+    for (var i = 0; i < 100 && find.textContaining('Files: 1').evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(find.textContaining('Files: 1, messages: 4'), findsOneWidget);
+    expect(find.textContaining('Cannot read: /no/such.proto'), findsOneWidget);
+    await tester.runAsync(() async {
+      final read = Completer<void>();
+      s.protos.addListener(read.complete);
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      await read.future.timeout(const Duration(seconds: 10));
+    });
+    await tester.pumpAndSettle();
+    expect(s.prefs.protos, ['test/protos', '/no/such.proto']);
+    expect(s.protos.schema.messages, contains('demo.shop.v1.Order'));
   });
 
   testWidgets('a command pasted as the address keeps its line breaks', (tester) async {

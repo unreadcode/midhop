@@ -327,5 +327,13 @@
   "clientKeyFile": "私密金鑰檔案",
   "clientKeyInCert": "憑證檔案已包含私密金鑰時留空",
   "addClientCert": "新增用戶端憑證",
-  "removeClientCert": "移除這個用戶端憑證"
+  "removeClientCert": "移除這個用戶端憑證",
+  "protos": "Protobuf 定義",
+  "protosHelp": "用於顯示 Protobuf 和 gRPC 內容的欄位名稱和類型。每行一個 .proto 檔案或資料夾，資料夾包含其中的子資料夾。只記錄路徑；檔案變更後請重新儲存。",
+  "addProtoPath": "新增檔案或資料夾…",
+  "protosRead": "檔案 {files} 個，訊息 {messages} 個",
+  "protosUnread": "無法讀取：{places}",
+  "addProtos": "匯入 .proto 檔案以顯示欄位名稱",
+  "protoType": "以這個訊息類型顯示",
+  "protoNumbers": "欄位編號"
 }

@@ -18,6 +18,8 @@ class Prefs {
       wrap.value = j['wrap'] as bool? ?? true;
       if (j['appearance'] case final String a when appearances.contains(a)) appearance.value = a;
       folded = (j['folded'] as List? ?? const []).cast<String>().toSet();
+      protos = (j['protos'] as List? ?? const []).cast<String>().toList();
+      protoTypes = (j['proto_types'] as Map<String, dynamic>? ?? const {}).cast<String, String>();
       recent = (j['values'] as List? ?? const []).cast<String>().take(_mostRecent).toList();
     } on Object {
       // The defaults stay.
@@ -55,6 +57,11 @@ class Prefs {
   /// Texts that were filtered by, the latest first.
   List<String> recent = [];
 
+  /// The .proto files and folders with them, and the message that the user
+  /// chose for an address, the latest last.
+  List<String> protos = [];
+  Map<String, String> protoTypes = {};
+
   void remember(String query) {
     query = query.trim();
     if (query.isEmpty || recent.firstOrNull == query) return;
@@ -84,6 +91,8 @@ class Prefs {
           'wrap': wrap.value,
           'folded': folded.toList(),
           'values': recent,
+          'protos': protos,
+          'proto_types': protoTypes,
         }),
       );
     } on FileSystemException {

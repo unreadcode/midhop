@@ -327,5 +327,13 @@
   "clientKeyFile": "私钥文件",
   "clientKeyInCert": "证书文件已包含私钥时留空",
   "addClientCert": "添加客户端证书",
-  "removeClientCert": "移除这个客户端证书"
+  "removeClientCert": "移除这个客户端证书",
+  "protos": "Protobuf 定义",
+  "protosHelp": "用于显示 Protobuf 和 gRPC 内容的字段名和类型。每行一个 .proto 文件或文件夹，文件夹包含其中的子文件夹。只记录路径；文件更改后请重新保存。",
+  "addProtoPath": "添加文件或文件夹…",
+  "protosRead": "文件 {files} 个，消息 {messages} 个",
+  "protosUnread": "无法读取：{places}",
+  "addProtos": "导入 .proto 文件以显示字段名",
+  "protoType": "按这个消息类型显示",
+  "protoNumbers": "字段编号"
 }

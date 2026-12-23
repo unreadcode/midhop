@@ -566,5 +566,24 @@
   "clientKeyFile": "Key file",
   "clientKeyInCert": "Leave empty if the certificate file holds the key",
   "addClientCert": "Add a client certificate",
-  "removeClientCert": "Remove this client certificate"
+  "removeClientCert": "Remove this client certificate",
+  "protos": "Protobuf definitions",
+  "protosHelp": "For the names and types of fields in Protobuf and gRPC. One .proto file or folder on each line; folders include those inside. Only the paths are kept. If a file changes, save again.",
+  "addProtoPath": "Add a file or folder…",
+  "protosRead": "Files: {files}, messages: {messages}",
+  "@protosRead": {
+    "placeholders": {
+      "files": {"type": "int"},
+      "messages": {"type": "int"}
+    }
+  },
+  "protosUnread": "Cannot read: {places}",
+  "@protosUnread": {
+    "placeholders": {
+      "places": {"type": "String"}
+    }
+  },
+  "addProtos": "Show field names from .proto files",
+  "protoType": "Read as this message",
+  "protoNumbers": "Field numbers"
 }

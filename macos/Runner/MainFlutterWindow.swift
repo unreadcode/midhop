@@ -32,7 +32,7 @@ class MainFlutterWindow: NSWindow {
         result(nil)
       case "pickFile":
         let panel = NSOpenPanel()
-        panel.canChooseDirectories = false
+        panel.canChooseDirectories = call.arguments as? String == "folders"
         self?.ask(panel, result)
       case "pickSave":
         let panel = NSSavePanel()

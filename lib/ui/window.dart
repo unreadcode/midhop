@@ -10,8 +10,8 @@ const _channel = MethodChannel('tapira/window');
 bool get drawsTitleBar => defaultTargetPlatform == TargetPlatform.macOS;
 
 /// Asks for an existing file. Returns null if the user cancels, or if this
-/// system has no dialog for it yet.
-Future<String?> pickFile() => _path('pickFile');
+/// system has no dialog for it yet. With [folders], one of those will do, too.
+Future<String?> pickFile({bool folders = false}) => _path('pickFile', folders ? 'folders' : null);
 
 /// Asks where to save a file.
 Future<String?> pickSave(String name) => _path('pickSave', name);

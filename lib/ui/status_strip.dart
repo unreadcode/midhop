@@ -188,7 +188,7 @@ class _StatusStripState extends State<StatusStrip> {
           if (certificate != null && certificate.trusted)
             _Part(
               tooltip: '${t.certificate}: ${t.trusted}',
-              onTap: () => unawaited(showSettings(context, s, atCertificate: true)),
+              onTap: () => unawaited(showSettings(context, s, at: SettingsPart.certificate)),
               children: [Icon(CupertinoIcons.checkmark_shield, size: 15, color: p.success)],
             )
           else if (certificate != null)

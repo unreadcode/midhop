@@ -6,15 +6,26 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tapira/engine/client.dart';
 import 'package:tapira/engine/models.dart';
+import 'package:tapira/engine/prefs.dart';
+import 'package:tapira/engine/proto_schema.dart';
+import 'package:tapira/engine/protos.dart';
 import 'package:tapira/l10n/app_localizations.dart';
 import 'package:tapira/ui/body_view.dart';
+import 'package:tapira/ui/copy_button.dart';
 import 'package:tapira/ui/palette.dart';
 
 final wrap = ValueNotifier(true);
 
 Future<void> show(WidgetTester tester, String text) => showBytes(tester, utf8.encode(text));
 
-Future<void> showBytes(WidgetTester tester, Uint8List bytes, {String header = ''}) async {
+Future<void> showBytes(
+  WidgetTester tester,
+  Uint8List bytes, {
+  String header = '',
+  Protos? protos,
+  String url = '',
+  VoidCallback? onProtos,
+}) async {
   await tester.pumpWidget(
     MaterialApp(
       theme: buildTheme(Brightness.light),
@@ -25,6 +36,9 @@ Future<void> showBytes(WidgetTester tester, Uint8List bytes, {String header = ''
           info: BodyInfo(size: bytes.length, stored: bytes.length),
           data: BodyData(bytes, ''),
           header: header,
+          protos: protos,
+          url: url,
+          onProtos: onProtos,
           running: false,
           wrap: wrap,
         ),
@@ -62,6 +76,73 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Formatted'), findsNothing);
     expect(find.text('0000'), findsOneWidget);
+  });
+
+  final definitions = ProtoSchema.parse({
+    'a.proto': '''
+      package shop.v1;
+      message Order { int32 id = 1; string note = 2; }
+      message Item { int32 count = 1; string name = 2; string size = 3; }
+      service Orders { rpc Get(Item) returns (Order); }''',
+  });
+  final frame = Uint8List.fromList([0, 0, 0, 0, 6, 8, 1, 0x12, 2, 104, 105]);
+  const grpc = 'HTTP/2.0 200\ncontent-type: application/grpc\n';
+
+  testWidgets('the address of a call names the fields as soon as the files are read', (tester) async {
+    final prefs = Prefs('/none/ui.json'), protos = Protos(prefs);
+    var asked = 0;
+    await showBytes(
+      tester,
+      frame,
+      header: grpc,
+      protos: protos,
+      url: 'https://a.test/shop.v1.Orders/Get',
+      onProtos: () => asked++,
+    );
+    expect(line('"2": "hi"'), findsOneWidget);
+    await tester.tap(find.byTooltip('Show field names from .proto files'));
+    expect(asked, 1);
+    protos.show(definitions);
+    await tester.pumpAndSettle();
+    expect(line('"note": "hi"'), findsOneWidget);
+    expect(find.byTooltip('Show field names from .proto files'), findsNothing);
+    // The tools stay at the edge, and fit into the narrowest panel.
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    for (final width in [290.0, 900.0]) {
+      tester.view.physicalSize = Size(width, 400);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: '$width');
+      expect(tester.getTopRight(find.byType(CopyButton)).dx, greaterThan(width - 10));
+    }
+    // The numbers stay within reach.
+    await tester.tap(find.text('Order'));
+    await tester.pumpAndSettle();
+    expect(find.text('Item'), findsNothing);
+    await tester.tap(find.text('Field numbers'));
+    await tester.pumpAndSettle();
+    expect(line('"2": "hi"'), findsOneWidget);
+    prefs.saveNow();
+  });
+
+  testWidgets('without a known call one chooses from the messages that fit, once for an address', (tester) async {
+    final prefs = Prefs('/none/ui.json'), protos = Protos(prefs)..show(definitions);
+    final body = Uint8List.sublistView(frame, 5);
+    const header = 'content-type: application/x-protobuf\n';
+    await showBytes(tester, body, header: header, protos: protos, url: 'https://a.test/x?n=1');
+    expect(line('"2": "hi"'), findsOneWidget);
+    await tester.tap(find.text('Field numbers'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Item'));
+    await tester.pumpAndSettle();
+    expect(line('"name": "hi"'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await showBytes(tester, body, header: header, protos: protos, url: 'https://a.test/x?n=2');
+    expect(line('"name": "hi"'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await showBytes(tester, body, header: header, protos: protos, url: 'https://a.test/y');
+    expect(line('"2": "hi"'), findsOneWidget);
+    prefs.saveNow();
   });
 
   testWidgets('lines of bytes are as long as there is room', (tester) async {

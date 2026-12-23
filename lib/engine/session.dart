@@ -9,6 +9,7 @@ import 'condition.dart';
 import 'launcher.dart';
 import 'models.dart';
 import 'prefs.dart';
+import 'protos.dart';
 
 enum Phase { starting, ready, stopped }
 
@@ -17,10 +18,13 @@ enum StopReason { unknown, crashed, missing, silent, otherVersion }
 /// The app's view of the engine: connection, list and selection. Only rows
 /// near the visible part of the list are held here.
 class EngineSession extends ChangeNotifier {
-  EngineSession(this._launcher) : prefs = Prefs('${_launcher.directory}${Platform.pathSeparator}ui.json');
+  EngineSession(this._launcher) : prefs = Prefs('${_launcher.directory}${Platform.pathSeparator}ui.json') {
+    if (protos.paths.isNotEmpty) unawaited(protos.use(protos.paths));
+  }
 
   /// What the user arranged, kept between runs.
   final Prefs prefs;
+  late final protos = Protos(prefs);
 
   static const protocol = 10;
   static const pageSize = 100;

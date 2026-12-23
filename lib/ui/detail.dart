@@ -419,6 +419,10 @@ class _DetailPaneState extends State<DetailPane> {
           running: !d.done,
           wrap: widget.session.prefs.wrap,
           onSave: save(raw: false),
+          protos: widget.session.protos,
+          url: d.url,
+          response: response,
+          onProtos: () => unawaited(showSettings(context, widget.session, at: SettingsPart.protos)),
         ),
         _Tab.headers =>
           (response ? answered : asked).isEmpty
