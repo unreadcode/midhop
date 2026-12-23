@@ -351,7 +351,10 @@ CLI 目前仍直接读取会话文件，后续改走同一接口；引擎未运�
 - **GraphQL 与 JSON-RPC：** 所有请求都发到同一个地址，所以列表在地址后面写出操作名，如 `mutation Login`、`tools/call`。没有名称的 GraphQL 查询写它要的字段（`query { user posts }`），一次发多个时逐个列出。地址放不下时先缩短地址。
   - 操作名由引擎的写盘协程从请求内容的前 64 KB（GET 则从地址）读出，存在记录的 `op` 里，不在转发路径上。可以按“操作名”过滤，写不写 `mutation` 都能匹配；“概要”也包括它。实现见 `engine/internal/capture/operation.go`。
   - 请求内容多一个 GraphQL 视图，显示查询语句和变量，可折叠、查找。压成一行的查询会排好版，本来就分行的保持原样。实现见 `lib/engine/graphql.dart`。
-  - 暂不识别：上传文件用的 multipart 请求、WebSocket 上的订阅。GraphQL 出错时 HTTP 仍是 200，错误在响应内容里，暂不算入出错。
+  - 暂不识别：上传文件用的 multipart 请求、WebSocket 上的订阅。
+  - **出错识别：** 出错时 HTTP 常常仍是 200，错误在响应内容里。写盘的协程在响应存完后检查，不在转发路径上，只看已识别出操作名的请求。GraphQL 看 `errors`，JSON-RPC 看 `error`。列表显示感叹号，概览写出错误信息、字段和代码（最多 5 个，另写总数），“出错”过滤也包含它。
+  - 有错误但也返回了部分数据时算“部分失败”，用警告色；GraphQL 的 `data` 里至少有一个顶层字段不是 null 才算有数据。
+  - 只读解压后的前 4 MB，错误在更后面时识别不到；事件流和分段（multipart）响应也不识别。实现见 `engine/internal/capture/fault.go`。
 - **`.proto` 定义：** 在设置里填文件或文件夹，只记路径（存于 `ui.json`），由界面自己解析，不依赖 `protoc`，也不经过引擎。所有文件视为一个整体，不看 `import`；读不懂的文件写明文件和行号，不影响其他文件。
   - 消息类型依次取自：用户为该地址选过的、`Content-Type` 里的 `messageType` / `proto` 参数、地址末尾的“服务/方法”。都没有时列出能完整对上内容的类型供选择，不自动选，因为内容往往能对上不止一个。
   - 与定义对不上的字段按编号显示，不隐藏。没有发送的字段不显示，也不补默认值。`google.protobuf` 的常用类型（时间、时长、Any、Struct、包装类型）已内置。不支持 proto2 的扩展字段名。实现见 `lib/engine/proto_schema.dart`。

@@ -66,6 +66,8 @@ class Summary {
       marked = j['marked'] as bool? ?? false,
       status = j['status'] as int? ?? 0,
       grpc = j['grpc'] as int? ?? 0,
+      fault = j['fault'] as String? ?? '',
+      faultText = j['fault_text'] as String? ?? '',
       type = j['type'] as String? ?? '',
       size = j['resp_size'] as int,
       firstByte = Duration(microseconds: j['first_byte_us'] as int? ?? 0),
@@ -92,6 +94,10 @@ class Summary {
 
   /// The status of a gRPC call that failed, for which HTTP has 200, or 0.
   final int grpc;
+
+  /// "failed" or "partial" if GraphQL or JSON-RPC reported errors, for which
+  /// HTTP has 200, too, and the first of them.
+  final String fault, faultText;
   final String type;
   final int size;
   final Duration firstByte;
@@ -121,6 +127,7 @@ class Summary {
   late final _all = (
     (id, kind, method, url, status, type, size, firstByte, duration, done),
     (error, app, changed, marked, held, server, via, grpc, op, start, setup),
+    (fault, faultText),
   );
 
   @override
@@ -400,6 +407,28 @@ class Certificate {
   final bool trusted;
 }
 
+/// What an answer says that went wrong, although HTTP calls it a success.
+class Fault {
+  Fault.fromJson(Map<String, dynamic> j)
+    : kind = j['kind'] as String,
+      partial = j['partial'] as bool? ?? false,
+      count = j['count'] as int,
+      errors = [
+        for (final e in (j['errors'] as List).cast<Map<String, dynamic>>())
+          (message: e['message'] as String? ?? '', path: e['path'] as String? ?? '', code: e['code'] as String? ?? ''),
+      ];
+
+  /// "GraphQL" or "JSON-RPC".
+  final String kind;
+
+  /// Some of what was asked for is there.
+  final bool partial;
+
+  /// Of all errors, of which [errors] has the first.
+  final int count;
+  final List<({String message, String path, String code})> errors;
+}
+
 /// Everything about one request except its bodies.
 class Detail {
   Detail.fromJson(Map<String, dynamic> j)
@@ -428,6 +457,7 @@ class Detail {
       response = BodyInfo.fromJson(j['resp'] as Map<String, dynamic>),
       rules = (j['rules'] as List? ?? const []).cast<String>(),
       sentTo = j['sent_to'] as String? ?? '',
+      fault = j['fault'] == null ? null : Fault.fromJson(j['fault'] as Map<String, dynamic>),
       note = j['note'] as String? ?? '',
       log = j['log'] as String? ?? '',
       held = j['held'] as String? ?? '',
@@ -450,6 +480,9 @@ class Detail {
   final int pid;
   final String client;
   final int status;
+
+  /// What GraphQL or JSON-RPC says that went wrong.
+  final Fault? fault;
   final String requestHeader;
   final String responseHeader;
   final String error;

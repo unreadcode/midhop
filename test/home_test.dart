@@ -137,6 +137,33 @@ void main() {
     expect(find.text('no such user'), findsOneWidget);
   });
 
+  testWidgets('errors of GraphQL are told although HTTP has 200', (tester) async {
+    final s = FakeSession([
+      record(60, 200, op: 'mutation Login', fault: 'failed', faultText: 'wrong password'),
+      record(faultId, 200, op: 'query Feed', fault: 'partial', faultText: 'no such post'),
+      record(62, 400, op: 'query Bad', fault: 'failed', faultText: 'syntax'),
+    ]);
+    await pump(tester, s, const Locale('en'), Brightness.dark, const Size(1280, 1000));
+    Color? colour(Finder tooltip) =>
+        tester.widget<Icon>(find.descendant(of: tooltip, matching: find.byType(Icon))).color;
+    expect(colour(find.byTooltip('Failed\nwrong password')), Palette.dark.danger);
+    expect(colour(find.byTooltip('Partly failed\nno such post')), Palette.dark.warning);
+    expect(find.text('400'), findsOneWidget, reason: 'the status says it already');
+    expect(find.bySemanticsLabel(RegExp('^GET, Partly failed,')), findsOneWidget);
+    s.select(faultId, open: true);
+    await tester.pumpAndSettle();
+    for (final text in [
+      'GraphQL 200',
+      'Partly failed',
+      'no such post',
+      'user.posts[0]',
+      'NOT_FOUND',
+      '2 more errors',
+    ]) {
+      expect(find.text(text), findsOneWidget, reason: text);
+    }
+  });
+
   testWidgets('the list has all the room until a request is opened', (tester) async {
     final s = FakeSession([for (var i = 1; i <= 40; i++) record(i, 200, app: 'Safari')]);
     await pump(tester, s, const Locale('en'), Brightness.dark, const Size(1280, 760));

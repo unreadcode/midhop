@@ -564,6 +564,9 @@ class _Row extends StatefulWidget {
   State<_Row> createState() => _RowState();
 }
 
+/// Enough of a text for a hint.
+String _brief(String text) => text.length > 200 ? '${text.characters.take(200)}…' : text;
+
 class _RowState extends State<_Row> {
   bool _hovered = false;
   Duration? _pressed;
@@ -573,7 +576,16 @@ class _RowState extends State<_Row> {
     final p = Palette.of(context), t = AppLocalizations.of(context), r = widget.record, selected = widget.selected;
     final (host, path) = splitUrl(r.url);
     final query = path.indexOf('?');
-    final failed = r.error.isNotEmpty, bad = failed || r.status >= 400 || r.grpc > 0;
+    final failed = r.error.isNotEmpty, bad = failed || r.status >= 400 || r.grpc > 0 || r.fault.isNotEmpty;
+    final wrong = r.grpc > 0
+        ? 'gRPC ${grpcName(r.grpc)}'
+        : r.fault.isEmpty
+        ? ''
+        : r.fault == 'partial'
+        ? t.partlyFailed
+        : t.failed;
+    // An answer with some of the data is a warning, unless HTTP failed, too.
+    final partly = r.fault == 'partial' && !failed && r.status < 500;
     final faint = Type.small.copyWith(color: selected ? p.faintOnSelection : p.faint);
     final status = Type.small
         .merge(bad ? Type.strong : null)
@@ -582,7 +594,9 @@ class _RowState extends State<_Row> {
           color: selected
               ? p.onSelection
               : bad
-              ? signalColor(p, status: r.status, failed: failed || r.grpc > 0)
+              ? partly
+                    ? p.warning
+                    : signalColor(p, status: r.status, failed: failed || wrong.isNotEmpty)
               : p.faint,
         );
     final format = _format(r, faint.color!);
@@ -631,7 +645,7 @@ class _RowState extends State<_Row> {
       excludeSemantics: true,
       label: [
         r.method,
-        if (failed) t.failed else if (r.grpc > 0) 'gRPC ${grpcName(r.grpc)}' else if (r.status > 0) '${r.status}',
+        if (failed) t.failed else if (wrong.isNotEmpty) wrong else if (r.status > 0) '${r.status}',
         r.url,
         r.op,
         r.app,
@@ -690,9 +704,9 @@ class _RowState extends State<_Row> {
                     width: _Width.status,
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: r.grpc > 0
+                      child: wrong.isNotEmpty && r.status < 400
                           ? Tooltip(
-                              message: 'gRPC ${grpcName(r.grpc)}',
+                              message: r.faultText.isEmpty ? wrong : '$wrong\n${_brief(r.faultText)}',
                               child: Icon(CupertinoIcons.exclamationmark_circle, size: 14, color: status.color),
                             )
                           : r.status == 0 && failed && r.done

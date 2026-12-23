@@ -703,6 +703,11 @@ func list(args []string) error {
 		if r.Error != "" {
 			fmt.Fprintf(w, "\t\t\t\t\t\t\t\t\t  %s\n", r.Error)
 		}
+		if r.Fault != nil {
+			for _, e := range r.Fault.Errors {
+				fmt.Fprintf(w, "\t\t\t\t\t\t\t\t\t  %s: %q\n", r.Fault.Kind, e.Message) // the server chose it
+			}
+		}
 	}
 	return w.Flush()
 }

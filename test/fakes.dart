@@ -142,6 +142,15 @@ class FakeClient extends EngineClient {
       'duration_us': 250000,
       if (id == 1) 'setup': {'at_us': 2000, 'dns_us': 12000, 'connect_us': 20000, 'tls_us': 30000},
       if (id == 2) 'reused': true,
+      if (id == faultId)
+        'fault': {
+          'kind': 'GraphQL',
+          'partial': true,
+          'count': 3,
+          'errors': [
+            {'message': 'no such post', 'path': 'user.posts[0]', 'code': 'NOT_FOUND'},
+          ],
+        },
       'rules': id == 1 ? ['Test header'] : null,
       'req': {'size': id == 2 ? 27 : 0, 'stored': id == 2 ? 27 : 0},
       'resp': {'size': _json.length, 'stored': _json.length},
@@ -338,6 +347,9 @@ Held heldMessage(int id, {int status = 0}) => Held.fromJson({
 /// The record of a gRPC call that failed.
 const grpcId = 60;
 
+/// The record of a GraphQL query that was answered in part.
+const faultId = 61;
+
 Summary record(
   int id,
   int status, {
@@ -355,6 +367,8 @@ Summary record(
   int firstByte = 80000,
   int duration = 250000,
   Map<String, int>? setup,
+  String fault = '',
+  String faultText = '',
 }) => Summary.fromJson({
   'id': id,
   'kind': kind,
@@ -370,6 +384,8 @@ Summary record(
   'first_byte_us': firstByte,
   'duration_us': duration,
   'setup': ?setup,
+  'fault': fault,
+  'fault_text': faultText,
   'done': done,
   'error': error,
   'app': app,

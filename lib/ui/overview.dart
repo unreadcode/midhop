@@ -43,6 +43,8 @@ class _OverviewState extends State<Overview> {
         ? (d.held == 'request' ? t.heldRequest : t.heldResponse, p.warning)
         : failed
         ? (t.failed, p.danger)
+        : d.fault != null
+        ? (d.fault!.partial ? (t.partlyFailed, p.warning) : (t.failed, p.danger))
         : d.done
         ? (t.completed, null)
         : (t.receiving, p.accent);
@@ -252,6 +254,14 @@ class _OverviewState extends State<Overview> {
             if (grpc case (final code, final message)) ...[
               (t.grpcStatus, grpcName(code), code > 0 ? p.danger : null),
               if (message.isNotEmpty) (t.grpcMessage, message, null),
+            ],
+            if (d.fault case final fault?) ...[
+              for (final e in fault.errors) ...[
+                (t.faultOf(fault.kind), e.message.isEmpty ? '?' : e.message, fault.partial ? p.warning : p.danger),
+                if (e.path.isNotEmpty) ('$_indent${t.faultField}', e.path, null),
+                if (e.code.isNotEmpty) ('$_indent${t.faultCode}', e.code, null),
+              ],
+              if (fault.count > fault.errors.length) ('', t.moreFaults(fault.count - fault.errors.length), null),
             ],
             if (d.server.isNotEmpty) (t.serverAddress, d.server, null),
             if (d.via.isNotEmpty) (t.upstream, d.via, null),

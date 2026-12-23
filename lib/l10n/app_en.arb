@@ -142,6 +142,21 @@
   "file": "File",
   "choose": "Choose…",
   "statusCode": "Status code",
+  "partlyFailed": "Partly failed",
+  "faultOf": "{kind} error",
+  "@faultOf": {
+    "placeholders": {
+      "kind": {"type": "String"}
+    }
+  },
+  "faultField": "Field",
+  "faultCode": "Code",
+  "moreFaults": "{count, plural, =1{1 more error} other{{count} more errors}}",
+  "@moreFaults": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
   "grpcStatus": "gRPC status",
   "grpcMessage": "gRPC message",
   "contentType": "Content type",

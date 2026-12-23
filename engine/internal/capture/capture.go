@@ -82,6 +82,7 @@ type Record struct {
 	FirstByte  int64     `json:"first_byte_us,omitempty"`
 	Duration   int64     `json:"duration_us"`
 	Error      string    `json:"error,omitempty"`
+	Fault      *Fault    `json:"fault,omitempty"` // of a GraphQL or JSON-RPC request
 	Req        Body      `json:"req"`
 	Resp       Body      `json:"resp"`
 	Rules      []string  `json:"rules,omitempty"`   // names of the rules that changed it
@@ -479,6 +480,7 @@ func (s *Store) loop() {
 		}
 		it.tx.settle()
 		it.tx.conclude()
+		it.tx.inspect()
 		r := it.tx.snapshot()
 		line, err := json.Marshal(r)
 		if err == nil {

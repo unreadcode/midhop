@@ -26,8 +26,10 @@ type Summary struct {
 	Op        string `json:"op,omitempty"` // of GraphQL or JSON-RPC
 	Proto     string `json:"proto,omitempty"`
 	Status    int    `json:"status,omitempty"`
-	GRPC      int    `json:"grpc,omitempty"` // the status of a gRPC call that failed
-	Type      string `json:"type,omitempty"` // media type of the response
+	GRPC      int    `json:"grpc,omitempty"`       // the status of a gRPC call that failed
+	Fault     string `json:"fault,omitempty"`      // "failed" or "partial" if GraphQL or JSON-RPC reported errors
+	FaultText string `json:"fault_text,omitempty"` // the first of them
+	Type      string `json:"type,omitempty"`       // media type of the response
 	ReqSize   int64  `json:"req_size"`
 	RespSize  int64  `json:"resp_size"`
 	FirstByte int64  `json:"first_byte_us,omitempty"`
@@ -95,13 +97,23 @@ func (t *Tx) summary() Summary {
 
 func (r *Record) summary(done bool) Summary {
 	typ, _, _ := strings.Cut(HeaderValue(r.RespHeader, "Content-Type"), ";")
-	return Summary{
+	s := Summary{
 		ID: r.ID, Start: r.Start.UnixMilli(), Kind: r.Kind, Method: r.Method, URL: r.URL, Op: r.Op, Proto: r.Proto,
 		Status: r.Status, Type: strings.ToLower(strings.TrimSpace(typ)), ReqSize: r.Req.Size, RespSize: r.Resp.Size,
 		FirstByte: r.FirstByte, Duration: r.Duration, Setup: r.Setup, Done: done, Error: r.Error,
 		App: r.App, appPath: r.AppPath, Changed: len(r.Rules) > 0, Held: r.Held != "",
 		Server: r.Server, Via: r.Via != "", GRPC: r.grpcStatus(),
 	}
+	if f := r.Fault; f != nil {
+		s.Fault = "failed"
+		if f.Partial {
+			s.Fault = "partial"
+		}
+		if len(f.Errors) > 0 {
+			s.FaultText = f.Errors[0].Message
+		}
+	}
+	return s
 }
 
 // grpcStatus is not 0 if a gRPC call failed. HTTP has 200 for it all the same.
@@ -119,7 +131,9 @@ func (r *Record) grpcStatus() int {
 }
 
 // failed reports whether the request went wrong at any level.
-func (s *Summary) failed() bool { return s.Error != "" || s.Status >= 400 || s.GRPC != 0 }
+func (s *Summary) failed() bool {
+	return s.Error != "" || s.Status >= 400 || s.GRPC != 0 || s.Fault != ""
+}
 
 // pack makes the summary independent of the record, whose strings may be parts
 // of a whole header, and shares what many summaries have in common.
@@ -127,7 +141,7 @@ func (s Summary) pack() Summary {
 	for _, p := range []*string{&s.Kind, &s.Method, &s.Proto, &s.Type, &s.App, &s.appPath, &s.Server, &s.Op} {
 		*p = unique.Make(*p).Value()
 	}
-	s.URL, s.Error = strings.Clone(s.URL), strings.Clone(s.Error)
+	s.URL, s.Error, s.FaultText = strings.Clone(s.URL), strings.Clone(s.Error), strings.Clone(s.FaultText)
 	return s
 }
 
