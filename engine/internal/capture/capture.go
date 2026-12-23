@@ -457,6 +457,9 @@ func (s *Store) loop() {
 		if !it.done {
 			s.write(it)
 			s.queued.Add(-int64(len(it.data)))
+			if len(s.ch) == 0 && len(written) > 0 {
+				flush() // the records that ended before this piece
+			}
 			continue
 		}
 		it.tx.settle()

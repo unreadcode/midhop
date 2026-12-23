@@ -396,3 +396,27 @@ func BenchmarkFilter(b *testing.B) {
 		}
 	})
 }
+
+// A finished record reaches the index even if the last thing in the queue is a
+// piece of another one, which may go on for long.
+func TestFinishedBeforeAnotherBody(t *testing.T) {
+	s, err := Open(t.TempDir(), DefaultLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	long := s.Begin("http", "c", "GET", "https://a.test/long")
+	for i := range 300 {
+		tx := s.Begin("http", "c", "GET", "https://a.test/")
+		tx.End(nil)
+		for range 3 {
+			_, _ = long.RespBody().Write([]byte("piece"))
+		}
+		for end := time.Now().Add(time.Second); s.all()[i+1].state.Load().tx != nil; time.Sleep(100 * time.Microsecond) {
+			if time.Now().After(end) {
+				t.Fatalf("record %d stays in memory", i+2)
+			}
+		}
+	}
+	long.End(nil)
+}
