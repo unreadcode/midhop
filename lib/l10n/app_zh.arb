@@ -251,5 +251,6 @@
   "hintTime": "500ms 或 1s",
   "hintLike": "*.example.com/v?/users",
   "hintMatches": "正则表达式",
-  "goneNow": "刚刚断开了，正在自动恢复，请再试一次。"
+  "goneNow": "刚刚断开了，正在自动恢复，请再试一次。",
+  "emptyCapturing": "正在抓取所有应用。打开网页或使用任意应用，请求就会出现在这里。"
 }

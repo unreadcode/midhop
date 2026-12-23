@@ -190,6 +190,20 @@ class FakeSession extends EngineSession {
     unawaited(loadCertificate());
   }
 
+  EngineError? _refused;
+
+  void refuse(EngineError e) {
+    _refused = e;
+    notifyListeners();
+  }
+
+  @override
+  EngineError? takeRefusal() {
+    final e = _refused;
+    _refused = null;
+    return e;
+  }
+
   final List<Summary> rows;
 
   final fake = FakeClient();

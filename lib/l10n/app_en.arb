@@ -452,5 +452,6 @@
   "hintTime": "500ms or 1s",
   "hintLike": "*.example.com/v?/users",
   "hintMatches": "Regular expression",
-  "goneNow": "The connection was lost for a moment and is being restored. Try again."
+  "goneNow": "The connection was lost for a moment and is being restored. Try again.",
+  "emptyCapturing": "All apps are being captured. Open a page or use an app, and its requests appear here."
 }

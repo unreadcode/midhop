@@ -15,6 +15,10 @@ class EngineLauncher {
     return '${_env['XDG_CONFIG_HOME'] ?? '${_env['HOME']}/.config'}/shunt';
   }
 
+  /// A data directory of its own means a trial, which leaves the computer's
+  /// settings alone until the user turns capturing on.
+  bool get trial => _env['SHUNT_HOME']?.isNotEmpty ?? false;
+
   String get socketPath => '$directory${Platform.pathSeparator}control.sock';
 
   /// The engine shipped next to this app or, in a source checkout, the one

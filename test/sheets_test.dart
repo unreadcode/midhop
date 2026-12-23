@@ -56,11 +56,11 @@ void main() {
     final s = await open(tester, 2);
     await tester.tap(tip('Edit and send again'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).at(3), 'https://api.example.com/refused');
+    await tester.enterText(find.byType(TextField).at(2), 'https://api.example.com/refused');
     await tester.tap(find.text('Send'));
     await tester.pumpAndSettle();
     expect(find.text('refused'), findsOneWidget, reason: 'the dialog stays open with the reason');
-    await tester.enterText(find.byType(TextField).at(3), 'https://api.example.com/x');
+    await tester.enterText(find.byType(TextField).at(2), 'https://api.example.com/x');
     await tester.enterText(find.byType(TextField).last, 'name=Bob');
     await tester.tap(find.text('Send'));
     await tester.pumpAndSettle();
@@ -171,7 +171,7 @@ void main() {
     final s = await open(tester, 1);
     await tester.tap(tip('New request'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).at(3), command);
+    await tester.enterText(find.byType(TextField).at(2), command);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Send'));
     await tester.pumpAndSettle();

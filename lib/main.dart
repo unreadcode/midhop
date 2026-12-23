@@ -12,7 +12,8 @@ import 'ui/window.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(ShuntApp(session: EngineSession(EngineLauncher())));
+  final launcher = EngineLauncher();
+  runApp(ShuntApp(session: EngineSession(launcher)..capturing = !launcher.trial));
 }
 
 class ShuntApp extends StatefulWidget {

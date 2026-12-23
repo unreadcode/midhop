@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shunt/engine/client.dart';
 import 'package:shunt/engine/condition.dart';
 import 'package:shunt/engine/models.dart';
 import 'package:shunt/engine/session.dart';
@@ -13,11 +14,19 @@ import 'package:shunt/ui/palette.dart';
 import 'package:shunt/ui/filter_form.dart';
 import 'package:shunt/ui/record_list.dart';
 import 'package:shunt/ui/sidebar.dart';
+import 'package:shunt/ui/toolbar.dart';
 
 import 'fakes.dart';
 
 final filterField = find.descendant(of: find.byType(FilterForm), matching: find.byType(TextField));
+final filterIcon = find.descendant(of: find.byType(Toolbar), matching: find.byIcon(CupertinoIcons.search));
 final sidebarField = find.descendant(of: find.byType(Sidebar), matching: find.byType(TextField));
+
+/// Opens the filter form.
+Future<void> form(WidgetTester tester) async {
+  await tester.tap(filterIcon);
+  await tester.pumpAndSettle();
+}
 
 void main() {
   const locales = [Locale('en'), Locale('zh'), Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant')];
@@ -66,6 +75,7 @@ void main() {
   testWidgets('typing filters the list, and the filter can be reset', (tester) async {
     final s = FakeSession([]);
     await pump(tester, s, const Locale('en'), Brightness.light, const Size(1280, 700));
+    await form(tester);
     await tester.enterText(filterField, 'users');
     await tester.pump(const Duration(milliseconds: 200));
     expect(s.filter.where, [Condition(value: 'users')]);
@@ -204,6 +214,7 @@ void main() {
 
   testWidgets('the menu of a request filters, copies and adds rules', (tester) async {
     final s = await list(tester, 10);
+    await form(tester);
     Future<void> choose(List<String> items) async {
       await tester.tap(row(3), buttons: kSecondaryButton);
       await tester.pumpAndSettle();
@@ -228,6 +239,7 @@ void main() {
 
   testWidgets('the filter opens after a menu was dismissed', (tester) async {
     await list(tester, 10);
+    await form(tester);
     await tester.tap(row(3), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
     await tester.tap(find.text('New rule'));
@@ -263,6 +275,7 @@ void main() {
 
   testWidgets('a condition is put together from menus and a value', (tester) async {
     final s = await list(tester, 10);
+    await form(tester);
     await choose(tester, 'Basics', 'Host');
     expect(s.filter.isActive, isFalse, reason: 'there is no value yet');
     await choose(tester, 'contains', 'equals');
@@ -284,6 +297,7 @@ void main() {
 
   testWidgets('conditions are added, switched off and removed one by one', (tester) async {
     final s = await list(tester, 10);
+    await form(tester);
     await tester.enterText(filterField, 'items');
     // Without waiting for the end of the typing.
     await tester.tap(tip('Add a condition'));
@@ -311,6 +325,7 @@ void main() {
 
   testWidgets('Enter goes to the list and keeps the value for later', (tester) async {
     final s = await list(tester, 10);
+    await form(tester);
     await tester.tap(filterField);
     await tester.enterText(filterField, 'items');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -321,9 +336,31 @@ void main() {
     expect(s.selected, 1);
   });
 
+  testWidgets('the form is closed until its button is used, and keeps its conditions', (tester) async {
+    final s = await list(tester, 10);
+    Color? color() => tester.widget<Icon>(filterIcon).color;
+    expect(filterField, findsNothing);
+    expect(color(), isNull);
+    await form(tester);
+    expect(tester.widget<TextField>(filterField).focusNode!.hasFocus, isTrue);
+    await tester.enterText(filterField, 'items');
+    await form(tester); // without waiting for the end of the typing
+    expect(filterField, findsNothing);
+    expect(s.filter.where, [Condition(value: 'items')]);
+    expect(color(), isNotNull);
+    await form(tester);
+    expect(find.text('items'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape); // closes the suggestions, if any
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(filterField, findsNothing, reason: 'an empty form closes');
+  });
+
   testWidgets('many conditions fit the smallest window', (tester) async {
     final s = FakeSession([record(1, 200)]);
     for (final locale in locales) {
+      s.filtering = true;
       s.setConditions([for (final f in FilterField.values) Condition(value: 'x').about(f)]);
       await pump(tester, s, locale, Brightness.dark, const Size(960, 480));
       s.select(1, index: 0);
@@ -411,6 +448,7 @@ void main() {
 
   testWidgets('unfinished input is not a filter, and the arrow keys return to the list', (tester) async {
     final s = await list(tester, 10);
+    await form(tester);
     await tester.tap(filterField);
     await tester.pump();
     tester.testTextInput.updateEditingValue(
@@ -500,6 +538,24 @@ void main() {
     await tester.tap(find.byIcon(CupertinoIcons.checkmark_shield));
     await tester.pumpAndSettle();
     expect(find.text('Remove trust'), findsOneWidget);
+  });
+
+  testWidgets('a refusal at the start asks for trust, and cancelling leaves capture off', (tester) async {
+    final s = await list(tester, 3);
+    s.refuse(EngineError(412, 'not trusted'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(s.fake.captured, isEmpty);
+    expect(find.byType(Dialog), findsNothing, reason: 'it asks once');
+    s.refuse(EngineError(412, 'not trusted'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Trust certificate'));
+    await tester.pumpAndSettle();
+    expect(s.fake.captured, [(true, false)]);
+    s.refuse(EngineError(500, 'the upstream cannot be used'));
+    await tester.pumpAndSettle();
+    expect(find.text('the upstream cannot be used'), findsOneWidget);
   });
 
   testWidgets('capture asks for trust first and then starts', (tester) async {

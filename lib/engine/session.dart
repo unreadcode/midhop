@@ -39,6 +39,47 @@ class EngineSession extends ChangeNotifier {
   String message = '';
   EngineStatus? status;
 
+  /// Whether the user wants all apps captured. An engine that has just become
+  /// ready starts with it by itself.
+  bool capturing = false;
+
+  /// The user chose to capture although the certificate is not trusted.
+  bool _untrusted = false;
+
+  /// Why capturing did not start by itself, until the interface takes it.
+  EngineError? _refusal;
+
+  EngineError? takeRefusal() {
+    final e = _refusal;
+    _refusal = null;
+    return e;
+  }
+
+  /// Turns capturing all apps on or off. Throws what the engine says.
+  Future<void> capture(bool on, {bool untrusted = false}) async {
+    capturing = on;
+    if (untrusted) _untrusted = true;
+    try {
+      await client?.setSystemProxy(on, untrusted: on && _untrusted);
+    } on EngineError {
+      if (on) capturing = false; // the user decides again
+      rethrow;
+    }
+  }
+
+  Future<void> _startCapture() async {
+    // An engine in a terminal belongs to whoever started it.
+    if (!capturing || status?.managed != true || status?.systemProxy != 'off') return;
+    try {
+      await capture(true);
+    } on EngineError catch (e) {
+      _refusal = e;
+      _notify();
+    } on IOException {
+      // The event stream reports a lost engine.
+    }
+  }
+
   /// The root certificate, once it is known.
   Certificate? certificate;
   int count = 0;
@@ -184,8 +225,10 @@ class EngineSession extends ChangeNotifier {
       onDone: () => _lostEngine(client),
       cancelOnError: true,
     );
+    if (status.systemProxy == 'on') capturing = true;
     _notify();
     unawaited(loadCertificate());
+    unawaited(_startCapture());
   }
 
   /// Asks again whether the certificate is trusted, which can also change
@@ -242,18 +285,10 @@ class EngineSession extends ChangeNotifier {
     if (client != _client || _disposed || _quitting) return;
     if (_running.elapsed > const Duration(minutes: 1)) _losses = 0;
     if (_losses++ >= 3) return _stop(StopReason.crashed);
-    final last = status;
+    // Another program has the system proxy now, which is respected. Otherwise
+    // the guardian gave it back, and capturing starts again.
+    if (status?.systemProxy == 'lost') capturing = false;
     await _connect();
-    // Its guardian gave the system proxy back, but the user still wants to
-    // capture. Whoever stops an engine in a terminal wants it to end.
-    if (phase != Phase.ready || last == null || !last.managed || last.systemProxy != 'on') return;
-    try {
-      await this.client?.setSystemProxy(true, untrusted: true);
-    } on EngineError catch (e) {
-      debugPrint('system proxy: $e');
-    } on IOException {
-      // Lost again.
-    }
   }
 
   Future<void> _stop(StopReason why, [String text = '']) async {
@@ -265,7 +300,7 @@ class EngineSession extends ChangeNotifier {
   }
 
   void _drop() {
-    unawaited(_events?.cancel());
+    _events?.cancel().ignore(); // closing the client below ends it with an error
     _events = null;
     _client?.close();
     _client = null;
@@ -299,6 +334,15 @@ class EngineSession extends ChangeNotifier {
     filter = f;
     _notify();
     unawaited(refresh());
+  }
+
+  /// Whether the filter form is open. Closing it keeps the conditions.
+  bool filtering = false;
+
+  void showFilter(bool open) {
+    if (open == filtering) return;
+    filtering = open;
+    _notify();
   }
 
   void setConditions(List<Condition> lines) {

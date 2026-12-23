@@ -60,6 +60,22 @@ class _HomeState extends State<Home> {
     if ((ModalRoute.of(context)?.isCurrent ?? true) && _list.context != null) _list.requestFocus();
   }
 
+  void _toggleFilter() {
+    final open = !widget.session.filtering;
+    // Leaving the field first applies what was just typed.
+    open ? _query.requestFocus() : _list.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.session.showFilter(open);
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  /// Goes back to the list. A form without conditions has no use then.
+  void _leaveFilter() {
+    _list.requestFocus();
+    if (widget.session.conditions.every((c) => c.isBlank)) widget.session.showFilter(false);
+  }
+
   int _seenHeld = 0;
 
   /// Opens a message that has just been stopped, unless another dialog is
@@ -79,6 +95,7 @@ class _HomeState extends State<Home> {
     final ids = s.picked, id = s.selected, a = RequestActions(context, s);
     switch (command) {
       case Command.filter:
+        s.showFilter(true);
         _query.requestFocus();
         WidgetsBinding.instance.addPostFrameCallback((_) {
           final field = _query.context;
@@ -144,13 +161,14 @@ class _HomeState extends State<Home> {
             on: [
               s.filter,
               s.conditions,
+              s.filtering,
               s.filterError,
               s.status,
               s.certificate,
               s.total == 0,
               s.count <= s.filter.after,
             ],
-            builder: () => Toolbar(session: s, query: _query, onQueryDone: _list.requestFocus),
+            builder: () => Toolbar(session: s, query: _query, onQueryDone: _leaveFilter, onFilter: _toggleFilter),
           ),
           if (s.status?.systemProxy == 'lost') _Notice(t.lost),
           if (s.held.isNotEmpty)

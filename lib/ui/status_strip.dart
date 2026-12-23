@@ -25,19 +25,42 @@ class StatusStrip extends StatefulWidget {
 class _StatusStripState extends State<StatusStrip> {
   bool _switching = false, _copied = false;
 
-  Future<void> _capture(bool on, {bool untrusted = false}) async {
+  @override
+  void initState() {
+    super.initState();
+    widget.session.addListener(_refused);
+    _refused();
+  }
+
+  @override
+  void dispose() {
+    widget.session.removeListener(_refused);
+    super.dispose();
+  }
+
+  /// Capturing starts with the app. Tells or asks if it could not.
+  void _refused() {
+    final e = widget.session.takeRefusal();
+    if (e == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_explain(e));
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  Future<void> _explain(EngineError e) async {
     final client = widget.session.client;
-    if (client == null) return;
+    if (!e.needsTrust) return _say(e.message);
+    if (client != null) await _askForTrust(client);
+  }
+
+  Future<void> _capture(bool on, {bool untrusted = false}) async {
+    if (widget.session.client == null) return;
     setState(() => _switching = true);
     try {
-      await client.setSystemProxy(on, untrusted: untrusted);
+      await widget.session.capture(on, untrusted: untrusted);
     } on EngineError catch (e) {
-      if (!mounted) return;
-      if (e.needsTrust) {
-        await _askForTrust(client);
-      } else {
-        _say(e.message);
-      }
+      if (mounted) await _explain(e);
     } on IOException {
       // The session reports a lost engine.
     } finally {

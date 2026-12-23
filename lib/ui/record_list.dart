@@ -691,7 +691,7 @@ class _Empty extends StatelessWidget {
               TextButton(onPressed: session.resetFilter, child: Text(t.resetFilter))
             else
               SelectableText(
-                t.emptyHelp(session.status?.address ?? ''),
+                session.status?.systemProxy == 'on' ? t.emptyCapturing : t.emptyHelp(session.status?.address ?? ''),
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Palette.of(context).faint),
               ),

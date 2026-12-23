@@ -16,16 +16,25 @@ import 'settings.dart';
 import 'status_strip.dart';
 import 'window.dart';
 
-/// Two lines: the state with what can be done, and below it the conditions for
-/// the list.
+/// Two lines: the state with what can be done, and below it the kinds of
+/// requests, with the filter form if it is open.
 class Toolbar extends StatelessWidget {
-  const Toolbar({super.key, required this.session, required this.query, required this.onQueryDone});
+  const Toolbar({
+    super.key,
+    required this.session,
+    required this.query,
+    required this.onQueryDone,
+    required this.onFilter,
+  });
 
   final EngineSession session;
 
   /// The focus of the filter field, and what follows when the user leaves it.
   final FocusNode query;
   final VoidCallback onQueryDone;
+
+  /// Opens or closes the filter form.
+  final VoidCallback onFilter;
 
   @override
   Widget build(BuildContext context) {
@@ -66,6 +75,27 @@ class Toolbar extends StatelessWidget {
                       onPressed: switchPause,
                     ),
                   ),
+                // Coloured while conditions apply, so that a closed form does not
+                // make requests look lost.
+                Semantics(
+                  toggled: s.filtering,
+                  child: IconButton(
+                    tooltip:
+                        '${t.filterKey}${s.filter.where.isEmpty ? '' : ' (${s.filter.where.length})'}'
+                        '  ${Command.filter.keys}',
+                    style: s.filtering ? IconButton.styleFrom(backgroundColor: p.chrome) : null,
+                    icon: Icon(
+                      CupertinoIcons.search,
+                      size: 16,
+                      color: s.filterError.isNotEmpty
+                          ? p.danger
+                          : s.filter.where.isNotEmpty
+                          ? p.accent
+                          : null,
+                    ),
+                    onPressed: onFilter,
+                  ),
+                ),
                 tool(t.compose, CupertinoIcons.plus, () => unawaited(compose(context, s)), Command.compose),
                 tool(
                   t.rules,
@@ -100,6 +130,7 @@ class Toolbar extends StatelessWidget {
                 selected: s.filter.only,
                 onSelect: (only) => s.setFilter(s.filter.copyWith(only: only)),
               );
+              if (!s.filtering) return Align(alignment: Alignment.centerLeft, child: kinds);
               final form = FilterForm(session: s, focus: query, onDone: onQueryDone);
               return box.maxWidth < _roomForText
                   ? Column(

@@ -251,5 +251,6 @@
   "hintTime": "500ms 或 1s",
   "hintLike": "*.example.com/v?/users",
   "hintMatches": "正規表示式",
-  "goneNow": "剛剛中斷了，正在自動恢復，請再試一次。"
+  "goneNow": "剛剛中斷了，正在自動恢復，請再試一次。",
+  "emptyCapturing": "正在擷取所有應用程式。開啟網頁或使用任一應用程式，請求就會出現在這裡。"
 }
