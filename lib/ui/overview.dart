@@ -3,12 +3,16 @@ import 'package:flutter/material.dart';
 
 import '../engine/format.dart';
 import '../engine/models.dart';
+import '../engine/tokens.dart';
 import '../l10n/app_localizations.dart';
 import 'app_icon.dart';
 import 'palette.dart';
 
 /// Marks the name of a value that belongs to the row above.
 const _indent = '    ';
+
+/// Long values are cut here. The headers have all of them.
+String _short(String value) => value.length <= 300 ? value : '${value.substring(0, 300)}…';
 
 /// Everything about a request but its headers and content, in groups that can
 /// be closed.
@@ -21,7 +25,7 @@ class Overview extends StatefulWidget {
   State<Overview> createState() => _OverviewState();
 }
 
-enum _Group { app, time, size, link, tls, cert, ciphers }
+enum _Group { tokens, app, time, size, sent, set, link, tls, cert, ciphers }
 
 class _OverviewState extends State<Overview> {
   // Kept while moving through the list.
@@ -43,7 +47,63 @@ class _OverviewState extends State<Overview> {
         : (t.receiving, p.accent);
     final link = d.link, tls = link?.tls;
     (String, String, Color?) part(String name, String? value) => ('$_indent$name', value ?? '', null);
+    final at = d.start ?? DateTime.now();
+    List<(String, String, Color?)> token(Token token) {
+      final (state, colour) = switch (token.state(at, DateTime.now())) {
+        TokenState.valid => (t.tokenValid, p.success),
+        TokenState.unlimited => (t.tokenUnlimited, null),
+        TokenState.early => (t.tokenEarly, p.danger),
+        TokenState.expired => (t.tokenExpired, p.danger),
+        TokenState.expiredSince => (t.tokenExpiredSince, p.warning),
+      };
+      return [
+        (t.tokenIn, token.places.join(', '), null),
+        if (token.user case final user?) ...[
+          part(t.userName, user),
+          part(t.password, token.password),
+        ] else ...[
+          part(t.certAlgorithm, token.algorithm),
+          if (token.claims case final claims?) ...[
+            ('$_indent${t.fieldState}', state, colour),
+            for (final (name, value) in claims) part(name, _short(value)),
+          ] else
+            part(t.fieldState, token.encrypted ? t.tokenEncrypted : t.tokenUnreadable),
+        ],
+      ];
+    }
+
+    List<(String, String, Color?)> cookie(SetCookie c) => [
+      (c.name, _short(c.value), null),
+      part(t.cookieFor, '${c.subdomains ? '*.' : ''}${c.host}${c.path}'),
+      part(t.cookieUntil, switch (c.until) {
+        _ when c.deletes => t.cookieDeleted,
+        final until? => formatDate(until.toLocal()),
+        null => t.cookieSession,
+      }),
+      if (c.httpOnly || c.secure || c.sameSite.isNotEmpty)
+        part(
+          t.cookieLimits,
+          [
+            if (c.httpOnly) 'HttpOnly',
+            if (c.secure) 'Secure',
+            if (c.sameSite.isNotEmpty) 'SameSite=${c.sameSite}',
+          ].join(', '),
+        ),
+      if (c.problem case final problem?)
+        (
+          '$_indent${t.cookieRefused}',
+          switch (problem) {
+            CookieProblem.insecure => t.cookieInsecure,
+            CookieProblem.crossSite => t.cookieCrossSite,
+            CookieProblem.prefix => t.cookiePrefix,
+            CookieProblem.domain => t.cookieDomain(c.host),
+            CookieProblem.size => t.cookieSize,
+          },
+          p.warning,
+        ),
+    ];
     final groups = [
+      (_Group.tokens, t.tokens, [for (final found in findTokens(d)) ...token(found)]),
       (
         _Group.app,
         t.fieldApp,
@@ -73,6 +133,12 @@ class _OverviewState extends State<Overview> {
           (t.fieldResponseBody, formatSize(d.response.size), null),
         ],
       ),
+      (
+        _Group.sent,
+        t.cookiesSent,
+        [for (final (name, value) in sentCookies(d.requestHeader)) (name, _short(value), null)],
+      ),
+      (_Group.set, t.cookiesSet, [for (final c in setCookies(d.responseHeader, d.url, at)) ...cookie(c)]),
       (
         _Group.link,
         t.connection,
@@ -142,7 +208,7 @@ class _OverviewState extends State<Overview> {
         ],
       ),
     ];
-    Widget row((String, String, Color?) r) => Padding(
+    Widget row((String, String, Color?) r, [_Group? group]) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -152,11 +218,11 @@ class _OverviewState extends State<Overview> {
             child: Text(r.$1, style: TextStyle(color: p.faint)),
           ),
           const SizedBox(width: 12),
-          if (r.$1 == t.ruleName) ...[
+          if (group == _Group.app && r.$1 == t.ruleName) ...[
             Padding(padding: const EdgeInsets.only(top: 2), child: AppIcon(d.appPath, size: 14)),
             const SizedBox(width: 6),
           ],
-          if (r.$1 == t.cipherList)
+          if (group == _Group.tls && r.$1 == t.cipherList)
             _More(r.$2, open: !_closed.contains(_Group.ciphers), onTap: () => _toggle(_Group.ciphers))
           else
             Expanded(
@@ -189,7 +255,8 @@ class _OverviewState extends State<Overview> {
           for (final (group, name, rows) in groups)
             if (rows.isNotEmpty) ...[
               _GroupHead(name, open: !_closed.contains(group), onTap: () => _toggle(group)),
-              if (!_closed.contains(group)) ...rows.map(row),
+              if (!_closed.contains(group))
+                for (final r in rows) row(r, group),
             ],
         ],
       ),

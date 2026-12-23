@@ -68,6 +68,9 @@ class FakeClient extends EngineClient {
 
   /// The server asks for a client certificate and gets none.
   bool asks = false;
+
+  /// Further lines of the headers.
+  String moreAsked = '', moreAnswered = '';
   Settings settingsNow = Settings(upstream: 'auto', passthrough: ['bank.example.com']);
 
   static const _json = '{"user":{"name":"Ada","tags":["admin","beta"],"active":true},"count":42}';
@@ -130,8 +133,8 @@ class FakeClient extends EngineClient {
           : 200,
       'req_header':
           ':method: $method\r\n:authority: api.example.com\r\naccept: */*\r\nauthorization: Bearer abc\r\n'
-          '${id == 2 ? 'content-type: application/x-www-form-urlencoded\r\n' : ''}',
-      'resp_header': ':status: 200\r\ncontent-type: $type\r\n',
+          '${id == 2 ? 'content-type: application/x-www-form-urlencoded\r\n' : ''}$moreAsked',
+      'resp_header': ':status: 200\r\ncontent-type: $type\r\n$moreAnswered',
       if (id == grpcId) 'resp_trailer': 'Grpc-Status: 5\r\nGrpc-Message: no%20such%20user\r\n',
       'error': id == 5 ? 'client rejected the TLS handshake (consider --passthrough pinned.example.com)' : '',
       'done': id != 3,

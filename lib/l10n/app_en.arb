@@ -697,5 +697,36 @@
   "onQuit": "When the app quits",
   "onQuitHelp": "Requests can hold passwords and tokens. If kept, the last 50,000 and all marked ones are there again next time, readable only by you. What you cleared is deleted.",
   "deleteRequests": "Delete requests",
-  "keepRequests": "Keep requests"
+  "keepRequests": "Keep requests",
+  "tokens": "Tokens and passwords",
+  "tokenIn": "Found in",
+  "tokenValid": "Not expired",
+  "tokenUnlimited": "Has no expiry time",
+  "tokenEarly": "Not valid yet when it was sent",
+  "tokenExpired": "Had already expired when it was sent",
+  "tokenExpiredSince": "Had not expired when it was sent, but has by now",
+  "tokenEncrypted": "Encrypted, only the server can read it",
+  "tokenUnreadable": "The content is not JSON",
+  "userName": "User name",
+  "password": "Password",
+  "cookiesSent": "Cookies sent",
+  "cookiesSet": "Cookies set by the server",
+  "cookieFor": "Sent to",
+  "cookieUntil": "Kept until",
+  "cookieDeleted": "Deleted at once",
+  "cookieSession": "The browser is closed",
+  "cookieLimits": "Limits",
+  "cookieRefused": "Problem",
+  "cookieInsecure": "Browsers refuse it: Secure needs HTTPS",
+  "cookieCrossSite": "Many browsers refuse it: SameSite=None needs Secure",
+  "cookiePrefix": "Browsers refuse it: it breaks the rules for names that start with __Secure- or __Host-",
+  "cookieDomain": "Browsers refuse it: this server is not part of {domain}",
+  "@cookieDomain": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "cookieSize": "Browsers may refuse it: longer than 4096 bytes"
 }

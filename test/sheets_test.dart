@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
@@ -135,6 +136,31 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(copied.last, startsWith('package main'));
+  });
+
+  testWidgets('tokens and cookies are explained', (tester) async {
+    final s = FakeSession([for (var i = 1; i <= 5; i++) record(i, 200)]);
+    String part(String text) => base64Url.encode(utf8.encode(text)).replaceAll('=', '');
+    s.fake
+      ..moreAsked =
+          'x-token: ${part('{"alg":"HS256"}')}.${part('{"sub":"ada","exp":1}')}.c2ln\r\ncookie: Name=chocolate\r\n'
+      ..moreAnswered = 'set-cookie: id=7; SameSite=None\r\n';
+    await pump(tester, s, const Locale('en'), Brightness.light, const Size(1280, 3000));
+    s.select(1, open: true);
+    await tester.pumpAndSettle();
+    for (final text in [
+      'Tokens and passwords',
+      'x-token',
+      'ada',
+      'Had already expired when it was sent',
+      'Cookies sent',
+      'chocolate',
+      'api.example.com/v1/items',
+      'The browser is closed',
+      'Many browsers refuse it: SameSite=None needs Secure',
+    ]) {
+      expect(find.text(text, skipOffstage: false), findsOneWidget, reason: text);
+    }
   });
 
   testWidgets('without rules the window offers every kind, in even columns', (tester) async {
