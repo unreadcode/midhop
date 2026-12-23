@@ -9,11 +9,12 @@ import 'palette.dart';
 
 /// Copies a text and shows a tick for a moment.
 class CopyButton extends StatefulWidget {
-  const CopyButton(this.text, {super.key, this.tooltip, this.icon = CupertinoIcons.doc_on_doc});
+  const CopyButton(this.text, {super.key, this.tooltip, this.icon = CupertinoIcons.doc_on_doc, this.size = 15});
 
   final String Function() text;
   final String? tooltip;
   final IconData icon;
+  final double size;
 
   @override
   State<CopyButton> createState() => _CopyButtonState();
@@ -35,7 +36,11 @@ class _CopyButtonState extends State<CopyButton> {
     final t = AppLocalizations.of(context), p = Palette.of(context);
     return IconButton(
       tooltip: _copied ? t.copied : widget.tooltip ?? t.copy,
-      icon: Icon(_copied ? CupertinoIcons.checkmark : widget.icon, size: 15, color: _copied ? p.success : p.faint),
+      icon: Icon(
+        _copied ? CupertinoIcons.checkmark : widget.icon,
+        size: widget.size,
+        color: _copied ? p.success : p.faint,
+      ),
       onPressed: () => unawaited(_copy()),
     );
   }

@@ -3,14 +3,13 @@ import 'dart:io';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../engine/client.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
 import 'address_menu.dart';
+import 'copy_button.dart';
 import 'palette.dart';
-import 'phone.dart';
 import 'settings.dart';
 
 /// What is going on, at a glance: where the engine listens and whether
@@ -25,7 +24,7 @@ class StatusStrip extends StatefulWidget {
 }
 
 class _StatusStripState extends State<StatusStrip> {
-  bool _switching = false, _copied = false;
+  bool _switching = false;
 
   @override
   void initState() {
@@ -111,14 +110,6 @@ class _StatusStripState extends State<StatusStrip> {
 
   void _say(String text) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
-  Future<void> _copy(String address) async {
-    await Clipboard.setData(ClipboardData(text: address));
-    if (!mounted) return;
-    setState(() => _copied = true);
-    await Future<void>.delayed(const Duration(seconds: 1));
-    if (mounted) setState(() => _copied = false);
-  }
-
   @override
   Widget build(BuildContext context) {
     final s = widget.session, status = s.status, certificate = s.certificate;
@@ -156,8 +147,6 @@ class _StatusStripState extends State<StatusStrip> {
               address: local,
               shared: shared,
               onShare: (ip) => unawaited(_share(ip)),
-              onCopy: () => unawaited(_copy(address)),
-              onPhone: () => unawaited(showPhone(context, s)),
               builder: (open) => _Part(
                 tooltip:
                     '${paused ? '${t.pausedNow}\n' : ''}${t.listening(address, upstream)}'
@@ -165,15 +154,9 @@ class _StatusStripState extends State<StatusStrip> {
                 onTap: open,
                 children: [
                   Icon(
-                    _copied
-                        ? CupertinoIcons.checkmark
-                        : paused
-                        ? CupertinoIcons.pause_fill
-                        : CupertinoIcons.circle_fill,
-                    size: _copied || paused ? 11 : 8,
-                    color: _copied
-                        ? p.success
-                        : paused
+                    paused ? CupertinoIcons.pause_fill : CupertinoIcons.circle_fill,
+                    size: paused ? 11 : 8,
+                    color: paused
                         ? p.warning
                         : status?.systemProxy == 'on'
                         ? p.success
@@ -187,6 +170,7 @@ class _StatusStripState extends State<StatusStrip> {
               ),
             ),
           ),
+          if (address.isNotEmpty) CopyButton(() => address, tooltip: t.copyAddress, size: 12),
           if (certificate != null && certificate.trusted)
             _Part(
               tooltip: '${t.certificate}: ${t.trusted}',

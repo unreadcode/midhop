@@ -10,6 +10,7 @@ import 'commands.dart';
 import 'compose.dart';
 import 'palette.dart';
 import 'panel.dart';
+import 'phone.dart';
 import 'status_strip.dart';
 import 'window.dart';
 
@@ -43,6 +44,14 @@ class Toolbar extends StatelessWidget {
                       label: paused ? t.resumeShort : t.pauseShort,
                       color: paused ? p.warning : null,
                       onTap: () => unawaited(RequestActions(context, s).pause()),
+                    ),
+                    const SizedBox(width: 8),
+                    BarButton(
+                      tooltip: t.phone,
+                      icon: Icons.phonelink_ring_outlined,
+                      // Coloured while other devices can use the proxy.
+                      color: s.status?.shared.isNotEmpty ?? false ? p.accent : null,
+                      onTap: () => unawaited(showPhone(context, s)),
                     ),
                   ],
                 ),

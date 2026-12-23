@@ -8,7 +8,6 @@ import '../l10n/app_localizations.dart';
 import 'commands.dart';
 import 'favorites.dart';
 import 'palette.dart';
-import 'phone.dart';
 import 'rules.dart';
 import 'settings.dart';
 
@@ -25,22 +24,25 @@ class Rail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = session, t = AppLocalizations.of(context), f = s.filter;
+    // The one that is shown opens and closes the panel with the sources.
+    Widget list(String name, IconData icon, {required bool marked}) {
+      final on = f.marked == marked;
+      return _Item(
+        tooltip: on ? '$name\n${t.showSources}' : name,
+        icon: icon,
+        on: on,
+        // Or a closed panel would make requests look lost.
+        dot: on && !s.prefs.sources && (f.app.isNotEmpty || f.host.isNotEmpty),
+        onTap: on ? onSources : () => s.setFilter(f.copyWith(marked: marked)),
+      );
+    }
+
     return SizedBox(
       width: Sizes.rail,
       child: Column(
         children: [
-          _Item(
-            tooltip: t.requests,
-            icon: CupertinoIcons.tray,
-            on: !f.marked,
-            onTap: () => s.setFilter(f.copyWith(marked: false)),
-          ),
-          _Item(
-            tooltip: t.markedOnes,
-            icon: CupertinoIcons.bookmark,
-            on: f.marked,
-            onTap: () => s.setFilter(f.copyWith(marked: true)),
-          ),
+          list(t.requests, CupertinoIcons.tray, marked: false),
+          list(t.markedOnes, CupertinoIcons.bookmark, marked: true),
           _Item(
             tooltip: '${t.favorites}  ${Command.favorites.keys}',
             icon: CupertinoIcons.star,
@@ -53,21 +55,6 @@ class Rail extends StatelessWidget {
           ),
           const Spacer(),
           _Item(
-            tooltip: t.phone,
-            icon: CupertinoIcons.device_phone_portrait,
-            marked: s.status?.shared.isNotEmpty ?? false,
-            onTap: () => unawaited(showPhone(context, s)),
-          ),
-          _Item(
-            tooltip: t.showSources,
-            icon: CupertinoIcons.sidebar_left,
-            // Coloured while a source is chosen, so that a closed panel does
-            // not make requests look lost.
-            on: s.prefs.sources,
-            marked: f.app.isNotEmpty || f.host.isNotEmpty,
-            onTap: onSources,
-          ),
-          _Item(
             tooltip: '${t.settings}  ${Command.settings.keys}',
             icon: CupertinoIcons.gear_alt,
             onTap: () => unawaited(showSettings(context, s)),
@@ -79,12 +66,14 @@ class Rail extends StatelessWidget {
 }
 
 class _Item extends StatelessWidget {
-  const _Item({required this.tooltip, required this.icon, this.on = false, bool? marked, required this.onTap})
-    : marked = marked ?? on;
+  const _Item({required this.tooltip, required this.icon, this.on = false, this.dot = false, required this.onTap});
 
   final String tooltip;
   final IconData icon;
-  final bool on, marked;
+  final bool on;
+
+  /// Whether only a part is listed, for a reason that is not on screen.
+  final bool dot;
   final VoidCallback onTap;
 
   @override
@@ -105,7 +94,25 @@ class _Item extends StatelessWidget {
               hoverColor: p.hover,
               borderRadius: Sizes.radius,
               mouseCursor: SystemMouseCursors.basic,
-              child: SizedBox.square(dimension: 34, child: Icon(icon, size: 17, color: marked ? p.accent : p.ink)),
+              child: SizedBox.square(
+                dimension: 34,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Icon(icon, size: 17, color: on ? p.accent : p.ink),
+                    if (dot)
+                      Positioned(
+                        top: 5,
+                        right: 5,
+                        child: Container(
+                          width: 6,
+                          height: 6,
+                          decoration: BoxDecoration(color: p.warning, shape: BoxShape.circle),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),

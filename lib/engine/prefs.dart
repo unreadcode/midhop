@@ -39,7 +39,7 @@ class Prefs {
   final appearance = ValueNotifier('dark');
 
   /// Whether the panel with the sources is open, and its width.
-  bool sources = false;
+  bool sources = true;
   double sidebar = 204;
 
   /// The share of the list beside the detail.

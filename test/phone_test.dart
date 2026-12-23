@@ -92,7 +92,7 @@ void main() {
       final s = FakeSession([record(1, 200)])..proxy('on', shared: '192.168.100.100:19080');
       s.fake.found = [device('192.168.100.123', 'Android'), device('192.168.100.124', 'iPhone')];
       await pump(tester, s, locale, Brightness.dark, const Size(720, 480));
-      await tester.tap(find.byIcon(CupertinoIcons.device_phone_portrait));
+      await tester.tap(find.byIcon(Icons.phonelink_ring_outlined));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

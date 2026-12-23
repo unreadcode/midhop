@@ -240,6 +240,7 @@ class FakeClient extends EngineClient {
 class FakeSession extends EngineSession {
   FakeSession(this.rows, {String home = '/none'}) : super(EngineLauncher(environment: {'TAPIRA_HOME': home})) {
     fake.rows = rows;
+    prefs.sources = false;
     phase = Phase.ready;
     total = rows.length;
     groups = Groups(

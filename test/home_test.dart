@@ -35,7 +35,7 @@ Future<void> form(WidgetTester tester) async {
 
 /// Opens the panel with the sources.
 Future<void> sources(WidgetTester tester) async {
-  await tester.tap(tip('Show or hide sources'));
+  await tester.tap(find.byTooltip(RegExp(r'\nShow or hide sources$')));
   await tester.pumpAndSettle();
 }
 
@@ -785,6 +785,20 @@ void main() {
     s.prefs.saveNow();
   });
 
+  testWidgets('the list that is shown opens and closes the sources', (tester) async {
+    final s = await list(tester, 3);
+    expect(find.byType(Sidebar), findsNothing);
+    await sources(tester);
+    expect(find.byType(Sidebar), findsOneWidget);
+    // Another list keeps the panel as it is.
+    await tester.tap(tip('Marked'));
+    await tester.pumpAndSettle();
+    expect((s.filter.marked, s.prefs.sources), (true, true));
+    await sources(tester);
+    expect((s.filter.marked, s.prefs.sources), (true, false));
+    s.prefs.saveNow();
+  });
+
   testWidgets('the search for a source looks into closed groups and leaves the list alone', (tester) async {
     final s = await list(tester, 3);
     s
@@ -838,8 +852,11 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await pick('127.0.0.1:9080', 'Copy address');
+    await tester.tap(tip('Copy address'));
+    await tester.pump();
     expect(copied, ['127.0.0.1:9080']);
+    expect(find.byTooltip('Copied'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
     await pick('127.0.0.1:9080', '127.0.0.1:9080');
     expect(s.fake.shares, isEmpty, reason: 'it is chosen already');
     await pick('127.0.0.1:9080', '10.0.0.9:9080');
@@ -848,7 +865,8 @@ void main() {
     expect(s.fake.shares, ['192.168.1.5']);
     s.proxy('on', shared: '192.168.1.5:9080');
     await tester.pumpAndSettle();
-    await pick('192.168.1.5:9080', 'Copy address');
+    await tester.tap(tip('Copy address'));
+    await tester.pump(const Duration(seconds: 2));
     expect(copied.last, '192.168.1.5:9080');
     ownAddresses = () async => []; // the network is gone
     await tester.tap(find.text('192.168.1.5:9080'));
