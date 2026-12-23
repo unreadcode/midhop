@@ -276,5 +276,18 @@
   "aboutNoCache": "每次都让服务器返回完整内容",
   "aboutHeader": "设置、追加或删除一项头信息",
   "aboutBody": "在请求或响应的正文里查找并替换",
-  "aboutBreakpoint": "先停下来，查看或修改后再放行"
+  "aboutBreakpoint": "先停下来，查看或修改后再放行",
+  "overview": "总览",
+  "raw": "原始",
+  "completed": "已完成",
+  "serverAddress": "服务器地址",
+  "appGroup": "应用程序",
+  "location": "路径",
+  "processId": "进程 ID",
+  "clientAddress": "来源地址",
+  "timing": "时间",
+  "totalTime": "总耗时",
+  "sentToName": "实际发往",
+  "more": "更多",
+  "binaryBody": "二进制内容，{size}"
 }

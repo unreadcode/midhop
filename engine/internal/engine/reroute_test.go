@@ -214,3 +214,40 @@ func TestReplayWhilePaused(t *testing.T) {
 		t.Errorf("%d requests, want the 2 sent from here", n)
 	}
 }
+
+// The record tells where the request went, or through which proxy.
+func TestServerAddress(t *testing.T) {
+	for _, h2 := range []bool{false, true} {
+		for _, via := range []bool{false, true} {
+			t.Run(fmt.Sprintf("h2=%v via=%v", h2, via), func(t *testing.T) {
+				l := newLab(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}), h2, via, capture.DefaultLimits)
+				to, server, proxy := l.srv.URL, l.srv.Listener.Addr().String(), ""
+				if via {
+					to, server, proxy = "https://example.com/", "", l.clash.ln.Addr().String()
+				}
+				c := l.client(h2)
+				for range 2 { // the second one uses the same connection
+					resp, err := c.Get(to)
+					if err != nil {
+						t.Fatal(err)
+					}
+					_, _ = io.Copy(io.Discard, resp.Body)
+					resp.Body.Close()
+				}
+				c.CloseIdleConnections()
+				n := 0
+				for _, r := range l.records(t) {
+					if r.Kind != "http" {
+						continue
+					}
+					if n++; r.Server != server || r.Via != proxy {
+						t.Errorf("server %q via %q, want %q via %q", r.Server, r.Via, server, proxy)
+					}
+				}
+				if n != 2 {
+					t.Errorf("%d records", n)
+				}
+			})
+		}
+	}
+}

@@ -25,7 +25,7 @@ class BodyView extends StatefulWidget {
     required this.data,
     required this.header,
     required this.running,
-    this.head,
+    this.plain = false,
   });
 
   final BodyInfo info;
@@ -33,9 +33,8 @@ class BodyView extends StatefulWidget {
   final String header;
   final bool running;
 
-  /// Puts the buttons of this view into the head of a panel. Without it, they
-  /// have a line of their own.
-  final Widget Function(List<Widget> tools)? head;
+  /// Whether to show nothing but text.
+  final bool plain;
 
   @override
   State<BodyView> createState() => _BodyViewState();
@@ -88,8 +87,8 @@ class _BodyViewState extends State<BodyView> {
 
   void _read() {
     final bytes = widget.data.bytes;
-    _binary = widget.data.encoding.isNotEmpty || looksBinary(bytes);
-    _form = widget.data.encoding.isNotEmpty || bytes.isEmpty ? null : parseForm(_contentType, bytes);
+    _binary = !widget.plain && widget.data.encoding.isNotEmpty || !widget.plain && looksBinary(bytes);
+    _form = widget.plain || widget.data.encoding.isNotEmpty || bytes.isEmpty ? null : parseForm(_contentType, bytes);
     _reading = null;
     if (_binary) {
       _body = null;
@@ -195,11 +194,13 @@ class _BodyViewState extends State<BodyView> {
     return _chosen != null && options.contains(_chosen) ? _chosen! : options.first;
   }
 
-  List<_Mode> get _options => [
-    if (_body?.json != null || _form != null || (_image && widget.data.encoding.isEmpty)) _Mode.formatted,
-    if (!_binary) _Mode.text,
-    _Mode.hex,
-  ];
+  List<_Mode> get _options => widget.plain
+      ? const [_Mode.text]
+      : [
+          if (_body?.json != null || _form != null || (_image && widget.data.encoding.isEmpty)) _Mode.formatted,
+          if (!_binary) _Mode.text,
+          _Mode.hex,
+        ];
 
   String _shown() {
     final bytes = widget.data.bytes;
@@ -413,11 +414,11 @@ class _BodyViewState extends State<BodyView> {
     Widget framed(List<Widget> tools, List<Widget> body) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        widget.head?.call(tools) ??
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 5, 5, 0),
-              child: Row(mainAxisAlignment: MainAxisAlignment.end, children: tools),
-            ),
+        if (tools.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 3, 5, 0),
+            child: Row(children: tools),
+          ),
         ...body,
       ],
     );
@@ -470,6 +471,7 @@ class _BodyViewState extends State<BodyView> {
               _search();
             }),
           ),
+        const Spacer(),
         // An image has no text to copy.
         if (_lines != null && (mode == _Mode.text || _form == null) && mode != _Mode.hex)
           IconButton(

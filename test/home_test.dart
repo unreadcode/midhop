@@ -115,7 +115,7 @@ void main() {
     await tester.tap(row);
     await tester.pumpAndSettle();
     expect(find.byType(DetailPane), findsOneWidget);
-    expect(tester.getSize(list).width, lessThan(400));
+    expect(tester.getSize(list).width, lessThan(full * .7));
     expect(tester.getTopLeft(find.descendant(of: list, matching: row)), at); // it stays under the pointer
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
@@ -496,7 +496,7 @@ void main() {
   testWidgets('panes fit whatever widths were kept', (tester) async {
     final s = FakeSession([record(1, 200)])
       ..prefs.sidebar = 400
-      ..prefs.list = 900
+      ..prefs.share = .95
       ..prefs.sources = true;
     await pump(tester, s, const Locale('en'), Brightness.light, const Size(960, 600));
     await tester.pumpAndSettle();

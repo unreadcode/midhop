@@ -9,6 +9,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"strconv"
 	"strings"
@@ -123,6 +124,18 @@ func (s *session) serveH2(down, up *tls.Conn, name, addr string, alpn []string) 
 	}
 }
 
+// noteServer records where a request is sent to.
+func (e *Engine) noteServer(tx *capture.Tx, addr string, c net.Conn) {
+	up := e.Dialer.Route(addr)
+	tx.Edit(func(r *capture.Record) {
+		if up != nil {
+			r.Server, r.Via = "", up.Host
+		} else {
+			r.Server, r.Via = c.RemoteAddr().String(), ""
+		}
+	})
+}
+
 func pseudo(lines ...string) string { return strings.Join(lines, "\r\n") + "\r\n" }
 
 func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
@@ -229,6 +242,13 @@ func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
 	if _, ok := out.Header["User-Agent"]; !ok {
 		out.Header["User-Agent"] = nil // stop net/http from adding its own
 	}
+	addr := out.URL.Host
+	if out.URL.Port() == "" {
+		addr = net.JoinHostPort(out.URL.Hostname(), out.URL.Scheme) // only the host matters
+	}
+	out = out.WithContext(httptrace.WithClientTrace(out.Context(), &httptrace.ClientTrace{
+		GotConn: func(c httptrace.GotConnInfo) { e.noteServer(tx, addr, c.Conn) },
+	}))
 	resp, err := tr.RoundTrip(out)
 	if err != nil {
 		if r.Context().Err() != nil {

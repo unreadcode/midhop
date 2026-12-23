@@ -80,17 +80,26 @@ func Parse(s string) (*url.URL, error) {
 	return u, nil
 }
 
+// Route returns the upstream that a new connection to addr would go through,
+// or nil if it would go there directly.
+func (d *Dialer) Route(addr string) *url.URL {
+	host, _, err := net.SplitHostPort(addr)
+	if up := d.Current(); err == nil && up != nil && !IsLoopback(host) && !d.bypassed(host) {
+		return up
+	}
+	return nil
+}
+
 // Dial connects to addr ("host:port").
 func (d *Dialer) Dial(ctx context.Context, addr string) (net.Conn, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	host, _, err := net.SplitHostPort(addr)
-	if err != nil {
+	if _, _, err := net.SplitHostPort(addr); err != nil {
 		return nil, err
 	}
 	nd := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
-	up := d.Current()
-	if up == nil || IsLoopback(host) || d.bypassed(host) {
+	up := d.Route(addr)
+	if up == nil {
 		return nd.DialContext(ctx, "tcp", addr)
 	}
 	c, err := nd.DialContext(ctx, "tcp", up.Host)

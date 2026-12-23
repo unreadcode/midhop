@@ -170,7 +170,7 @@ class _HomeState extends State<Home> {
         // Without a request to show, the list has all the room. It stays the
         // same widget, so that it keeps its place when one is opened.
         final open = s.selected;
-        final list = prefs.list.clamp(_list, max(_list, left - _detail - Sizes.gap)).toDouble();
+        final list = (left * prefs.share).clamp(_list, max(_list, left - _detail - Sizes.gap)).toDouble();
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -202,7 +202,7 @@ class _HomeState extends State<Home> {
               ),
             ),
             if (open != null) ...[
-              Gutter(onDrag: (by) => prefer(() => prefs.list = list + by)),
+              Gutter(onDrag: (by) => prefer(() => prefs.share = (list + by) / left)),
               Expanded(
                 child: DetailPane(session: s, id: open),
               ),

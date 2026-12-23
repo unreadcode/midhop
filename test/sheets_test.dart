@@ -242,7 +242,7 @@ void main() {
     s.fake.evicted = true;
     s.select(1);
     await tester.pumpAndSettle();
-    expect(find.text('this body was removed'), findsNWidgets(2));
+    expect(find.text('this body was removed'), findsOneWidget);
     await tester.tap(find.textContaining(RegExp(r'^Headers \d+$')).last);
     await tester.pumpAndSettle();
     expect(find.textContaining('application/json'), findsWidgets);

@@ -303,12 +303,14 @@ class _RecordListState extends State<RecordList> {
   );
 }
 
-/// How much a row shows beside the path and the time: nothing, also the host,
-/// the program and the size, or the type as well.
-enum _Columns { few, more, all }
+/// How much a row shows beside the path and the time: nothing, the size, also
+/// the host and the program, or the type as well.
+enum _Columns { few, size, more, all }
 
-_Columns _columnsFor(double width) => width < 760
+_Columns _columnsFor(double width) => width < 460
     ? _Columns.few
+    : width < 760
+    ? _Columns.size
     : width < 980
     ? _Columns.more
     : _Columns.all;
@@ -358,7 +360,7 @@ class _RowState extends State<_Row> {
               ? signalColor(p, status: r.status, failed: failed)
               : p.faint,
         );
-    final event = r.kind == 'event', broad = widget.columns != _Columns.few;
+    final event = r.kind == 'event', broad = widget.columns.index >= _Columns.more.index;
     final time = r.done ? formatTime(r.duration) : t.receiving;
     final timeStyle = r.done ? faint.merge(Type.figures) : faint.copyWith(color: selected ? p.onSelection : p.accent);
     Widget column(double width, String text, {bool figure = false, TextStyle? style}) => Container(
@@ -465,8 +467,13 @@ class _RowState extends State<_Row> {
                   column(80, event ? '' : formatSize(r.size), figure: true),
                   column(80, event ? '' : time, figure: true, style: timeStyle),
                 ] else if (!event) ...[
-                  const SizedBox(width: 10),
-                  Text(time, style: timeStyle),
+                  if (widget.columns == _Columns.size) column(70, formatSize(r.size), figure: true),
+                  if (widget.columns == _Columns.size)
+                    column(80, time, figure: true, style: timeStyle)
+                  else ...[
+                    const SizedBox(width: 10),
+                    Text(time, style: timeStyle),
+                  ],
                 ],
               ],
             ),

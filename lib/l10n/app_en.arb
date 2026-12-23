@@ -494,5 +494,25 @@
   "aboutNoCache": "Get the complete content every time",
   "aboutHeader": "Set, add or remove a header",
   "aboutBody": "Find and replace in a request or response",
-  "aboutBreakpoint": "Hold a message to view and edit it first"
+  "aboutBreakpoint": "Hold a message to view and edit it first",
+  "overview": "Overview",
+  "raw": "Raw",
+  "completed": "Completed",
+  "serverAddress": "Server address",
+  "appGroup": "App",
+  "location": "Path",
+  "processId": "Process ID",
+  "clientAddress": "Client address",
+  "timing": "Time",
+  "totalTime": "Total",
+  "sentToName": "Sent to",
+  "more": "More",
+  "binaryBody": "binary content, {size}",
+  "@binaryBody": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  }
 }

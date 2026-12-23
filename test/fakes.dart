@@ -80,6 +80,10 @@ class FakeClient extends EngineClient {
       'proto': 'HTTP/2.0',
       'app': 'Safari',
       'app_path': '/Applications/Safari.app',
+      'pid': 4242,
+      'client': '127.0.0.1:53211',
+      'server': id == 5 ? '' : '93.184.216.34:443',
+      'start': '2026-12-23T12:55:56.542+08:00',
       'status': id == 5 ? 0 : 200,
       'req_header':
           ':method: $method\r\n:authority: api.example.com\r\naccept: */*\r\nauthorization: Bearer abc\r\n'

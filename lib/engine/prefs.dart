@@ -11,10 +11,10 @@ class Prefs {
     try {
       final j = jsonDecode(File(_path).readAsStringSync()) as Map<String, dynamic>;
       sidebar = (j['sidebar'] as num?)?.toDouble() ?? sidebar;
-      list = (j['list'] as num?)?.toDouble() ?? list;
+      share = (j['share'] as num?)?.toDouble() ?? share;
       request = (j['request'] as num?)?.toDouble() ?? request;
       sources = j['sources'] as bool? ?? sources;
-      stacked = j['stacked'] as bool? ?? stacked;
+      beside = j['beside'] as bool? ?? beside;
       if (j['appearance'] case final String a when appearances.contains(a)) appearance.value = a;
       folded = (j['folded'] as List? ?? const []).cast<String>().toSet();
       recent = (j['values'] as List? ?? const []).cast<String>().take(_mostRecent).toList();
@@ -36,14 +36,14 @@ class Prefs {
   bool sources = false;
   double sidebar = 204;
 
-  /// The width of the list.
-  double list = 356;
+  /// The share of the list beside the detail.
+  double share = .55;
 
-  /// The share of the request beside its response.
-  double request = .41;
+  /// The share of the request, next to its response.
+  double request = .5;
 
-  /// Whether the request is above its response instead.
-  bool stacked = false;
+  /// Whether the response is beside its request instead of below.
+  bool beside = false;
 
   /// The programs whose hosts are not shown.
   Set<String> folded = {};
@@ -73,10 +73,10 @@ class Prefs {
         jsonEncode({
           'appearance': appearance.value,
           'sidebar': sidebar,
-          'list': list,
+          'share': share,
           'request': request,
           'sources': sources,
-          'stacked': stacked,
+          'beside': beside,
           'folded': folded.toList(),
           'values': recent,
         }),

@@ -276,5 +276,18 @@
   "aboutNoCache": "每次都讓伺服器回傳完整內容",
   "aboutHeader": "設定、附加或刪除一項標頭",
   "aboutBody": "在請求或回應的內文中尋找並取代",
-  "aboutBreakpoint": "先停下來，檢視或修改後再放行"
+  "aboutBreakpoint": "先停下來，檢視或修改後再放行",
+  "overview": "總覽",
+  "raw": "原始",
+  "completed": "已完成",
+  "serverAddress": "伺服器位址",
+  "appGroup": "應用程式",
+  "location": "路徑",
+  "processId": "處理程序 ID",
+  "clientAddress": "來源位址",
+  "timing": "時間",
+  "totalTime": "總耗時",
+  "sentToName": "實際發往",
+  "more": "更多",
+  "binaryBody": "二進位內容，{size}"
 }

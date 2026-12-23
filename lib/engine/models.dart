@@ -248,6 +248,10 @@ class Detail {
       app = j['app'] as String? ?? '',
       appPath = j['app_path'] as String? ?? '',
       proto = j['proto'] as String? ?? '',
+      server = j['server'] as String? ?? '',
+      via = j['via'] as String? ?? '',
+      pid = j['pid'] as int? ?? 0,
+      client = j['client'] as String? ?? '',
       status = j['status'] as int? ?? 0,
       requestHeader = j['req_header'] as String? ?? '',
       responseHeader = (j['resp_header'] as String? ?? '') + (j['resp_trailer'] as String? ?? ''),
@@ -270,6 +274,13 @@ class Detail {
   final String app;
   final String appPath;
   final String proto;
+
+  /// The address that was connected to, or that of the upstream proxy.
+  final String server, via;
+
+  /// The process of [app], and the address that the request came from.
+  final int pid;
+  final String client;
   final int status;
   final String requestHeader;
   final String responseHeader;

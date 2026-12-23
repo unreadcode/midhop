@@ -27,3 +27,24 @@ class MethodTag extends StatelessWidget {
     );
   }
 }
+
+/// A word about a request at the end of a panel's head, such as its status.
+class FactTag extends StatelessWidget {
+  const FactTag(this.text, {super.key, this.color});
+
+  final String text;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return Container(
+      height: 18,
+      margin: const EdgeInsets.only(left: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: p.sheet, borderRadius: Sizes.tagRadius),
+      child: Text(text, maxLines: 1, style: Type.tag.copyWith(color: color ?? p.faint)),
+    );
+  }
+}

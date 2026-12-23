@@ -376,6 +376,7 @@ func (s *session) exchange(raw []byte, req *http.Request) bool {
 		}
 		reused := s.reused
 		s.reused = true
+		s.e.noteServer(tx, to.addr, s.up)
 		_, err = s.up.Write(head)
 		if err == nil {
 			if sent == nil {
