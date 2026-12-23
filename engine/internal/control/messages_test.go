@@ -166,6 +166,11 @@ func TestHAR(t *testing.T) {
 	tx.End(nil)
 	add(s, "GET", "https://b.test/", "", "", 200).End(nil)
 	eventually(t, func() bool { b, _ := get(t, srv.URL+"/records/2"); return strings.Contains(b, `"done":true`) })
+	eventually(t, func() bool { // until the bodies have reached the disk
+		req, _ := get(t, srv.URL+"/records/1/request")
+		resp, _ := get(t, srv.URL+"/records/1/response")
+		return len(req) == 2 && resp == "ok"
+	})
 	b, _ := get(t, srv.URL+"/har?host=a.test")
 	var v struct{ Log struct{ Entries []harEntry } }
 	if err := json.Unmarshal([]byte(b), &v); err != nil {
