@@ -387,5 +387,9 @@
   "compareAll": "全部內容",
   "ignorePlace": "以後忽略 {place}",
   "ignoredChanges": "已忽略 {count} 處差異",
-  "showIgnored": "恢復顯示"
+  "showIgnored": "恢復顯示",
+  "addScript": "指令碼",
+  "aboutScript": "用 JavaScript 修改請求或回應",
+  "scriptHelp": "request 有 method、url、headers 和 body；response 有 status、headers 和 body。用不到的函式可以刪掉。指令碼出錯或超過 3 秒時，內容原樣放行。錯誤和 console.log 的輸出顯示在請求詳情裡。",
+  "scriptLog": "指令碼輸出"
 }

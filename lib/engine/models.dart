@@ -128,6 +128,7 @@ enum RuleKind {
   noCache('no_cache'),
   header('header'),
   body('body'),
+  script('script'),
   pause('breakpoint');
 
   const RuleKind(this.wire);
@@ -154,7 +155,22 @@ class Rule {
     this.value = '',
     this.find = '',
     this.regexp = false,
-  }) : op = op ?? (kind == RuleKind.pause ? 'request' : 'set');
+    String? script,
+  }) : op = op ?? (kind == RuleKind.pause ? 'request' : 'set'),
+       script = script ?? (kind == RuleKind.script ? _template : '');
+
+  /// What a new script starts with. It changes nothing yet.
+  static const _template = '''
+function onRequest(request) {
+  // request.headers.set('X-Debug', '1');
+}
+
+function onResponse(response, request) {
+  // const data = JSON.parse(response.body);
+  // data.name = 'test';
+  // response.body = JSON.stringify(data);
+}
+''';
 
   Rule.fromJson(Map<String, dynamic> j)
     : name = j['name'] as String? ?? '',
@@ -173,7 +189,8 @@ class Rule {
       field = j['field'] as String? ?? '',
       value = j['value'] as String? ?? '',
       find = j['find'] as String? ?? '',
-      regexp = j['regexp'] as bool? ?? false;
+      regexp = j['regexp'] as bool? ?? false,
+      script = j['script'] as String? ?? '';
 
   String name, method, url;
   bool on;
@@ -203,6 +220,9 @@ class Rule {
   String find;
   bool regexp;
 
+  /// JavaScript with a function onRequest, onResponse or both.
+  String script;
+
   Map<String, dynamic> toJson() => {
     'name': name,
     'on': on,
@@ -216,6 +236,7 @@ class Rule {
       RuleKind.slow => {'delay_ms': delay, 'rate_kbs': rate},
       RuleKind.noCache => const {},
       RuleKind.body => {'response': response, 'find': find, 'regexp': regexp, 'value': value},
+      RuleKind.script => {'script': script},
       RuleKind.pause => {'op': op},
       RuleKind.header => {'response': response, 'op': op, 'field': field, 'value': op == 'remove' ? '' : value},
     },
@@ -301,6 +322,7 @@ class Detail {
       rules = (j['rules'] as List? ?? const []).cast<String>(),
       sentTo = j['sent_to'] as String? ?? '',
       note = j['note'] as String? ?? '',
+      log = j['log'] as String? ?? '',
       held = j['held'] as String? ?? '',
       start = DateTime.tryParse(j['start'] as String? ?? '')?.toLocal(),
       link = j['link'] == null ? null : Link.fromJson(j['link'] as Map<String, dynamic>);
@@ -337,6 +359,9 @@ class Detail {
 
   /// Why a rule could not do its work, or empty.
   final String note;
+
+  /// What scripts wrote to the console, one line each.
+  final String log;
 
   /// "request" or "response" while it waits at a breakpoint, or empty.
   final String held;

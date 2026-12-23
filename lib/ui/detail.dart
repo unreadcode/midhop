@@ -327,6 +327,19 @@ class _DetailPaneState extends State<DetailPane> {
               FilledButton(onPressed: () => unawaited(showHeld(context, widget.session)), child: Text(t.reviewHeld)),
             ),
           if (d.note.isNotEmpty) line(SelectableText(d.note, style: Type.small.copyWith(color: p.warning))),
+          if (d.log.isNotEmpty)
+            line(
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(t.scriptLog, style: Type.small.copyWith(color: p.faint)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: SelectableText(d.log.trimRight(), maxLines: low ? 1 : 4, minLines: 1, style: Type.mono),
+                  ),
+                ],
+              ),
+            ),
           if (d.error.isNotEmpty)
             line(SelectableText(d.error, maxLines: 4, minLines: 1, style: Type.small.copyWith(color: p.danger))),
           if (_refusedHost(d) case final host?)

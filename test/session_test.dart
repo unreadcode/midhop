@@ -164,6 +164,26 @@ void main() {
         stopped = await client.record(held);
       } while (!stopped.done);
       expect((stopped.status, stopped.response.size, stopped.held), (202, 6, ''));
+      await client.saveRules([
+        Rule(
+          name: 'js',
+          kind: RuleKind.script,
+          url: '$base/json',
+          script: "function onResponse(r) { console.log(r.status); r.body = 'js' }",
+        ),
+      ]);
+      expect((await client.rules()).single.script, contains('onResponse'));
+      final scripted = await client.replay(method: 'POST', url: '$base/json', headers: 'X-A: 1', body: 'sent');
+      await until(() => session.count >= scripted);
+      late Detail changed;
+      do {
+        changed = await client.record(scripted);
+      } while (!changed.done);
+      expect((changed.response.size, changed.rules.join(), changed.log), (2, 'js', '200\n'));
+      await expectLater(
+        client.saveRules([Rule(kind: RuleKind.script, url: '*', script: 'function (')]),
+        throwsA(isA<EngineError>().having((e) => e.message, 'message', contains('line 1'))),
+      );
       await client.saveRules([]);
 
       final settings = await client.settings();

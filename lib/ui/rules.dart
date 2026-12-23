@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../engine/client.dart';
 import '../engine/models.dart';
@@ -21,6 +22,7 @@ String ruleName(AppLocalizations t, RuleKind k) => switch (k) {
   RuleKind.noCache => t.addNoCache,
   RuleKind.header => t.addHeader,
   RuleKind.body => t.addBody,
+  RuleKind.script => t.addScript,
   RuleKind.pause => t.addBreakpoint,
 };
 
@@ -32,6 +34,7 @@ String _about(AppLocalizations t, RuleKind k) => switch (k) {
   RuleKind.noCache => t.aboutNoCache,
   RuleKind.header => t.aboutHeader,
   RuleKind.body => t.aboutBody,
+  RuleKind.script => t.aboutScript,
   RuleKind.pause => t.aboutBreakpoint,
 };
 
@@ -43,6 +46,7 @@ IconData _icon(RuleKind k) => switch (k) {
   RuleKind.noCache => CupertinoIcons.arrow_clockwise,
   RuleKind.header => CupertinoIcons.list_bullet,
   RuleKind.body => CupertinoIcons.pencil,
+  RuleKind.script => CupertinoIcons.chevron_left_slash_chevron_right,
   RuleKind.pause => CupertinoIcons.pause_circle,
 };
 
@@ -119,7 +123,7 @@ class _RulesSheetState extends State<RulesSheet> {
     return Sheet(
       title: t.rules,
       width: 860,
-      height: 560,
+      height: 640,
       error: _error,
       actions: [
         TextButton(onPressed: () => closeSheet(context), child: Text(t.cancel)),
@@ -343,11 +347,12 @@ class _RuleFormState extends State<_RuleForm> {
   late final _to = TextEditingController(text: r.to);
   late final _delay = TextEditingController(text: r.delay == 0 ? '' : '${r.delay}');
   late final _find = TextEditingController(text: r.find);
+  late final _script = TextEditingController(text: r.script);
   late final _rate = TextEditingController(text: r.rate == 0 ? '' : '${r.rate}');
 
   @override
   void dispose() {
-    for (final c in [_name, _method, _url, _file, _status, _type, _field, _value, _to, _delay, _rate, _find]) {
+    for (final c in [_name, _method, _url, _file, _status, _type, _field, _value, _to, _delay, _rate, _find, _script]) {
       c.dispose();
     }
     super.dispose();
@@ -357,6 +362,18 @@ class _RuleFormState extends State<_RuleForm> {
     final path = await pickFile();
     if (path == null || !mounted) return;
     _file.text = r.file = path;
+    widget.changed();
+  }
+
+  /// Tab indents a script instead of leaving it, which Shift-Tab still does.
+  void _indent() {
+    final at = _script.selection;
+    if (!at.isValid) return;
+    _script.value = TextEditingValue(
+      text: _script.text.replaceRange(at.start, at.end, '  '),
+      selection: TextSelection.collapsed(offset: at.start + 2),
+    );
+    r.script = _script.text; // onChanged is only called for what is typed
     widget.changed();
   }
 
@@ -483,6 +500,16 @@ class _RuleFormState extends State<_RuleForm> {
               child: field(t.replaceWith, _value, (v) => r.value = v, mono: true, fill: true, exact: true),
             ),
             note(t.bodyRuleHelp),
+          ],
+          RuleKind.script => [
+            SizedBox(
+              height: 300,
+              child: CallbackShortcuts(
+                bindings: {const SingleActivator(LogicalKeyboardKey.tab): _indent},
+                child: field('JavaScript', _script, (v) => r.script = v, mono: true, fill: true, exact: true),
+              ),
+            ),
+            note(t.scriptHelp),
           ],
           RuleKind.pause => [
             Align(

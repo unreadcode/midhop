@@ -15,7 +15,7 @@ What it does:
 - Filters with a form: pick a field, a comparison (contains, equals, wildcard, regular expression…) and a value, also for headers and content
 - Marks, sorts and compares requests
 - Shows a client certificate to servers that ask for one (mTLS)
-- Changes traffic by rule: answers from a local file, sends elsewhere, blocks, slows down, edits headers and content, or stops at a breakpoint
+- Changes traffic by rule: answers from a local file, sends elsewhere, blocks, slows down, edits headers and content, runs your JavaScript on it, or stops at a breakpoint
 
 ```bash
 go -C engine build -o ../bin/tapira ./cmd/tapira

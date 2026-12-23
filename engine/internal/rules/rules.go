@@ -19,6 +19,7 @@ import (
 	"sync/atomic"
 
 	"tapira/internal/home"
+	"tapira/internal/script"
 )
 
 // Kinds of rules.
@@ -30,13 +31,14 @@ const (
 	NoCache   = "no_cache"   // make the server send everything again
 	Header    = "header"     // edit a header field
 	Body      = "body"       // edit the content
+	Script    = "script"     // run the user's JavaScript on it
 	Pause     = "breakpoint" // hold the request or the response for the user
 )
 
 // Rule is one line of the user's list. Of the matching MapLocal, MapRemote
 // and Block rules the first one decides where the answer comes from, and so
-// does the first Slow rule how fast; every matching Header, Body and NoCache
-// rule applies, in order.
+// does the first Slow rule how fast; every matching Header, Body, Script
+// and NoCache rule applies, in order.
 type Rule struct {
 	Name   string `json:"name"`
 	On     bool   `json:"on"`
@@ -69,7 +71,14 @@ type Rule struct {
 	Find   string `json:"find,omitempty"`
 	Regexp bool   `json:"regexp,omitempty"`
 	re     *regexp.Regexp
+
+	// Script
+	Script string `json:"script,omitempty"`
+	prog   *script.Script
 }
+
+// Program returns what a Script rule runs, and nil for any other rule.
+func (r *Rule) Program() *script.Script { return r.prog }
 
 // Title names the rule for the user.
 func (r *Rule) Title() string {
@@ -172,6 +181,12 @@ func (r *Rule) check() error {
 			}
 			r.re = re
 		}
+	case Script:
+		prog, err := script.Compile(r.Script)
+		if err != nil {
+			return err
+		}
+		r.prog = prog
 	case Pause:
 		if r.Op != "request" && r.Op != "response" && r.Op != "both" {
 			return fmt.Errorf("unknown stage %q", r.Op)
@@ -386,12 +401,20 @@ func (s *Set) Match(method, url string) (h Hit) {
 			h.Slow = r
 		case r.Kind == NoCache:
 			h.Req, h.Resp = append(h.Req, noCacheReq...), append(h.Resp, noCacheResp...)
-		// These two are named once they have changed something.
+		// These are named once they have changed something.
 		case r.Kind == Body:
 			if r.Response {
 				h.RespBody = append(h.RespBody, r)
 			} else {
 				h.ReqBody = append(h.ReqBody, r)
+			}
+			continue
+		case r.Kind == Script:
+			if r.prog.OnRequest {
+				h.ReqBody = append(h.ReqBody, r)
+			}
+			if r.prog.OnResponse {
+				h.RespBody = append(h.RespBody, r)
 			}
 			continue
 		case r.Kind == Pause:

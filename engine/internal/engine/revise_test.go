@@ -274,7 +274,7 @@ func TestBreakpoints(t *testing.T) {
 			t.Errorf("%+v", r)
 		}
 		recs := l.records(t)
-		if r := recs[1]; r.Method != "PUT" || r.SentTo != "https://example.com/b?x=1" || r.Status != 418 || len(r.Rules) != 2 || r.Held != "" || body(t, l, r.Req) != "changed" || body(t, l, r.Resp) != "tea" {
+		if r := recs[1]; r.Method != "PUT" || r.SentTo != "https://example.com/b?x=1" || r.Status != 418 || strings.Join(r.Rules, " ") != "stop" || r.Held != "" || body(t, l, r.Req) != "changed" || body(t, l, r.Resp) != "tea" {
 			t.Errorf("%+v", r)
 		}
 		if r := recs[2]; !strings.Contains(r.Error, "breakpoint") || len(r.Rules) != 0 {

@@ -79,6 +79,8 @@ func TestRefuses(t *testing.T) {
 		{Kind: Slow, URL: "*", Delay: -1},
 		{Kind: Slow, URL: "*", Delay: 1e9},
 		{Kind: Slow, URL: "*", Rate: -1},
+		{Kind: Script, URL: "*"},
+		{Kind: Script, URL: "*", Script: "function onRequest( {}"},
 	} {
 		if new(Set).Replace([]Rule{r}) == nil {
 			t.Errorf("accepted %+v", r)

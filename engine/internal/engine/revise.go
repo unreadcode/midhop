@@ -15,6 +15,7 @@ import (
 
 	"tapira/internal/capture"
 	"tapira/internal/rules"
+	"tapira/internal/script"
 )
 
 // Rules for bodies and breakpoints need a message as a whole, so only those
@@ -27,6 +28,7 @@ const maxHeld = 100
 // message is a request or a response that can be changed as a whole.
 type message struct {
 	response bool
+	asked    string // the header that a response answers
 	method   string
 	url      string
 	status   int
@@ -202,8 +204,15 @@ func (e *Engine) revise(tx *capture.Tx, m *message, length int64, body io.Reader
 	}
 	m.header, m.body = editable(header), data
 	var used []string
-	if !m.bodyless {
-		for _, r := range edits {
+	for _, r := range edits {
+		if r.Program() != nil {
+			changed, err := e.script(tx, r, m)
+			if err != nil {
+				tx.Edit(func(rec *capture.Record) { rec.Note = r.Title() + ": " + err.Error() })
+			} else if changed {
+				used = append(used, r.Title())
+			}
+		} else if !m.bodyless {
 			out, err := r.Rewrite(m.body, maxWhole)
 			if err != nil {
 				tx.Edit(func(rec *capture.Record) { rec.Note = r.Title() + ": " + err.Error() })
@@ -235,8 +244,52 @@ func (e *Engine) revise(tx *capture.Tx, m *message, length int64, body io.Reader
 	if !m.bodyless {
 		m.header = dropField(m.header, "Content-Encoding")
 	}
-	tx.Edit(func(r *capture.Record) { r.Rules = append(slices.Clone(r.Rules), used...) })
+	tx.Edit(func(r *capture.Record) {
+		r.Rules = slices.Clone(r.Rules)
+		for _, name := range used { // the same rule may have changed the request
+			if !slices.Contains(r.Rules, name) {
+				r.Rules = append(r.Rules, name)
+			}
+		}
+	})
 	return bytes.NewReader(m.body), true, nil
+}
+
+// script lets a rule's program change the message. If it fails, the message
+// stays as it is.
+func (e *Engine) script(tx *capture.Tx, r *rules.Rule, m *message) (changed bool, err error) {
+	request := script.Message{Method: m.method, URL: m.url, Header: m.header, Body: m.body}
+	var response *script.Message
+	if m.response {
+		request = script.Message{Method: m.method, URL: m.url, Header: editable(m.asked)}
+		response = &script.Message{Status: m.status, Header: m.header, Body: m.body}
+	}
+	out, log, err := r.Program().Run(request, response, maxWhole)
+	if log != "" {
+		tx.Edit(func(rec *capture.Record) { rec.Log += log })
+	}
+	if err != nil {
+		return false, err
+	}
+	if m.response {
+		out.Method, out.URL = m.method, m.url
+	}
+	if out.Method == m.method && out.URL == m.url && out.Status == m.status && out.Header == m.header && bytes.Equal(out.Body, m.body) {
+		return false, nil
+	}
+	body := string(out.Body)
+	rel := Release{Method: out.Method, URL: out.URL, Status: out.Status, Header: out.Header, Body: &body}
+	if out.Method == m.method && out.URL == m.url && out.Status == m.status {
+		// What the client sent need not be valid as long as nobody touches it.
+		rel.Header = editable(out.Header)
+		if err := checkHeader(rel.Header); err != nil {
+			return false, err
+		}
+	} else if err := rel.check(m.response, m.method); err != nil {
+		return false, err
+	}
+	m.apply(rel)
+	return true, nil
 }
 
 // rebuild makes a header block for HTTP/1 out of a changed message. old is
@@ -393,7 +446,7 @@ func (e *Engine) Release(id int64, r Release) error {
 			continue
 		}
 		if !r.Abort && r.Edit {
-			if err := w.check(&r); err != nil {
+			if err := r.check(w.Response, w.Method); err != nil {
 				return err
 			}
 		}
@@ -405,8 +458,8 @@ func (e *Engine) Release(id int64, r Release) error {
 	return ErrNotHeld
 }
 
-func (w *held) check(r *Release) error {
-	for line := range strings.Lines(r.Header) {
+func checkHeader(text string) error {
+	for line := range strings.Lines(text) {
 		line = strings.TrimRight(line, "\r\n")
 		if line == "" || line[0] == ' ' || line[0] == '\t' {
 			continue
@@ -416,8 +469,17 @@ func (w *held) check(r *Release) error {
 			return fmt.Errorf("%q is not a header", line)
 		}
 	}
+	return nil
+}
+
+// check makes sure that a request with this method, or its response, can
+// become what r says.
+func (r *Release) check(response bool, method string) error {
+	if err := checkHeader(r.Header); err != nil {
+		return err
+	}
 	r.Header = editable(r.Header)
-	if w.Response {
+	if response {
 		if r.Status < 200 || r.Status > 599 {
 			return fmt.Errorf("%d is not a status that a response can have", r.Status)
 		}
@@ -427,8 +489,8 @@ func (w *held) check(r *Release) error {
 	if !rules.ValidField(r.Method, "") {
 		return fmt.Errorf("%q is not a method", r.Method)
 	}
-	if r.Method != w.Method && (r.Method == http.MethodHead || w.Method == http.MethodHead || r.Method == http.MethodConnect) {
-		return fmt.Errorf("%s cannot become %s, the client would not understand the answer", w.Method, r.Method)
+	if r.Method != method && (r.Method == http.MethodHead || method == http.MethodHead || r.Method == http.MethodConnect) {
+		return fmt.Errorf("%s cannot become %s, the client would not understand the answer", method, r.Method)
 	}
 	r.URL = strings.TrimSpace(r.URL)
 	u, err := url.Parse(r.URL)
@@ -472,23 +534,28 @@ func (e *Engine) hold(m *message, record int64, gone <-chan struct{}) (edited bo
 		if !r.Edit {
 			return false, nil
 		}
-		m.header = r.Header
-		if m.response {
-			m.status = r.Status
-			m.bodyless = m.method == http.MethodHead || noContent(m.status)
-		} else {
-			m.method, m.url = r.Method, r.URL
-		}
-		if m.bodyless {
-			m.body = nil
-		} else if r.Body != nil {
-			m.body = []byte(*r.Body)
-		}
+		m.apply(r)
 		return true, nil
 	case <-gone:
 		return leave(errLeft)
 	case <-e.quit:
 		return leave(http.ErrServerClosed)
+	}
+}
+
+// apply takes over what a checked Release says.
+func (m *message) apply(r Release) {
+	m.header = r.Header
+	if m.response {
+		m.status = r.Status
+		m.bodyless = m.method == http.MethodHead || noContent(m.status)
+	} else {
+		m.method, m.url = r.Method, r.URL
+	}
+	if m.bodyless {
+		m.body = nil
+	} else if r.Body != nil {
+		m.body = []byte(*r.Body)
 	}
 }
 

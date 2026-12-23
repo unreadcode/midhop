@@ -266,7 +266,7 @@ func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
 		rec.RespHeader = pseudo(fmt.Sprintf(":status: %d", resp.StatusCode)) + headerText(resp.Header)
 	})
 	if len(hit.RespBody) > 0 || hit.HoldResp != nil {
-		m := &message{response: true, method: r.Method, url: full, status: resp.StatusCode, header: headerText(resp.Header),
+		m := &message{response: true, asked: headerText(r.Header), method: r.Method, url: full, status: resp.StatusCode, header: headerText(resp.Header),
 			bodyless: r.Method == http.MethodHead || noContent(resp.StatusCode)}
 		body, changed, err := e.revise(tx, m, resp.ContentLength, resp.Body, hit.RespBody, hit.HoldResp, r.Context().Done)
 		if err != nil {

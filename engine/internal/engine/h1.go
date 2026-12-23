@@ -460,7 +460,7 @@ func (s *session) exchange(raw []byte, req *http.Request) bool {
 	noBody := resp.Body == http.NoBody && (req.Method == http.MethodHead || noContent(resp.StatusCode))
 	closes := !noBody && !chunked(resp.TransferEncoding) && resp.ContentLength < 0
 	if len(hit.RespBody) > 0 || hit.HoldResp != nil {
-		m := &message{response: true, method: req.Method, url: full, status: resp.StatusCode,
+		m := &message{response: true, asked: headerText(req.Header), method: req.Method, url: full, status: resp.StatusCode,
 			header:   string(respRaw[bytes.IndexByte(respRaw, '\n')+1:]),
 			bodyless: noBody}
 		gone := func() <-chan struct{} {

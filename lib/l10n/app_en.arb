@@ -667,5 +667,9 @@
       "count": {"type": "int"}
     }
   },
-  "showIgnored": "Show again"
+  "showIgnored": "Show again",
+  "addScript": "Script",
+  "aboutScript": "Change a request or response with JavaScript",
+  "scriptHelp": "A request has method, url, headers and body; a response has status, headers and body. Delete the function you do not need. If the script fails or takes longer than 3 seconds, the message goes on unchanged. Errors and console.log appear in the details of the request.",
+  "scriptLog": "Script log"
 }

@@ -132,6 +132,23 @@ void main() {
     expect(find.text('Answer from a file'), findsOneWidget);
   });
 
+  testWidgets('a script is written in the rules', (tester) async {
+    final s = await open(tester, 1);
+    s.fake.kept = [Rule(name: 'js', kind: RuleKind.script, url: '*')];
+    await tester.tap(tip('Rules'));
+    await tester.pumpAndSettle();
+    final editor = find.byWidgetPredicate((w) => w is TextField && (w.controller?.text.contains('onRequest') ?? false));
+    expect(editor, findsOneWidget, reason: 'it starts with an example');
+    await tester.enterText(editor, 'ab');
+    final box = find.widgetWithText(TextField, 'ab');
+    tester.widget<TextField>(box).controller!.selection = const TextSelection.collapsed(offset: 1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(s.fake.kept.single.script, 'a  b');
+  });
+
   testWidgets('rules can be reordered and removed', (tester) async {
     final s = await open(tester, 1);
     s.fake.kept = [Rule(name: 'one'), Rule(name: 'two', kind: RuleKind.header), Rule(name: 'three')];
