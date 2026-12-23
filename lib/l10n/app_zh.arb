@@ -375,5 +375,17 @@
   "favoriteUnfit": ".http 文件存不了这条请求，例如正文里有以 ### 开头的行。",
   "favoriteChanged": "文件刚被改动过，请重新打开。",
   "favoriteMissing": "这些变量没有值：{names}。请在文件里定义，例如 @name = value。",
-  "morePaths": "还有 {count} 项"
+  "morePaths": "还有 {count} 项",
+  "byMeaning": "按含义",
+  "byLine": "按行",
+  "byMeaningHelp": "按含义比较时，字段顺序和排版不同不算差异",
+  "sameMeaning": "含义相同，只有写法不同",
+  "onlyIgnored": "只有已忽略的地方不同",
+  "onlyOrder": "只有顺序不同",
+  "onlyLeft": "只有左边有",
+  "onlyRight": "只有右边有",
+  "compareAll": "全部内容",
+  "ignorePlace": "以后忽略 {place}",
+  "ignoredChanges": "已忽略 {count} 处差异",
+  "showIgnored": "恢复显示"
 }

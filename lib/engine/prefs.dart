@@ -21,6 +21,7 @@ class Prefs {
       protos = (j['protos'] as List? ?? const []).cast<String>().toList();
       protoTypes = (j['proto_types'] as Map<String, dynamic>? ?? const {}).cast<String, String>();
       httpFiles = (j['http_files'] as List? ?? const []).cast<String>().toList();
+      ignored = (j['ignored'] as List? ?? const []).cast<String>().toSet();
       recent = (j['values'] as List? ?? const []).cast<String>().take(_mostRecent).toList();
     } on Object {
       // The defaults stay.
@@ -66,6 +67,10 @@ class Prefs {
   /// Files with requests that are shown with the favourites.
   List<String> httpFiles = [];
 
+  /// Places that a comparison leaves out, see [Change.kind], each after the
+  /// part of the request it is in and a colon.
+  Set<String> ignored = {};
+
   void remember(String query) {
     query = query.trim();
     if (query.isEmpty || recent.firstOrNull == query) return;
@@ -97,6 +102,7 @@ class Prefs {
           'values': recent,
           'protos': protos,
           'http_files': httpFiles,
+          'ignored': ignored.toList(),
           'proto_types': protoTypes,
         }),
       );

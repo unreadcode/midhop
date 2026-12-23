@@ -645,5 +645,27 @@
     "placeholders": {
       "count": {"type": "int"}
     }
-  }
+  },
+  "byMeaning": "By meaning",
+  "byLine": "By line",
+  "byMeaningHelp": "By meaning, the order of fields and the layout make no difference",
+  "sameMeaning": "Both mean the same. Only the way it is written differs.",
+  "onlyIgnored": "Only ignored places differ",
+  "onlyOrder": "Only the order differs",
+  "onlyLeft": "Only on the left",
+  "onlyRight": "Only on the right",
+  "compareAll": "All of it",
+  "ignorePlace": "Ignore {place} from now on",
+  "@ignorePlace": {
+    "placeholders": {
+      "place": {"type": "String"}
+    }
+  },
+  "ignoredChanges": "Ignored differences: {count}",
+  "@ignoredChanges": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "showIgnored": "Show again"
 }

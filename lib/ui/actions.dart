@@ -136,7 +136,9 @@ class RequestActions {
     if (ids.length != 2) return say(_t.compareHelp);
     final [a, b] = ids.toList()..sort();
     final sides = await Future.wait([Side.load(client, a), Side.load(client, b)]);
-    if (_context case final context? when context.mounted) await showCompare(context, sides[0], sides[1]);
+    if (_context case final context? when context.mounted) {
+      await showCompare(context, session.prefs, sides[0], sides[1]);
+    }
   });
 
   void only({String? host, String? app}) => session.setFilter(session.filter.copyWith(host: host, app: app));

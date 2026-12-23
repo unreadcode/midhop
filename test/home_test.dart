@@ -543,6 +543,10 @@ void main() {
     expect(find.textContaining('Request ('), findsOneWidget);
     await tester.tap(find.textContaining('Request ('));
     await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byType(Dialog), matching: find.text('method')), findsOneWidget);
+    expect(find.descendant(of: find.byType(Dialog), matching: find.text('body')), findsOneWidget);
+    await tester.tap(find.text('By line'));
+    await tester.pumpAndSettle();
     expect(
       find.descendant(
         of: find.byType(Dialog),

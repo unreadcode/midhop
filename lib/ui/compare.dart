@@ -1,13 +1,16 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../engine/client.dart';
 import '../engine/diff.dart';
 import '../engine/format.dart';
+import '../engine/meaning.dart';
 import '../engine/models.dart';
+import '../engine/prefs.dart';
 import '../l10n/app_localizations.dart';
 import 'palette.dart';
 import 'segments.dart';
@@ -85,30 +88,89 @@ _Parts _parts(_Input i) {
   ];
 }
 
+/// What differs in each part by its meaning, or null where that is unknown.
+List<List<Change>?> _meanings(_Input a, _Input b) {
+  Json headers(String block) => fieldsAsJson([
+    for (final (name, value) in parseHeaders(block))
+      if (!name.startsWith(':')) (name.toLowerCase(), value),
+  ]);
+  (bool, Json?) body(Uint8List bytes, String note, String header) {
+    if (note.isNotEmpty) return (false, null);
+    if (bytes.isEmpty) return (true, null);
+    if (looksBinary(bytes)) return (false, null);
+    final text = decodeText(bytes);
+    final value = contentType(header) == 'application/x-www-form-urlencoded' ? queryAsJson(text) : Json.parse(text);
+    return (value != null, value);
+  }
+
+  List<Change>? bodies((bool, Json?) x, (bool, Json?) y, Uint8List left, Uint8List right, String prefix) =>
+      listEquals(left, right)
+      ? const []
+      : x.$1 && y.$1
+      ? compareJson(x.$2, y.$2, prefix)
+      : null;
+  Json line(_Input i) {
+    final at = i.url.indexOf('?');
+    return Json.object({'method': Json.string(i.method), 'url': Json.string(at < 0 ? i.url : i.url.substring(0, at))});
+  }
+
+  Json query(_Input i) => queryAsJson(i.url.contains('?') ? i.url.substring(i.url.indexOf('?') + 1) : '');
+  List<Change>? response = bodies(
+        body(a.response, a.responseNote, a.responseHeader),
+        body(b.response, b.responseNote, b.responseHeader),
+        a.response,
+        b.response,
+        '',
+      ),
+      request = bodies(
+        body(a.request, a.requestNote, a.requestHeader),
+        body(b.request, b.requestNote, b.requestHeader),
+        a.request,
+        b.request,
+        'body',
+      );
+  // A body that could not be loaded is not the same as another one.
+  if (a.responseNote.isNotEmpty || b.responseNote.isNotEmpty) response = null;
+  if (a.requestNote.isNotEmpty || b.requestNote.isNotEmpty) request = null;
+  return [
+    response,
+    [
+      if (a.status != b.status) Change('status', 'status', '${a.status}', '${b.status}'),
+      ...compareJson(headers(a.responseHeader), headers(b.responseHeader)),
+    ],
+    request == null ? null : [...compareJson(line(a), line(b)), ...compareJson(query(a), query(b), '?'), ...request],
+    compareJson(headers(a.requestHeader), headers(b.requestHeader)),
+  ];
+}
+
 class _Part {
-  _Part(this.left, this.right) : rows = diffLines(left, right);
+  _Part(this.left, this.right, this.meaning) : rows = diffLines(left, right);
+
+  /// What differs by its meaning, or null if there are only lines to compare.
+  final List<Change>? meaning;
   final List<String> left, right;
   final List<DiffRow> rows;
   late final int changes = rows.where((r) => !r.same).length;
 }
 
 List<_Part> _compare((_Input, _Input) sides) {
-  final a = _parts(sides.$1), b = _parts(sides.$2);
-  return [for (var i = 0; i < a.length; i++) _Part(a[i], b[i])];
+  final a = _parts(sides.$1), b = _parts(sides.$2), meanings = _meanings(sides.$1, sides.$2);
+  return [for (var i = 0; i < a.length; i++) _Part(a[i], b[i], meanings[i])];
 }
 
-Future<void> showCompare(BuildContext context, Side a, Side b) async {
+Future<void> showCompare(BuildContext context, Prefs prefs, Side a, Side b) async {
   final parts = await compute(_compare, (_Input(a), _Input(b)));
   if (!context.mounted) return;
   await showDialog<void>(
     context: context,
-    builder: (_) => _Compare(a: a.detail, b: b.detail, parts: parts, cut: a.cut || b.cut),
+    builder: (_) => _Compare(prefs: prefs, a: a.detail, b: b.detail, parts: parts, cut: a.cut || b.cut),
   );
 }
 
 class _Compare extends StatefulWidget {
-  const _Compare({required this.a, required this.b, required this.parts, required this.cut});
+  const _Compare({required this.prefs, required this.a, required this.b, required this.parts, required this.cut});
 
+  final Prefs prefs;
   final Detail a, b;
   final List<_Part> parts;
   final bool cut;
@@ -124,7 +186,39 @@ class _CompareState extends State<_Compare> {
   /// How many equal lines stay visible around a change.
   static const _around = 3;
 
-  late int _tab = widget.parts.indexWhere((p) => p.changes > 0).clamp(0, 3);
+  /// The parts in [Prefs.ignored].
+  static const _places = ['response', 'response.header', 'request', 'request.header'];
+
+  /// Whether to compare what the parts mean, where that is known.
+  bool _byMeaning = true;
+
+  late int _tab = [for (var i = 0; i < widget.parts.length; i++) _count(i)].indexWhere((n) => n > 0).clamp(0, 3);
+
+  bool _isIgnored(int tab, Change c) => widget.prefs.ignored.any(
+    (place) => place.startsWith('${_places[tab]}:') && c.under(place.substring(_places[tab].length + 1)),
+  );
+
+  /// The changes by meaning that are to be shown, or null to show lines.
+  List<Change>? _changes(int tab) =>
+      _byMeaning ? widget.parts[tab].meaning?.where((c) => !_isIgnored(tab, c)).toList() : null;
+
+  int _count(int tab) => _changes(tab)?.length ?? widget.parts[tab].changes;
+
+  void _ignore(Change c) => setState(() {
+    widget.prefs
+      ..ignored.add('${_places[_tab]}:${c.kind}')
+      ..save();
+  });
+
+  /// Shows again what this part leaves out.
+  void _restore() => setState(() {
+    final hidden = widget.parts[_tab].meaning!.where((c) => _isIgnored(_tab, c)).toList();
+    final prefix = '${_places[_tab]}:';
+    widget.prefs
+      ..ignored.removeWhere((i) => i.startsWith(prefix) && hidden.any((c) => c.under(i.substring(prefix.length))))
+      ..save();
+  });
+
   final _open = <(int, int)>{}; // runs that the user asked to see
   List<_Shown> _shown = const [];
 
@@ -162,6 +256,7 @@ class _CompareState extends State<_Compare> {
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context), p = Palette.of(context), part = widget.parts[_tab];
+    final changes = _changes(_tab), hidden = changes == null ? 0 : part.meaning!.length - changes.length;
     final names = [t.response, t.responseHeaders, t.request, t.requestHeaders];
     Widget title(Detail d) => Expanded(
       child: Padding(
@@ -183,19 +278,30 @@ class _CompareState extends State<_Compare> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Segments(
-                options: [
-                  for (final (i, name) in names.indexed)
-                    (i, widget.parts[i].changes == 0 ? name : '$name (${widget.parts[i].changes})'),
-                ],
-                selected: _tab,
-                onSelect: (i) => setState(() {
-                  _tab = i;
-                  _arrange();
-                }),
-              ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Segments(
+                    options: [
+                      for (final (i, name) in names.indexed) (i, _count(i) == 0 ? name : '$name (${_count(i)})'),
+                    ],
+                    selected: _tab,
+                    onSelect: (i) => setState(() {
+                      _tab = i;
+                      _arrange();
+                    }),
+                  ),
+                ),
+                if (part.meaning != null)
+                  Tooltip(
+                    message: t.byMeaningHelp,
+                    child: Segments(
+                      options: [(true, t.byMeaning), (false, t.byLine)],
+                      selected: _byMeaning,
+                      onSelect: (v) => setState(() => _byMeaning = v),
+                    ),
+                  ),
+              ],
             ),
           ),
           Container(
@@ -210,8 +316,33 @@ class _CompareState extends State<_Compare> {
               padding: const EdgeInsets.fromLTRB(20, 6, 20, 6),
               child: Text(t.compareCut, style: Type.small.copyWith(color: p.warning)),
             ),
+          if (hidden > 0)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(t.ignoredChanges(hidden), style: Type.small.copyWith(color: p.faint)),
+                  ),
+                  const SizedBox(width: 8),
+                  TextButton(onPressed: _restore, child: Text(t.showIgnored)),
+                ],
+              ),
+            ),
           Expanded(
-            child: part.changes == 0
+            child: changes != null && (changes.isNotEmpty || part.changes > 0)
+                ? changes.isEmpty
+                      ? Center(
+                          child: Text(hidden > 0 ? t.onlyIgnored : t.sameMeaning, style: TextStyle(color: p.faint)),
+                        )
+                      : SelectionArea(
+                          child: ListView.builder(
+                            key: ValueKey((_tab, true)),
+                            itemCount: changes.length,
+                            itemBuilder: (context, i) => _change(p, t, changes[i]),
+                          ),
+                        )
+                : part.changes == 0
                 ? Center(
                     child: Text(t.noDifference, style: TextStyle(color: p.faint)),
                   )
@@ -251,30 +382,86 @@ class _CompareState extends State<_Compare> {
     final row = part.rows[shown.row];
     final left = row.left == null ? null : part.left[row.left!],
         right = row.right == null ? null : part.right[row.right!];
-    final (head, tail) = row.same || left == null || right == null ? (0, 0) : sharedEnds(left, right);
+    return _sides(p, left, right, same: row.same, numbers: (row.left, row.right));
+  }
+
+  /// A place that differs, and what is there on both sides.
+  Widget _change(Palette p, AppLocalizations t, Change c) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Container(
+        color: p.chrome,
+        padding: const EdgeInsets.only(left: 12, right: 4),
+        constraints: const BoxConstraints(minHeight: Sizes.control),
+        child: Row(
+          children: [
+            Expanded(
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      c.path.isEmpty ? t.compareAll : c.path,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Type.mono.merge(Type.strong),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  SelectionContainer.disabled(
+                    child: Text(
+                      c.isOrder
+                          ? t.onlyOrder
+                          : c.left == null
+                          ? t.onlyRight
+                          : c.right == null
+                          ? t.onlyLeft
+                          : '',
+                      style: Type.small.copyWith(color: p.faint),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (c.kind.isNotEmpty)
+              IconButton(
+                tooltip: t.ignorePlace(c.kind),
+                icon: Icon(CupertinoIcons.eye_slash, size: 14, color: p.faint),
+                onPressed: () => _ignore(c),
+              ),
+          ],
+        ),
+      ),
+      if (!c.isOrder) _sides(p, c.left, c.right),
+    ],
+  );
+
+  Widget _sides(Palette p, String? left, String? right, {bool same = false, (int?, int?)? numbers}) {
+    final (head, tail) = same || left == null || right == null ? (0, 0) : sharedEnds(left, right);
     Widget side(String? text, int? number, Color changed, Color word) => Expanded(
       child: Container(
-        color: row.same
+        color: same
             ? null
             : text == null
             ? p.chrome
             : changed,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        padding: EdgeInsets.symmetric(horizontal: numbers == null ? 12 : 8, vertical: numbers == null ? 4 : 0),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SelectionContainer.disabled(
-              child: SizedBox(
-                width: 44,
-                child: Text(
-                  number == null ? '' : '${number + 1}',
-                  textAlign: TextAlign.right,
-                  style: Type.mono.copyWith(color: p.faint),
+            if (numbers != null) ...[
+              SelectionContainer.disabled(
+                child: SizedBox(
+                  width: 44,
+                  child: Text(
+                    number == null ? '' : '${number + 1}',
+                    textAlign: TextAlign.right,
+                    style: Type.mono.copyWith(color: p.faint),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(child: _text(p, text ?? '', row.same ? null : (head, tail), word)),
+              const SizedBox(width: 10),
+            ],
+            Expanded(child: _text(p, text ?? '', same ? null : (head, tail), word)),
           ],
         ),
       ),
@@ -283,9 +470,9 @@ class _CompareState extends State<_Compare> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          side(left, row.left, p.removed, p.removedWord),
+          side(left, numbers?.$1, p.removed, p.removedWord),
           Container(width: 1, color: p.line),
-          side(right, row.right, p.added, p.addedWord),
+          side(right, numbers?.$2, p.added, p.addedWord),
         ],
       ),
     );

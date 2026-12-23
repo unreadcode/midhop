@@ -375,5 +375,17 @@
   "favoriteUnfit": ".http 檔案存不了這個請求，例如內容裡有以 ### 開頭的行。",
   "favoriteChanged": "檔案剛被更動過，請重新開啟。",
   "favoriteMissing": "這些變數沒有值：{names}。請在檔案裡定義，例如 @name = value。",
-  "morePaths": "還有 {count} 項"
+  "morePaths": "還有 {count} 項",
+  "byMeaning": "依含義",
+  "byLine": "依行",
+  "byMeaningHelp": "依含義比較時，欄位順序和排版不同不算差異",
+  "sameMeaning": "含義相同，只有寫法不同",
+  "onlyIgnored": "只有已忽略的地方不同",
+  "onlyOrder": "只有順序不同",
+  "onlyLeft": "只有左邊有",
+  "onlyRight": "只有右邊有",
+  "compareAll": "全部內容",
+  "ignorePlace": "以後忽略 {place}",
+  "ignoredChanges": "已忽略 {count} 處差異",
+  "showIgnored": "恢復顯示"
 }
