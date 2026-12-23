@@ -232,6 +232,24 @@ void main() {
     expect(s.fake.settingsNow.passthrough, ['bank.example.com']);
   });
 
+  testWidgets('requests can be kept when the app quits', (tester) async {
+    final s = await open(tester, 1);
+    await tester.tap(tip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Keep requests'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(s.fake.settingsNow.keepSession, isTrue);
+    // Other ways to change the settings leave it alone.
+    s.select(5, open: true);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Stop decrypting pinned.example.com'));
+    await tester.pumpAndSettle();
+    expect(s.fake.settingsNow.passthrough, contains('pinned.example.com'));
+    expect(s.fake.settingsNow.keepSession, isTrue);
+  });
+
   testWidgets('a host that asks for a client certificate can be given one', (tester) async {
     final s = await open(tester, 1);
     expect(find.text('Add a client certificate'), findsNothing);
@@ -252,6 +270,7 @@ void main() {
       'upstream': 'auto',
       'passthrough': ['bank.example.com'],
       'client_certs': [isA<ClientCert>()],
+      'keep_session': false,
     });
     final c = s.fake.settingsNow.clientCerts.single;
     expect((c.host, c.cert, c.key), ('api.example.com', '/tmp/ada.pem', ''));

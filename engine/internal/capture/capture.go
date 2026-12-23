@@ -123,6 +123,7 @@ type Store struct {
 	slots   []*slot // slot i belongs to record i+1
 	version atomic.Int64
 	idxOff  int64
+	kept    bool
 
 	paused   atomic.Bool
 	markMu   sync.Mutex // held while the marks are written
@@ -157,6 +158,7 @@ func Reopen(dir string, lim Limits) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{Dir: dir, lim: lim, ch: make(chan item, 4096), closed: make(chan struct{}), index: idx, sizes: map[int]int64{}}
+	s.kept = readOwner(dir).Kept
 	if err := s.reload(idx); err != nil {
 		idx.Close()
 		return nil, err

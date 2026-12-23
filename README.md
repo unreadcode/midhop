@@ -37,7 +37,7 @@ The app captures all apps as soon as it is open: it sets the system proxy, and g
 
 Some programs need more than `tapira run`, which says so when it ends: native Mac apps ignore proxy variables and are captured only through the system proxy, and programs built with Go before 1.27 need `bin/tapira ca install` first.
 
-Captured sessions contain cookies and tokens. They stay on your machine, readable only by you. The app deletes its session when you quit; export a HAR file to keep it, which the app can open again. The last sessions of the command line are kept, up to 2 GB.
+Captured sessions contain cookies and tokens. They stay on your machine, readable only by you. The app deletes its session when you quit, unless you choose in the settings to keep it; export a HAR file to keep it, which the app can open again. The last sessions of the command line are kept, up to 2 GB.
 
 Design: [docs/architecture.md](docs/architecture.md) · Progress: [docs/sprint0.md](docs/sprint0.md)
 

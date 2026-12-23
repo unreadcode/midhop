@@ -5,11 +5,13 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -157,6 +159,54 @@ func TestOneEnginePerDirectory(t *testing.T) {
 	ended(t, next)
 	if n := sessions(); n != 0 {
 		t.Errorf("%d sessions are left after the user quit", n)
+	}
+}
+
+func TestAppKeepsItsSession(t *testing.T) {
+	s := newServed(t)
+	if err := os.WriteFile(filepath.Join(s.dir, "settings.json"), []byte(`{"upstream": "direct", "keep_session": true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	status := func() (st control.Status) {
+		r, err := s.http.Get("http://engine/status")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Body.Close()
+		_ = json.NewDecoder(r.Body).Decode(&st)
+		return st
+	}
+	list := func() string {
+		r, err := s.http.Get("http://engine/records?limit=10")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Body.Close()
+		b, _ := io.ReadAll(r.Body)
+		return strings.Join(regexp.MustCompile(`/n\d`).FindAllString(string(b), -1), " ")
+	}
+	next := func() <-chan struct{} {
+		gone := s.start("127.0.0.1:0")
+		waitFor(t, func() bool { return s.addr() != "" })
+		return gone
+	}
+	gone := next()
+	har := `{"log": {"entries": [{"request": {"url": "http://a.test/n1"}}, {"request": {"url": "http://a.test/n2"}}, {"request": {"url": "http://a.test/n3"}}]}}`
+	r, err := s.http.Post("http://engine/har", "", strings.NewReader(har))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Body.Close()
+	s.shutdown("?after=1")
+	ended(t, gone)
+	gone = next()
+	if got := list(); got != "/n2 /n3" || status().Restored != 0 {
+		t.Errorf("%q %+v", got, status())
+	}
+	s.shutdown("?after=2")
+	ended(t, gone)
+	if left, _ := os.ReadDir(filepath.Join(s.dir, "sessions")); len(left) != 0 {
+		t.Error("what was cleared is still there")
 	}
 }
 

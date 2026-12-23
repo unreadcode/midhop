@@ -24,7 +24,7 @@ func newAPI(t *testing.T) (*capture.Store, *httptest.Server) {
 		t.Fatal(err)
 	}
 	e := &Engine{Store: s, Status: func() Status { return Status{SystemProxy: "off"} },
-		SetSystemProxy: func(on bool) error { return errors.New("no") }, Shutdown: func(bool) {}, Trusted: func() bool { return false }}
+		SetSystemProxy: func(on bool) error { return errors.New("no") }, Shutdown: func(bool, int64) {}, Trusted: func() bool { return false }}
 	srv := httptest.NewServer(e.Handler())
 	t.Cleanup(func() { srv.Close(); s.Close() })
 	return s, srv

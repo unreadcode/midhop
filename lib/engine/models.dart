@@ -244,14 +244,15 @@ function onResponse(response, request) {
 }
 
 class Settings {
-  Settings({required this.upstream, required this.passthrough, this.clientCerts = const []});
+  Settings({required this.upstream, required this.passthrough, this.clientCerts = const [], this.keepSession = false});
 
   Settings.fromJson(Map<String, dynamic> j)
     : upstream = j['upstream'] as String,
       passthrough = (j['passthrough'] as List? ?? const []).cast<String>(),
       clientCerts = [
         for (final c in j['client_certs'] as List? ?? const []) ClientCert.fromJson(c as Map<String, dynamic>),
-      ];
+      ],
+      keepSession = j['keep_session'] as bool? ?? false;
 
   /// "auto", "direct" or an address.
   final String upstream;
@@ -260,10 +261,22 @@ class Settings {
   /// For servers that ask who the client is.
   final List<ClientCert> clientCerts;
 
-  Settings copyWith({List<String>? passthrough}) =>
-      Settings(upstream: upstream, passthrough: passthrough ?? this.passthrough, clientCerts: clientCerts);
+  /// Whether the requests are still there after the user quits the app.
+  final bool keepSession;
 
-  Map<String, dynamic> toJson() => {'upstream': upstream, 'passthrough': passthrough, 'client_certs': clientCerts};
+  Settings copyWith({List<String>? passthrough}) => Settings(
+    upstream: upstream,
+    passthrough: passthrough ?? this.passthrough,
+    clientCerts: clientCerts,
+    keepSession: keepSession,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'upstream': upstream,
+    'passthrough': passthrough,
+    'client_certs': clientCerts,
+    'keep_session': keepSession,
+  };
 }
 
 /// What the engine shows to [host] and its subdomains. Only the paths are

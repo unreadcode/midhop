@@ -15,19 +15,35 @@ import (
 type owner struct {
 	Addr    string `json:"addr"`
 	ID      string `json:"id"`
-	Managed bool   `json:"managed"` // belongs to the app, not to a command
+	Managed bool   `json:"managed"`        // belongs to the app, not to a command
+	Kept    bool   `json:"kept,omitempty"` // left behind on purpose
 }
 
 const marker = "running.json"
 
 // Mark notes which engine uses the session.
 func (s *Store) Mark(addr, id string, managed bool) error {
-	b, err := json.Marshal(owner{addr, id, managed})
+	return s.mark(owner{Addr: addr, ID: id, Managed: managed})
+}
+
+func (s *Store) mark(o owner) error {
+	b, err := json.Marshal(o)
 	if err != nil {
 		return err
 	}
 	return home.WriteAtomic(filepath.Join(s.Dir, marker), b)
 }
+
+func readOwner(dir string) (o owner) {
+	if b, err := os.ReadFile(filepath.Join(dir, marker)); err == nil {
+		_ = json.Unmarshal(b, &o)
+	}
+	return o
+}
+
+// Kept reports whether the session was continued after an orderly end, and
+// not after a crash.
+func (s *Store) Kept() bool { return s.kept }
 
 // Unmark is for an orderly end. Call it after Close.
 func (s *Store) Unmark() error { return os.Remove(filepath.Join(s.Dir, marker)) }

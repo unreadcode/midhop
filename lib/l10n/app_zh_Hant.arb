@@ -397,5 +397,9 @@
   "importedPartly": "已匯入 {count} 個請求，之後的內容有問題：{reason}",
   "importFailed": "無法開啟檔案：{reason}",
   "notInFile": "檔案裡沒有儲存這段內容。",
-  "copyCode": "複製為程式碼"
+  "copyCode": "複製為程式碼",
+  "onQuit": "結束應用程式時",
+  "onQuitHelp": "請求裡可能有密碼和權杖。選擇保留後，最近 5 萬筆和所有標記過的請求下次還在，只有你的系統帳號能讀取。清空過的會被刪除。",
+  "deleteRequests": "刪除請求",
+  "keepRequests": "保留請求"
 }

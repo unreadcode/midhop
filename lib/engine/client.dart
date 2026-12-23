@@ -244,8 +244,10 @@ class EngineClient {
   Future<bool> trustCertificate() async => (await _json('POST', _uri('/certificate/trust')))['trusted'] as bool;
 
   /// Ends the engine. With [keep], the next one goes on with its requests.
-  Future<void> shutdown({bool keep = false}) async =>
-      (await _send('POST', _uri('/shutdown', {if (keep) 'keep': '1'}))).drain<void>();
+  /// Otherwise that depends on the settings, and those up to [after] are gone
+  /// in any case, unless they are marked.
+  Future<void> shutdown({bool keep = false, int after = 0}) async =>
+      (await _send('POST', _uri('/shutdown', {if (keep) 'keep': '1', if (after > 0) 'after': '$after'}))).drain<void>();
 
   /// Ends when the engine does.
   Stream<EngineEvent> events() async* {

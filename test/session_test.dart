@@ -188,6 +188,9 @@ void main() {
 
       final settings = await client.settings();
       expect(settings.upstream, 'auto', reason: 'a flag is not a setting');
+      expect(settings.keepSession, isFalse, reason: 'requests hold secrets');
+      await client.saveSettings(Settings(upstream: 'direct', passthrough: ['a.test'], keepSession: true));
+      expect((await client.settings()).keepSession, isTrue);
       await client.saveSettings(Settings(upstream: 'direct', passthrough: ['a.test']));
       expect((await client.settings()).passthrough, ['a.test']);
       expect((await client.certificate()).trusted, isFalse);

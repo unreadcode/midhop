@@ -256,7 +256,12 @@ func portInUse(err error) bool {
 	return errors.Is(err, syscall.EADDRINUSE) || runtime.GOOS == "windows" && errors.Is(err, windows)
 }
 
-// openStore starts a session. The app continues the one it lost in a crash.
+// maxKept is how many requests stay when the user quits, if they are to stay.
+// Marked ones come on top.
+const maxKept = 50_000
+
+// openStore starts a session. The app continues the one it lost in a crash, or
+// was told to keep.
 func openStore(root string, managed bool) (*capture.Store, error) {
 	lim := capture.DefaultLimits
 	if managed {
@@ -390,16 +395,21 @@ func serve(args []string) error {
 		return err
 	}
 	restored := 0
-	if e.Store.Count() > 0 {
+	if e.Store.Count() > 0 && !e.Store.Kept() {
 		_, restored = e.Store.List(capture.Filter{}, 0, 0)
 	}
 	quit := false // the user ended the app, as opposed to a logout or a crash
+	var cleared int64
 	defer func() {
 		e.Close()
 		e.Store.Close()
 		switch {
 		case !o.managed:
 			_ = e.Store.Unmark()
+		case quit && kept.Get().KeepSession:
+			if err := e.Store.Keep(cleared, maxKept); err != nil {
+				fmt.Fprintln(os.Stderr, "tapira: keep the session:", err)
+			}
 		case quit:
 			if err := e.Store.Remove(); err != nil {
 				fmt.Fprintln(os.Stderr, "tapira: clear the session:", err)
@@ -424,8 +434,8 @@ func serve(args []string) error {
 	stop, once := make(chan struct{}), sync.Once{}
 	if ctl != nil {
 		api := &control.Engine{
-			Store: e.Store, SetSystemProxy: t.Set, Shutdown: func(keep bool) {
-				once.Do(func() { quit = !keep; close(stop) })
+			Store: e.Store, SetSystemProxy: t.Set, Shutdown: func(keep bool, after int64) {
+				once.Do(func() { quit, cleared = !keep, after; close(stop) })
 			},
 			Trusted: e.CA.Trusted, Trust: func() error { return trust(e.CA) },
 			Share: e.Share, Devices: e.Devices, Rules: e.Rules, Replay: e.Replay, Holds: e, Settings: kept.Get,

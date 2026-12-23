@@ -22,7 +22,7 @@ import (
 )
 
 // Protocol is raised when a change would confuse an older UI.
-const Protocol = 14
+const Protocol = 15
 
 // Path returns the socket file.
 func Path(dir string) string { return filepath.Join(dir, "control.sock") }
@@ -51,15 +51,18 @@ type Engine struct {
 	Devices        func() []engine.Device // that came in since then
 	Trusted        func() bool            // whether HTTPS can be read without errors in other programs
 	Trust          func() error           // asks the user to trust the certificate
-	Shutdown       func(keep bool)        // keep leaves the session to the next engine
-	Rules          *rules.Set
-	Replay         func(engine.Replay) (int64, error)
-	Settings       func() Settings
-	SetSettings    func(Settings) error
-	Direct         func() // leaves out an upstream that is down, until the next change
-	Certificate    func() Certificate
-	Untrust        func() error
-	Holds          Holds
+	// Shutdown ends the engine. keep leaves the session to the next one as it
+	// is. Otherwise the settings decide, and the user has cleared the list up
+	// to the record after.
+	Shutdown    func(keep bool, after int64)
+	Rules       *rules.Set
+	Replay      func(engine.Replay) (int64, error)
+	Settings    func() Settings
+	SetSettings func(Settings) error
+	Direct      func() // leaves out an upstream that is down, until the next change
+	Certificate func() Certificate
+	Untrust     func() error
+	Holds       Holds
 }
 
 // Holds are the messages that wait at a breakpoint.
@@ -77,6 +80,7 @@ type Settings struct {
 	Passthrough []string `json:"passthrough"` // hosts that are not decrypted
 
 	ClientCerts []engine.ClientCert `json:"client_certs"` // for servers that ask who the client is
+	KeepSession bool                `json:"keep_session"` // when the user quits the app
 }
 
 // Certificate describes the root that signs for every captured host.
@@ -164,11 +168,16 @@ func (e *Engine) Handler() http.Handler {
 		send(w, map[string]bool{"trusted": e.Trusted()})
 	})
 	m.HandleFunc("POST /shutdown", func(w http.ResponseWriter, r *http.Request) {
+		after, err := number(r, "after", 0)
+		if err != nil {
+			fail(w, http.StatusBadRequest, err)
+			return
+		}
 		// The whole answer goes out first, because this ends the server.
 		w.Header().Set("Content-Length", "0")
 		w.WriteHeader(http.StatusAccepted)
 		_ = http.NewResponseController(w).Flush()
-		e.Shutdown(r.URL.Query().Get("keep") == "1")
+		e.Shutdown(r.URL.Query().Get("keep") == "1", after)
 	})
 	return m
 }

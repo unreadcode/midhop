@@ -693,5 +693,9 @@
     }
   },
   "notInFile": "The file does not hold this content.",
-  "copyCode": "Copy as code"
+  "copyCode": "Copy as code",
+  "onQuit": "When the app quits",
+  "onQuitHelp": "Requests can hold passwords and tokens. If kept, the last 50,000 and all marked ones are there again next time, readable only by you. What you cleared is deleted.",
+  "deleteRequests": "Delete requests",
+  "keepRequests": "Keep requests"
 }

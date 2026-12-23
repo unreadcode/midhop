@@ -99,6 +99,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
   final _newCert = GlobalKey(), _protosPart = GlobalKey();
   late final _protos = TextEditingController(text: widget.session.protos.paths.join('\n'));
   late ProtoSchema _schema = widget.session.protos.schema;
+  late bool _keep = widget.settings.keepSession;
   Timer? _checking;
   late Certificate _certificate = widget.certificate;
   bool _busy = false;
@@ -195,6 +196,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
         upstream: _kind == 'custom' ? _address.text.trim() : _kind,
         passthrough: const LineSplitter().convert(_hosts.text),
         clientCerts: [for (final c in _certs) c.value],
+        keepSession: _keep,
       ),
     );
     unawaited(widget.session.protos.use(_protoPaths));
@@ -306,6 +308,16 @@ class _SettingsSheetState extends State<SettingsSheet> {
                     ..appearance.value = v
                     ..save();
                 }),
+              ),
+            ),
+            gap,
+            heading(t.onQuit, t.onQuitHelp),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Segments(
+                options: [(false, t.deleteRequests), (true, t.keepRequests)],
+                selected: _keep,
+                onSelect: (v) => setState(() => _keep = v),
               ),
             ),
             gap,

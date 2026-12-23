@@ -29,7 +29,7 @@ class EngineSession extends ChangeNotifier {
   /// The file with the requests that the user keeps.
   String get favorites => '${_launcher.directory}${Platform.pathSeparator}favorites.http';
 
-  static const protocol = 14;
+  static const protocol = 15;
   static const pageSize = 100;
   static const _maxPages = 40;
 
@@ -615,7 +615,7 @@ class EngineSession extends ChangeNotifier {
     _quitting = true;
     if (status?.managed ?? false) {
       try {
-        await _client?.shutdown().timeout(const Duration(seconds: 3));
+        await _client?.shutdown(after: filter.after).timeout(const Duration(seconds: 3));
       } on Object catch (e) {
         debugPrint('shutdown: $e');
       }
