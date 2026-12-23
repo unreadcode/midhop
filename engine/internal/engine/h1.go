@@ -440,11 +440,13 @@ func (s *session) exchange(raw []byte, req *http.Request) bool {
 		return false
 	}
 
-	closes := !chunked(resp.TransferEncoding) && resp.ContentLength < 0
+	// The header of an answer without a body may still describe one.
+	noBody := resp.Body == http.NoBody && (req.Method == http.MethodHead || noContent(resp.StatusCode))
+	closes := !noBody && !chunked(resp.TransferEncoding) && resp.ContentLength < 0
 	if len(hit.RespBody) > 0 || hit.HoldResp != nil {
 		m := &message{response: true, method: req.Method, url: full, status: resp.StatusCode,
 			header:   string(respRaw[bytes.IndexByte(respRaw, '\n')+1:]),
-			bodyless: resp.Body == http.NoBody && (req.Method == http.MethodHead || noContent(resp.StatusCode))}
+			bodyless: noBody}
 		gone := func() <-chan struct{} {
 			if s.watch != nil {
 				return s.watch.gone
@@ -469,8 +471,8 @@ func (s *session) exchange(raw []byte, req *http.Request) bool {
 		}
 	}
 
-	isChunked := chunked(resp.TransferEncoding)
-	untilClose := !isChunked && resp.ContentLength < 0
+	isChunked := !noBody && chunked(resp.TransferEncoding)
+	untilClose := !noBody && !isChunked && resp.ContentLength < 0
 	drop = drop[:0]
 	decode := isChunked && !req.ProtoAtLeast(1, 1)
 	if isChunked {
