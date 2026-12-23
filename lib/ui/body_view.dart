@@ -25,7 +25,7 @@ class BodyView extends StatefulWidget {
     required this.data,
     required this.header,
     required this.running,
-    this.plain = false,
+    this.raw = false,
   });
 
   final BodyInfo info;
@@ -33,8 +33,8 @@ class BodyView extends StatefulWidget {
   final String header;
   final bool running;
 
-  /// Whether to show nothing but text.
-  final bool plain;
+  /// Whether the data starts with the header, and is shown as it is.
+  final bool raw;
 
   @override
   State<BodyView> createState() => _BodyViewState();
@@ -87,8 +87,8 @@ class _BodyViewState extends State<BodyView> {
 
   void _read() {
     final bytes = widget.data.bytes;
-    _binary = !widget.plain && widget.data.encoding.isNotEmpty || !widget.plain && looksBinary(bytes);
-    _form = widget.plain || widget.data.encoding.isNotEmpty || bytes.isEmpty ? null : parseForm(_contentType, bytes);
+    _binary = !widget.raw && (widget.data.encoding.isNotEmpty || looksBinary(bytes));
+    _form = widget.raw || widget.data.encoding.isNotEmpty || bytes.isEmpty ? null : parseForm(_contentType, bytes);
     _reading = null;
     if (_binary) {
       _body = null;
@@ -194,7 +194,7 @@ class _BodyViewState extends State<BodyView> {
     return _chosen != null && options.contains(_chosen) ? _chosen! : options.first;
   }
 
-  List<_Mode> get _options => widget.plain
+  List<_Mode> get _options => widget.raw
       ? const [_Mode.text]
       : [
           if (_body?.json != null || _form != null || (_image && widget.data.encoding.isEmpty)) _Mode.formatted,
@@ -217,24 +217,16 @@ class _BodyViewState extends State<BodyView> {
     final p = Palette.of(context), lines = _lines!, text = lines[i];
     final json = mode == _Mode.formatted, close = json ? lines.folds[i] : null, folded = _folded.contains(i);
     final content = !json
-        ? Text.rich(TextSpan(children: _marked(p, i, [(null, text)])), style: Type.mono)
+        ? Text.rich(
+            TextSpan(children: _marked(p, i, widget.raw ? _rawParts(p, lines, i) : [(null, text)])),
+            style: Type.mono,
+          )
         : CustomPaint(
             painter: _Guides((text.length - text.trimLeft().length) ~/ 2, p.line),
             child: Text.rich(
               TextSpan(
                 children: [
-                  ..._marked(p, i, [
-                    for (final (part, text) in jsonParts(text))
-                      (
-                        switch (part) {
-                          JsonPart.name => p.codeName,
-                          JsonPart.text => p.codeText,
-                          JsonPart.value => p.codeValue,
-                          JsonPart.mark => p.faint,
-                        },
-                        text,
-                      ),
-                  ]),
+                  ..._marked(p, i, [for (final (part, text) in jsonParts(text)) (_jsonColor(p, part), text)]),
                   if (folded)
                     TextSpan(
                       text: ' … ${lines[close!].trimLeft()}',
@@ -285,6 +277,43 @@ class _BodyViewState extends State<BodyView> {
       ],
     );
   }
+
+  /// Colours the header, and a body in JSON.
+  List<(Color?, String)> _rawParts(Palette p, Lines lines, int i) {
+    final text = lines[i];
+    // The header has the same lines as in the data, which ends them otherwise.
+    if (lines.start(i) < _headerEnd) {
+      return !lines.startsLine(i)
+          ? [(null, text)]
+          : [
+              for (final (part, text) in headerParts(text))
+                (
+                  switch (part) {
+                    HeaderPart.method => (p.methods[text.trim()] ?? p.otherMethod).$2,
+                    HeaderPart.protocol => p.methods['GET']!.$2,
+                    HeaderPart.status => signalColor(p, status: int.tryParse(text.trim()) ?? 0, failed: false),
+                    HeaderPart.name => p.codeText,
+                    HeaderPart.value => null,
+                    HeaderPart.mark => p.faint,
+                  },
+                  text,
+                ),
+            ];
+    }
+    if (formatOf(_contentType.split(';').first.trim().toLowerCase()) != 'json' || !lines.isWhole(i)) {
+      return [(null, text)];
+    }
+    return [for (final (part, text) in jsonParts(text)) (_jsonColor(p, part), text)];
+  }
+
+  int get _headerEnd => widget.header.replaceAll('\r\n', '\n').trimRight().length;
+
+  Color _jsonColor(Palette p, JsonPart part) => switch (part) {
+    JsonPart.name => p.codeName,
+    JsonPart.text => p.codeText,
+    JsonPart.value => p.codeValue,
+    JsonPart.mark => p.faint,
+  };
 
   /// The parts of line [i] with everything the search found in it marked.
   List<InlineSpan> _marked(Palette p, int i, List<(Color?, String)> parts) {
@@ -545,43 +574,69 @@ class _Guides extends CustomPainter {
   bool shouldRepaint(_Guides old) => old.levels != levels || old.color != color;
 }
 
-/// Names and values side by side, such as headers or the fields of a form.
+/// Names and values in a grid, such as headers or the fields of a form.
 class FieldTable extends StatelessWidget {
-  const FieldTable(this.rows, {super.key});
+  const FieldTable(this.rows, {super.key, this.copy});
 
-  /// A row without a name is a line of its own.
   final List<(String, String)> rows;
+
+  /// What the button in the head copies, if there is to be one.
+  final String Function()? copy;
 
   @override
   Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    return SelectionArea(
+    final t = AppLocalizations.of(context), p = Palette.of(context);
+    final side = BorderSide(color: p.line), titles = Type.small.copyWith(color: p.faint);
+    Widget cell(Widget child) => Padding(padding: const EdgeInsets.fromLTRB(10, 5, 10, 5), child: child);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
       child: LayoutBuilder(
-        builder: (context, box) => ListView.builder(
-          itemCount: rows.length,
-          itemBuilder: (context, i) {
-            final (name, value) = rows[i];
-            return Container(
-              padding: const EdgeInsets.fromLTRB(12, 5, 12, 5),
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: p.line)),
+        builder: (context, box) {
+          final width = (box.maxWidth * .38).clamp(90.0, 220.0);
+          Widget row(Widget name, Widget value, {Widget? end, bool head = false}) => DecoratedBox(
+            decoration: BoxDecoration(
+              color: head ? p.band : null,
+              border: Border(left: side, right: side, bottom: side, top: head ? side : BorderSide.none),
+            ),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(width: width, child: cell(name)),
+                  VerticalDivider(width: 1, thickness: 1, color: p.line),
+                  Expanded(child: cell(value)),
+                  ?end,
+                ],
               ),
-              child: name.isEmpty
-                  ? Text(value, style: TextStyle(color: p.faint))
-                  : Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SizedBox(
-                          width: (box.maxWidth * .38).clamp(90, 180),
-                          child: Text(name, style: TextStyle(color: p.faint)),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(child: Text(value)),
-                      ],
-                    ),
-            );
-          },
-        ),
+            ),
+          );
+          return Column(
+            children: [
+              row(
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(t.ruleName, style: titles),
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(t.fieldValue, style: titles),
+                ),
+                end: copy == null ? null : CopyButton(copy!),
+                head: true,
+              ),
+              Expanded(
+                child: SelectionArea(
+                  child: ListView.builder(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    itemCount: rows.length,
+                    itemBuilder: (context, i) =>
+                        row(Text(rows[i].$1, style: TextStyle(color: p.faint)), Text(rows[i].$2)),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

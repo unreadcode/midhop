@@ -334,20 +334,25 @@ class _DetailPaneState extends State<DetailPane> {
         ? const <FormPart>[]
         : parseForm('application/x-www-form-urlencoded', utf8.encode(at.substring(from + 1).split('#').first)) ??
               const [];
-    final asked = parseHeaders(d.requestHeader), answered = parseHeaders(d.responseHeader);
+    // The first line of HTTP/1.1 is no field. The raw text has it.
+    List<(String, String)> fields(String header) => [
+      for (final field in parseHeaders(header))
+        if (field.$1.isNotEmpty) field,
+    ];
+    final asked = fields(d.requestHeader), answered = fields(d.responseHeader);
     final empty = d.request.size == 0 && _request!.bytes.isEmpty && _request!.problem.isEmpty;
     final requestTabs = [
       (_Tab.overview, t.overview),
       if (!event) ...[
         (_Tab.raw, t.raw),
-        (_Tab.headers, '${t.requestHeaders} ${asked.length}'),
-        if (query.isNotEmpty) (_Tab.query, '${t.query} ${query.length}'),
+        (_Tab.headers, t.requestHeaders),
+        if (query.isNotEmpty) (_Tab.query, t.query),
         if (!empty) (_Tab.body, t.fieldRequestBody),
       ],
     ];
     final responseTabs = [
       (_Tab.raw, t.raw),
-      (_Tab.headers, '${t.responseHeaders} ${answered.length}'),
+      (_Tab.headers, t.responseHeaders),
       (_Tab.body, t.fieldResponseBody),
       if (streams) (_Tab.messages, socket ? t.messages : t.events),
     ];
@@ -363,21 +368,15 @@ class _DetailPaneState extends State<DetailPane> {
     Widget content({required bool response}) {
       final header = response ? d.responseHeader : d.requestHeader;
       final info = response ? d.response : d.request;
-      Widget table(List<(String, String)> rows, String Function() text) => Stack(
-        children: [
-          FieldTable(rows),
-          Positioned(top: 1, right: 5, child: CopyButton(text)),
-        ],
-      );
       return switch (response ? responseTab : requestTab) {
         _Tab.overview => Overview(d),
         _Tab.raw => BodyView(
           key: ValueKey((response, d.id, 'raw')),
           info: info,
           data: _raw(t, d, response: response),
-          header: '',
+          header: header,
           running: !d.done,
-          plain: true,
+          raw: true,
         ),
         _Tab.body => BodyView(
           key: ValueKey((response, d.id)),
@@ -391,8 +390,8 @@ class _DetailPaneState extends State<DetailPane> {
               ? Center(
                   child: Text(t.noHeaders, style: TextStyle(color: p.faint)),
                 )
-              : table(response ? answered : asked, () => header.trim()),
-        _Tab.query => table([for (final q in query) (q.name, q.value)], () => at.substring(from + 1)),
+              : FieldTable(response ? answered : asked, copy: () => header.trim()),
+        _Tab.query => FieldTable([for (final q in query) (q.name, q.value)], copy: () => at.substring(from + 1)),
         _Tab.messages => MessagesView(key: ValueKey(d.id), session: widget.session, id: d.id, running: !d.done),
       };
     }
@@ -401,6 +400,7 @@ class _DetailPaneState extends State<DetailPane> {
       start: Segments(
         options: response ? responseTabs : requestTabs,
         selected: response ? responseTab : requestTab,
+        counts: {_Tab.headers: (response ? answered : asked).length, if (!response) _Tab.query: query.length},
         onSelect: (tab) => _show(tab, response: response),
       ),
       tools: tools,

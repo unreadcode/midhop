@@ -103,6 +103,8 @@ void main() {
         (p.onAccent, p.accent),
         (p.hint, p.sheet),
         for (final (ground, text) in [...p.methods.values, p.otherMethod]) (text, ground),
+        // Methods and versions in the raw text.
+        for (final (_, text) in [...p.methods.values, p.otherMethod]) (text, p.sheet),
       ]) {
         expect(contrast(text, on), greaterThanOrEqualTo(4.5), reason: '$text on $on');
       }

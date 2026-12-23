@@ -192,6 +192,41 @@ List<(JsonPart, String)> jsonParts(String line) {
   return out;
 }
 
+enum HeaderPart { method, protocol, status, name, value, mark }
+
+final _requestLine = RegExp(r'^([A-Z]+)( )(.*)( )(HTTP/[\d.]+)$');
+final _statusLine = RegExp(r'^(HTTP/[\d.]+)( )(\d{3})(.*)$');
+
+/// Splits a line of a header block for colouring.
+List<(HeaderPart, String)> headerParts(String line) {
+  if (_requestLine.firstMatch(line) case final m?) {
+    return [(HeaderPart.method, m[1]!), (HeaderPart.value, m[2]! + m[3]! + m[4]!), (HeaderPart.protocol, m[5]!)];
+  }
+  if (_statusLine.firstMatch(line) case final m?) {
+    return [
+      (HeaderPart.protocol, m[1]!),
+      (HeaderPart.mark, m[2]!),
+      (HeaderPart.status, m[3]!),
+      (HeaderPart.value, m[4]!),
+    ];
+  }
+  final colon = line.indexOf(':', 1); // the first one belongs to a pseudo field
+  if (colon < 0) return [(HeaderPart.value, line)];
+  final name = line.substring(0, colon), value = line.substring(colon + 1);
+  return [
+    (HeaderPart.name, name),
+    (HeaderPart.mark, ':'),
+    (
+      switch (name) {
+        ':method' => HeaderPart.method,
+        ':status' => HeaderPart.status,
+        _ => HeaderPart.value,
+      },
+      value,
+    ),
+  ];
+}
+
 /// Whether the bytes are something other than text.
 bool looksBinary(Uint8List b) {
   final head = Uint8List.sublistView(b, 0, min(b.length, 4096));
@@ -256,6 +291,10 @@ class Lines {
   int get length => _starts.length;
   String operator [](int i) => text.substring(_starts[i], _ends[i]);
   int start(int i) => _starts[i];
+
+  /// Whether line [i] is one in the text, and not a piece of a longer one.
+  bool isWhole(int i) => startsLine(i) && (i + 1 == length || startsLine(i + 1));
+  bool startsLine(int i) => _starts[i] == 0 || text.codeUnitAt(_starts[i] - 1) == 0x0a;
 
   /// The line that holds the character at [offset].
   int at(int offset) {

@@ -59,6 +59,23 @@ void main() {
     expect(formatTime(const Duration(seconds: 125)), '2 min 5 s');
   });
 
+  test('header lines split for colouring', () {
+    for (final (line, want) in [
+      (
+        'POST /a b HTTP/1.1',
+        [(HeaderPart.method, 'POST'), (HeaderPart.value, ' /a b '), (HeaderPart.protocol, 'HTTP/1.1')],
+      ),
+      ('Host: x:1', [(HeaderPart.name, 'Host'), (HeaderPart.mark, ':'), (HeaderPart.value, ' x:1')]),
+      (':status: 200', [(HeaderPart.name, ':status'), (HeaderPart.mark, ':'), (HeaderPart.status, ' 200')]),
+      ('nonsense', [(HeaderPart.value, 'nonsense')]),
+    ]) {
+      expect(headerParts(line), want);
+    }
+    const status = 'HTTP/1.1 404 Not Found';
+    expect(headerParts(status)[2], (HeaderPart.status, '404'));
+    expect(headerParts(status).map((p) => p.$2).join(), status);
+  });
+
   test('formats have the names that the engine filters by', () {
     for (final (type, want) in [
       ('application/problem+json', 'json'),

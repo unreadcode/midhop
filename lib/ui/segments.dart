@@ -4,11 +4,20 @@ import 'palette.dart';
 
 /// A few exclusive options side by side.
 class Segments<T> extends StatelessWidget {
-  const Segments({super.key, required this.options, required this.selected, required this.onSelect});
+  const Segments({
+    super.key,
+    required this.options,
+    required this.selected,
+    required this.onSelect,
+    this.counts = const {},
+  });
 
   final List<(T, String)> options;
   final T selected;
   final ValueChanged<T> onSelect;
+
+  /// How much is behind an option, shown in colour after its name.
+  final Map<T, int> counts;
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +44,20 @@ class Segments<T> extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     child: Center(
                       widthFactor: 1,
-                      child: Text(label, maxLines: 1, style: TextStyle(color: value == selected ? p.ink : p.faint)),
+                      child: Text.rich(
+                        TextSpan(
+                          text: label,
+                          children: [
+                            if (counts[value] case final n?)
+                              TextSpan(
+                                text: ' $n',
+                                style: TextStyle(color: p.accent),
+                              ),
+                          ],
+                        ),
+                        maxLines: 1,
+                        style: TextStyle(color: value == selected ? p.ink : p.faint),
+                      ),
                     ),
                   ),
                 ),
