@@ -60,7 +60,9 @@ jobs:
         run: |
           mkdir -p dist/shunt
           GOOS=darwin GOARCH=${{ matrix.go }} go -C engine build -trimpath -ldflags "-s -w -X main.version=$GITHUB_REF_NAME" -o ../dist/shunt/shunt ./cmd/shunt
-          codesign --force --sign - dist/shunt/shunt
+          # The identifier matters: with the default one, the file name, macOS 27
+          # hides other programs' connections and no request shows its program.
+          codesign --force --sign - --identifier dev.shunt.engine dist/shunt/shunt
           cp LICENSE dist/shunt/LICENSE.txt
           cp "$(go -C engine list -m -f '{{.Dir}}' github.com/andybalholm/brotli)/LICENSE" dist/shunt/LICENSE-brotli.txt
           cp "$(go -C engine list -m -f '{{.Dir}}' github.com/klauspost/compress)/LICENSE" dist/shunt/LICENSE-compress.txt
