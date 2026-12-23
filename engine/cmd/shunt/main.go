@@ -10,14 +10,18 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"text/tabwriter"
 	"time"
 
@@ -175,7 +179,7 @@ func start(o options, dir string, cur sysproxy.State) (*engine.Engine, error) {
 		Passthrough: strings.FieldsFunc(o.passthrough, func(r rune) bool { return r == ',' }),
 		Log:         log.New(os.Stderr, "shunt: ", log.Ltime),
 	}
-	if err := e.Listen(o.listen); err != nil {
+	if err := listen(e, o); err != nil {
 		store.Close()
 		return nil, err
 	}
@@ -197,6 +201,42 @@ func start(o options, dir string, cur sysproxy.State) (*engine.Engine, error) {
 		return nil, err
 	}
 	return e, nil
+}
+
+// listen opens the proxy port. The app must work without a word from the user
+// even if another program has the port, so its engine moves on to another one.
+func listen(e *engine.Engine, o options) error {
+	err := e.Listen(o.listen)
+	if !o.managed {
+		return err
+	}
+	for range 10 { // an engine from before the lock may be about to end
+		if !portInUse(err) {
+			return err
+		}
+		time.Sleep(100 * time.Millisecond)
+		err = e.Listen(o.listen)
+	}
+	host, port, serr := net.SplitHostPort(o.listen)
+	first, nerr := strconv.Atoi(port)
+	if serr != nil || nerr != nil {
+		return err
+	}
+	for i := 1; i < 10 && portInUse(err) && first+i < 1<<16; i++ {
+		err = e.Listen(net.JoinHostPort(host, strconv.Itoa(first+i)))
+	}
+	if portInUse(err) {
+		err = e.Listen(net.JoinHostPort(host, "0"))
+	}
+	if err == nil {
+		fmt.Fprintf(os.Stderr, "shunt: %s is used by another program\n", o.listen)
+	}
+	return err
+}
+
+func portInUse(err error) bool {
+	const windows = syscall.Errno(10048) // WSAEADDRINUSE
+	return errors.Is(err, syscall.EADDRINUSE) || runtime.GOOS == "windows" && errors.Is(err, windows)
 }
 
 // openStore starts a session. The app continues the one it lost in a crash.
@@ -281,6 +321,19 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
+	unlock, err := control.Lock(dir, 30*time.Second)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if slices.Contains(args, "--managed") {
+		// From here on, so that the previous engine can still write its log.
+		f, err := os.OpenFile(filepath.Join(dir, "engine.log"), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+		if err != nil {
+			return err
+		}
+		os.Stderr = f // the UI does not keep a pipe open, so it may come and go
+	}
 	kept, err := loadSettings(dir)
 	if err != nil {
 		return err
@@ -288,13 +341,6 @@ func serve(args []string) error {
 	o, _, err := parse("serve", args, kept.Get())
 	if err != nil {
 		return err
-	}
-	if o.managed {
-		f, err := os.OpenFile(filepath.Join(dir, "engine.log"), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
-		if err != nil {
-			return err
-		}
-		os.Stderr = f // the UI does not keep a pipe open, so it may come and go
 	}
 	ctl, err := control.Listen(dir)
 	if err != nil && !errors.Is(err, errors.ErrUnsupported) {
@@ -354,10 +400,12 @@ func serve(args []string) error {
 		}
 	}
 
-	stop := make(chan struct{})
+	stop, once := make(chan struct{}), sync.Once{}
 	if ctl != nil {
 		api := &control.Engine{
-			Store: e.Store, SetSystemProxy: t.Set, Shutdown: sync.OnceFunc(func() { close(stop) }),
+			Store: e.Store, SetSystemProxy: t.Set, Shutdown: func(keep bool) {
+				once.Do(func() { quit = !keep; close(stop) })
+			},
 			Trusted: e.CA.Trusted, Trust: func() error { return trust(e.CA) },
 			Rules: e.Rules, Replay: e.Replay, Holds: e, Settings: kept.Get,
 			SetSettings: func(s control.Settings) error { return kept.Set(s, t, e) },
@@ -386,7 +434,6 @@ func serve(args []string) error {
 	select {
 	case <-sig:
 	case <-stop:
-		quit = true
 	}
 	return nil
 }

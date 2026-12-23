@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart' hide Summary;
 
 import 'client.dart';
+import 'condition.dart';
 import 'launcher.dart';
 import 'models.dart';
 import 'prefs.dart';
@@ -21,7 +22,7 @@ class EngineSession extends ChangeNotifier {
   /// What the user arranged, kept between runs.
   final Prefs prefs;
 
-  static const protocol = 7;
+  static const protocol = 8;
   static const pageSize = 100;
   static const _maxPages = 40;
 
@@ -37,9 +38,18 @@ class EngineSession extends ChangeNotifier {
   StopReason reason = StopReason.unknown;
   String message = '';
   EngineStatus? status;
+
+  /// The root certificate, once it is known.
+  Certificate? certificate;
   int count = 0;
 
   Filter filter = const Filter();
+
+  /// The lines of the filter form, at least one. [filter] has those that count.
+  List<Condition> conditions = [Condition()];
+
+  /// Why the engine cannot use the filter, or empty.
+  String filterError = '';
   int total = 0;
   final _pages = <int, List<Summary>>{};
   int _first = 0, _last = 0;
@@ -110,8 +120,14 @@ class EngineSession extends ChangeNotifier {
     names = all ? g : Groups(hosts: join(names.hosts, g.hosts), apps: join(names.apps, g.apps));
   }
 
-  /// Uses a running engine, or starts one.
-  Future<void> connect() async {
+  /// Uses a running engine, or starts one. The user should not have to know
+  /// that there is an engine, so whatever can be put right is, without asking.
+  Future<void> connect() {
+    _losses = 0;
+    return _connect();
+  }
+
+  Future<void> _connect() async {
     _drop();
     phase = Phase.starting;
     message = '';
@@ -119,17 +135,29 @@ class EngineSession extends ChangeNotifier {
     final client = EngineClient(_launcher.socketPath);
     _client = client;
     var status = await _probe(client);
+    if (status != null && status.protocol != protocol && status.managed) {
+      // Left over from another version of this app.
+      await _end(client);
+      status = null;
+    }
     if (status == null) {
       final engine = _launcher.find();
       if (engine == null) return _stop(StopReason.missing);
-      try {
-        await _launcher.start(engine);
-      } on ProcessException catch (e) {
-        return _stop(StopReason.unknown, e.message);
-      }
-      for (var i = 0; i < 80 && status == null && !_disposed; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        status = await _probe(client);
+      // The second try is for an engine that ended for a passing reason.
+      for (var tries = 0; tries < 2 && status == null && !_disposed; tries++) {
+        final int pid;
+        try {
+          pid = await _launcher.start(engine);
+        } on ProcessException catch (e) {
+          return _stop(StopReason.unknown, e.message);
+        }
+        // It may have to wait for the previous one to give the system proxy back.
+        for (final waited = Stopwatch()..start(); waited.elapsed < _patience && status == null && !_disposed;) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          final runs = _launcher.runs(pid);
+          status = await _probe(client);
+          if (!runs) break;
+        }
       }
       if (status == null) return _stop(StopReason.silent, await _launcher.lastMessage());
     }
@@ -139,6 +167,9 @@ class EngineSession extends ChangeNotifier {
     filter = filter.copyWith(after: 0, marked: false); // IDs start over
     _unselect();
     phase = Phase.ready;
+    _running
+      ..reset()
+      ..start();
     _events = client.events().listen(
       (e) {
         final news = e.status != this.status;
@@ -154,6 +185,24 @@ class EngineSession extends ChangeNotifier {
       cancelOnError: true,
     );
     _notify();
+    unawaited(loadCertificate());
+  }
+
+  /// Asks again whether the certificate is trusted, which can also change
+  /// outside of the app.
+  Future<void> loadCertificate() async {
+    final client = this.client;
+    if (client == null) return;
+    try {
+      final now = await client.certificate();
+      if (client != this.client) return;
+      certificate = now;
+      _notify();
+    } on EngineError catch (e) {
+      debugPrint('certificate: $e');
+    } on IOException {
+      // The event stream reports a lost engine.
+    }
   }
 
   Future<EngineStatus?> _probe(EngineClient client) async {
@@ -166,9 +215,45 @@ class EngineSession extends ChangeNotifier {
     }
   }
 
+  static const _patience = Duration(seconds: 35);
+
+  /// Ends an engine of another version and waits until it is gone.
+  Future<void> _end(EngineClient client) async {
+    try {
+      await client.shutdown(keep: true);
+    } on EngineError catch (e) {
+      debugPrint('shutdown: $e');
+    } on IOException {
+      // It is gone already.
+    }
+    for (var i = 0; i < 100 && await _probe(client) != null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+  }
+
+  bool _quitting = false;
+
+  /// How often the engine was lost lately, and since when it has been running.
+  int _losses = 0;
+  final _running = Stopwatch();
+
+  /// Brings the engine back, unless it keeps failing.
   Future<void> _lostEngine(EngineClient client) async {
-    if (client != _client || _disposed) return;
-    await _stop(StopReason.crashed);
+    if (client != _client || _disposed || _quitting) return;
+    if (_running.elapsed > const Duration(minutes: 1)) _losses = 0;
+    if (_losses++ >= 3) return _stop(StopReason.crashed);
+    final last = status;
+    await _connect();
+    // Its guardian gave the system proxy back, but the user still wants to
+    // capture. Whoever stops an engine in a terminal wants it to end.
+    if (phase != Phase.ready || last == null || !last.managed || last.systemProxy != 'on') return;
+    try {
+      await this.client?.setSystemProxy(true, untrusted: true);
+    } on EngineError catch (e) {
+      debugPrint('system proxy: $e');
+    } on IOException {
+      // Lost again.
+    }
   }
 
   Future<void> _stop(StopReason why, [String text = '']) async {
@@ -185,6 +270,7 @@ class EngineSession extends ChangeNotifier {
     _client?.close();
     _client = null;
     status = null;
+    certificate = null;
     _pages.clear();
     _shown = null;
     searching = false;
@@ -213,6 +299,30 @@ class EngineSession extends ChangeNotifier {
     filter = f;
     _notify();
     unawaited(refresh());
+  }
+
+  void setConditions(List<Condition> lines) {
+    conditions = lines.isEmpty ? [Condition()] : lines;
+    final next = filter.copyWith(
+      where: [
+        for (final c in conditions)
+          if (c.counts) c,
+      ],
+    );
+    next == filter ? _notify() : setFilter(next);
+  }
+
+  /// Adds a line to the form, in place of one that is still blank.
+  void addCondition(Condition c) => setConditions([
+    for (final old in conditions)
+      if (!old.isBlank && old != c) old,
+    c,
+  ]);
+
+  /// Lets everything through that was not cleared.
+  void resetFilter() {
+    conditions = [Condition()];
+    setFilter(Filter(after: filter.after, sort: filter.sort));
   }
 
   void clear() {
@@ -319,7 +429,7 @@ class EngineSession extends ChangeNotifier {
         final counts = await client.groups(wanted);
         if (client != _client || wanted != filter) return;
         if (counts != groups) groups = counts;
-        _learnNames(counts, wanted.query.trim().isEmpty && !wanted.marked && wanted.only.isEmpty);
+        _learnNames(counts, wanted.where.isEmpty && !wanted.marked && wanted.only.isEmpty);
         _groupsAt = at;
       }
       if (wanted != _shown) {
@@ -328,6 +438,7 @@ class EngineSession extends ChangeNotifier {
         _shown = wanted;
       }
       total = got.total;
+      filterError = '';
       searching = got.searching;
       if (asked != null && asked == selected) selectedIndex = got.index < 0 ? null : got.index;
       for (var p = from; p <= to; p++) {
@@ -337,7 +448,12 @@ class EngineSession extends ChangeNotifier {
       if (_pages.length > _maxPages) _pages.removeWhere((p, _) => p < from - 2 || p > to + 2);
       _notify();
     } on EngineError catch (e) {
+      if (client != _client || wanted != filter) return;
       debugPrint('records: $e');
+      if (e.code == HttpStatus.badRequest && e.message != filterError) {
+        filterError = e.message; // the rows stay as they are
+        _notify();
+      }
     } on IOException {
       // The event stream reports a lost engine.
     }
@@ -387,6 +503,7 @@ class EngineSession extends ChangeNotifier {
 
   /// Leaves an engine alone that someone started in a terminal.
   Future<void> quit() async {
+    _quitting = true;
     if (status?.managed ?? false) {
       try {
         await _client?.shutdown().timeout(const Duration(seconds: 3));

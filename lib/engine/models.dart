@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'condition.dart';
+
 /// One row of the request list.
 class Summary {
   Summary.fromJson(Map<String, dynamic> j)
@@ -411,7 +413,7 @@ class Groups {
 
 class Filter {
   const Filter({
-    this.query = '',
+    this.where = const [],
     this.only = '',
     this.host = '',
     this.app = '',
@@ -420,8 +422,8 @@ class Filter {
     this.sort = '',
   });
 
-  /// Words and conditions, see engine/internal/capture/query.go.
-  final String query;
+  /// Conditions that all must hold. Only ones that count.
+  final List<Condition> where;
 
   /// "json", "stream", "error" or empty.
   final String only;
@@ -445,22 +447,30 @@ class Filter {
   @override
   bool operator ==(Object other) =>
       other is Filter &&
-      (other.query, other.only, other.host, other.app, other.after, other.marked, other.sort) ==
-          (query, only, host, app, after, marked, sort);
+      listEquals(other.where, where) &&
+      (other.only, other.host, other.app, other.after, other.marked, other.sort) ==
+          (only, host, app, after, marked, sort);
 
   @override
-  int get hashCode => Object.hash(query, only, host, app, after, marked, sort);
+  int get hashCode => Object.hash(where.length, only, host, app, after, marked, sort);
 
-  bool get isActive => query.trim().isNotEmpty || only.isNotEmpty || host.isNotEmpty || app.isNotEmpty || marked;
+  bool get isActive => where.isNotEmpty || only.isNotEmpty || host.isNotEmpty || app.isNotEmpty || marked;
 
-  Filter copyWith({String? query, String? only, String? host, String? app, int? after, bool? marked, String? sort}) =>
-      Filter(
-        query: query ?? this.query,
-        only: only ?? this.only,
-        host: host ?? this.host,
-        app: app ?? this.app,
-        after: after ?? this.after,
-        marked: marked ?? this.marked,
-        sort: sort ?? this.sort,
-      );
+  Filter copyWith({
+    List<Condition>? where,
+    String? only,
+    String? host,
+    String? app,
+    int? after,
+    bool? marked,
+    String? sort,
+  }) => Filter(
+    where: where ?? this.where,
+    only: only ?? this.only,
+    host: host ?? this.host,
+    app: app ?? this.app,
+    after: after ?? this.after,
+    marked: marked ?? this.marked,
+    sort: sort ?? this.sort,
+  );
 }

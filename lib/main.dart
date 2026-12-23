@@ -37,6 +37,8 @@ class _ShuntAppState extends State<ShuntApp> {
         await widget.session.quit();
         return AppExitResponse.exit;
       },
+      // The user may come back from the keychain.
+      onResume: () => unawaited(widget.session.loadCertificate()),
     );
     widget.session.prefs.appearance.addListener(_appearance);
     _appearance();

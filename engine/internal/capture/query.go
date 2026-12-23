@@ -1,139 +1,214 @@
 package capture
 
 import (
+	"fmt"
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 )
 
-// Term is one condition of a query.
+// Condition is one line of the filter form.
+//
+// Fields that are texts: "summary" (the method, the address or the status),
+// "url", "host", "path", "method", "app", "type", "proto", and those that are
+// read from disk: "req_header", "resp_header", "req_body", "resp_body" and
+// "content", which is all four. Their operators are "contains", "is",
+// "starts", "ends", "like" (with * and ?, for the whole text) and "matches"
+// (a regular expression). Headers are compared line by line.
+//
+// "status", "size" and "time" are numbers, with "is", "gt", "ge", "lt" and
+// "le". "status" also knows "4xx", "size" units like "10k" and "time" units
+// like "1s"; without one they are bytes and milliseconds.
+//
+// "state" is "marked", "changed", "error" or "running".
+type Condition struct {
+	Field string `json:"field"`
+	Op    string `json:"op"`
+	Not   bool   `json:"not"`
+	Value string `json:"value"`
+	Case  bool   `json:"case"` // tells capital letters from small ones
+}
+
+// Term is a condition that is ready to be applied.
 type Term struct {
 	not    bool
 	holds  func(sum *Summary, marked bool) bool
 	needle needle // looks at the content instead, if set
 }
 
-// Parse reads what the user typed: words separated by spaces, all of which
-// must hold.
-//
-//	word               in the method, the address or the status
-//	"two words"        the same, with a space
-//	-word              must not hold; works with everything below
-//	host: path: url: type: app: proto:
-//	                   contain a text; with "=" in front it must be equal
-//	method:post        is equal
-//	status:404 status:4xx status:400-499 status:>=400
-//	size:>10k time:>1s (or 500ms; plain numbers are bytes and milliseconds)
-//	is:marked is:changed is:error is:running
-//	header:text        in the header fields of either side
-//	body:text          in the content of either side
-//
-// Commas separate alternatives, except in header: and body:. What is not
-// understood is searched for as it stands, so that addresses need no quotes.
-func Parse(query string) (terms []Term) {
-	for _, w := range words(query) {
-		if t, ok := parse(w); ok {
-			terms = append(terms, t)
+// Compile prepares conditions, all of which must hold. One without a value is
+// left out, because the list is filtered while the form is filled in.
+func Compile(conditions []Condition) (terms []Term, err error) {
+	for _, c := range conditions {
+		if c.Value == "" {
+			continue
 		}
+		t := Term{not: c.Not}
+		if parts := contentParts[c.Field]; parts != 0 {
+			t.needle = needle{parts: parts, op: c.Op, text: c.Value, exact: c.Case}
+			if _, err = textual(c.Op, c.Value, c.Case); err != nil {
+				return nil, err
+			}
+		} else if t.holds, err = c.compile(); err != nil {
+			return nil, err
+		}
+		terms = append(terms, t)
 	}
-	return terms
+	return terms, nil
 }
 
-type word struct {
-	text   string
-	quoted bool // starts with a quote, so it is plain text
+var texts = map[string]func(*Summary) string{
+	"url":    func(s *Summary) string { return s.URL },
+	"host":   func(s *Summary) string { return hostOf(s.URL) },
+	"path":   func(s *Summary) string { return pathOf(s.URL) },
+	"method": func(s *Summary) string { return s.Method },
+	"app":    func(s *Summary) string { return s.App },
+	"type":   func(s *Summary) string { return s.Type },
+	"proto":  func(s *Summary) string { return s.Proto },
 }
 
-func words(s string) (out []word) {
-	var b strings.Builder
-	var in, started, quoted bool
-	end := func() {
-		if started && b.Len() > 0 {
-			out = append(out, word{b.String(), quoted})
+func (c Condition) compile() (func(*Summary, bool) bool, error) {
+	number := func(read func(string) (float64, bool), get func(*Summary) float64) (func(*Summary, bool) bool, error) {
+		n, ok := read(strings.TrimSpace(c.Value))
+		if !ok {
+			return nil, fmt.Errorf("%q is not a number", c.Value)
 		}
-		b.Reset()
-		started, quoted = false, false
+		in := compare(c.Op, n)
+		if in == nil {
+			return nil, c.unknownOp()
+		}
+		return func(s *Summary, _ bool) bool { return in(get(s)) }, nil
 	}
-	for _, r := range s {
-		switch {
-		case r == '"':
-			if !started {
-				quoted = true
+	switch c.Field {
+	case "status":
+		v := strings.TrimSpace(c.Value)
+		if len(v) == 3 && strings.EqualFold(v[1:], "xx") && v[0] >= '1' && v[0] <= '5' {
+			// "4xx" is a range, so that it also has a lower and an upper end.
+			from := float64(v[0]-'0') * 100
+			var in func(float64) bool
+			switch c.Op {
+			case "is":
+				in = func(x float64) bool { return x >= from && x < from+100 }
+			case "gt", "le":
+				in = compare(c.Op, from+99)
+			default:
+				in = compare(c.Op, from)
 			}
-			in, started = !in, true
-		case unicode.IsSpace(r) && !in:
-			end()
-		default:
-			b.WriteRune(r)
-			started = true
+			if in == nil {
+				return nil, c.unknownOp()
+			}
+			return func(s *Summary, _ bool) bool { return s.Status > 0 && in(float64(s.Status)) }, nil
 		}
+		f, err := number(plainNumber, func(s *Summary) float64 { return float64(s.Status) })
+		if err != nil {
+			return nil, err
+		}
+		return func(s *Summary, m bool) bool { return s.Status > 0 && f(s, m) }, nil
+	case "size":
+		return number(byteCount, func(s *Summary) float64 { return float64(s.RespSize) })
+	case "time":
+		return number(milliseconds, func(s *Summary) float64 { return float64(s.Duration) / 1000 })
+	case "state":
+		switch c.Value {
+		case "marked":
+			return func(_ *Summary, marked bool) bool { return marked }, nil
+		case "changed":
+			return func(s *Summary, _ bool) bool { return s.Changed }, nil
+		case "error":
+			return func(s *Summary, _ bool) bool { return s.Error != "" || s.Status >= 400 }, nil
+		case "running":
+			return func(s *Summary, _ bool) bool { return !s.Done }, nil
+		}
+		return nil, fmt.Errorf("unknown state %q", c.Value)
 	}
-	end()
-	return out
+	f, err := textual(c.Op, c.Value, c.Case)
+	if err != nil {
+		return nil, err
+	}
+	if c.Field == "summary" {
+		// "get https://example.com" is one text, too.
+		joined := c.Op == "contains" && strings.Contains(c.Value, " ")
+		return func(s *Summary, _ bool) bool {
+			return f(s.URL) || f(s.Method) || s.Status > 0 && f(strconv.Itoa(s.Status)) ||
+				joined && f(s.Method+" "+s.URL+" "+strconv.Itoa(s.Status))
+		}, nil
+	}
+	get := texts[c.Field]
+	if get == nil {
+		return nil, fmt.Errorf("unknown field %q", c.Field)
+	}
+	return func(s *Summary, _ bool) bool { return f(get(s)) }, nil
 }
 
-// parse returns false for a condition that is not complete yet, such as
-// "status:", because the list is filtered while the user types.
-func parse(w word) (t Term, ok bool) {
-	text := w.text
-	if w.quoted {
-		return Term{holds: anywhere(text)}, true
-	}
-	if rest, not := strings.CutPrefix(text, "-"); not {
-		if rest == "" {
-			return t, false
+func (c Condition) unknownOp() error { return fmt.Errorf("unknown operator %q", c.Op) }
+
+// textual returns the test for one text.
+func textual(op, value string, exact bool) (func(string) bool, error) {
+	if op == "contains" {
+		if exact {
+			return func(s string) bool { return strings.Contains(s, value) }, nil
 		}
-		text, t.not = rest, true
+		value = strings.ToLower(value)
+		return func(s string) bool { return has(s, value) }, nil
 	}
-	name, value, field := strings.Cut(text, ":")
-	name = strings.ToLower(name)
-	if field {
-		switch name {
-		case "header", "body":
-			t.needle = needle{name == "body", lowerASCII(value)}
-			return t, value != ""
-		case "host", "path", "url", "type", "app", "proto", "method", "status", "size", "time", "is":
-			if strings.Trim(value, "<>=,") == "" {
-				return t, false
-			}
-			any := make([]func(*Summary, bool) bool, 0, 1)
-			for v := range strings.SplitSeq(value, ",") {
-				if strings.Trim(v, "<>=") == "" {
-					continue
-				}
-				f := condition(name, v)
-				if f == nil {
-					any = nil
-					break
-				}
-				any = append(any, f)
-			}
-			if len(any) > 0 {
-				t.holds = func(s *Summary, marked bool) bool {
-					for _, f := range any {
-						if f(s, marked) {
-							return true
-						}
-					}
-					return false
-				}
-				return t, true
-			}
+	if op == "is" {
+		if exact {
+			return func(s string) bool { return s == value }, nil
 		}
+		return func(s string) bool { return strings.EqualFold(s, value) }, nil
 	}
-	t.holds = anywhere(text)
-	return t, true
+	re, err := expression(op, value, exact)
+	if err != nil {
+		return nil, err
+	}
+	return re.MatchString, nil
 }
 
-func anywhere(text string) func(*Summary, bool) bool {
-	text = strings.ToLower(text)
-	return func(s *Summary, _ bool) bool {
-		return has(s.URL, text) || has(s.Method, text) || strings.Contains(strconv.Itoa(s.Status), text) ||
-			// "get example.com" in quotes
-			strings.Contains(text, " ") && has(s.Method+" "+s.URL+" "+strconv.Itoa(s.Status), text)
+// expression writes a test as a regular expression, which can also read a long
+// text piece by piece. Go's take linear time, whatever the user types.
+func expression(op, value string, exact bool) (*regexp.Regexp, error) {
+	flags := "(?is)"
+	if exact {
+		flags = "(?s)"
 	}
+	quoted := regexp.QuoteMeta(value)
+	switch op {
+	case "contains":
+	case "is":
+		quoted = `\A` + quoted + `\z`
+	case "starts":
+		quoted = `\A` + quoted
+	case "ends":
+		quoted += `\z`
+	case "like":
+		quoted = `\A` + strings.NewReplacer(`\*`, `.*`, `\?`, `.`).Replace(quoted) + `\z`
+	case "matches":
+		quoted, flags = value, strings.Replace(flags, "s", "", 1)
+		if exact {
+			flags = ""
+		}
+	default:
+		return nil, fmt.Errorf("unknown operator %q", op)
+	}
+	return regexp.Compile(flags + quoted)
+}
+
+func compare(op string, n float64) func(float64) bool {
+	switch op {
+	case "is":
+		return func(x float64) bool { return x == n }
+	case "gt":
+		return func(x float64) bool { return x > n }
+	case "ge":
+		return func(x float64) bool { return x >= n }
+	case "lt":
+		return func(x float64) bool { return x < n }
+	case "le":
+		return func(x float64) bool { return x <= n }
+	}
+	return nil
 }
 
 // has is Contains without regard to case. text is in lower case. It avoids a
@@ -172,105 +247,6 @@ func lowerASCII(s string) string {
 		b[i] = lower(c)
 	}
 	return string(b)
-}
-
-// condition returns nil if the value makes no sense for the field.
-func condition(name, v string) func(*Summary, bool) bool {
-	textual := func(get func(*Summary) string) func(*Summary, bool) bool {
-		want, equal := strings.CutPrefix(strings.ToLower(v), "=")
-		if equal {
-			return func(s *Summary, _ bool) bool { return strings.EqualFold(get(s), want) }
-		}
-		return func(s *Summary, _ bool) bool { return has(get(s), want) }
-	}
-	numeric := func(read func(string) (float64, bool), get func(*Summary) float64) func(*Summary, bool) bool {
-		in := numbers(v, read)
-		if in == nil {
-			return nil
-		}
-		return func(s *Summary, _ bool) bool { return in(get(s)) }
-	}
-	switch name {
-	case "host":
-		return textual(func(s *Summary) string { return hostOf(s.URL) })
-	case "path":
-		return textual(func(s *Summary) string { return pathOf(s.URL) })
-	case "url":
-		return textual(func(s *Summary) string { return s.URL })
-	case "type":
-		return textual(func(s *Summary) string { return s.Type })
-	case "app":
-		return textual(func(s *Summary) string { return s.App })
-	case "proto":
-		return textual(func(s *Summary) string { return s.Proto })
-	case "method":
-		want := strings.TrimPrefix(v, "=")
-		return func(s *Summary, _ bool) bool { return strings.EqualFold(s.Method, want) }
-	case "status":
-		if len(v) == 3 && strings.EqualFold(v[1:], "xx") && v[0] >= '1' && v[0] <= '5' {
-			class := int(v[0] - '0')
-			return func(s *Summary, _ bool) bool { return s.Status/100 == class }
-		}
-		f := numeric(plainNumber, func(s *Summary) float64 { return float64(s.Status) })
-		if f == nil {
-			return nil
-		}
-		return func(s *Summary, m bool) bool { return s.Status > 0 && f(s, m) }
-	case "size":
-		return numeric(byteCount, func(s *Summary) float64 { return float64(s.RespSize) })
-	case "time":
-		return numeric(milliseconds, func(s *Summary) float64 { return float64(s.Duration) / 1000 })
-	case "is":
-		switch strings.ToLower(v) {
-		case "marked":
-			return func(_ *Summary, marked bool) bool { return marked }
-		case "changed":
-			return func(s *Summary, _ bool) bool { return s.Changed }
-		case "error":
-			return func(s *Summary, _ bool) bool { return s.Error != "" || s.Status >= 400 }
-		case "running":
-			return func(s *Summary, _ bool) bool { return !s.Done }
-		}
-	}
-	return nil
-}
-
-// numbers reads "5", "=5", ">5", ">=5", "<5", "<=5" or "5-9".
-func numbers(v string, read func(string) (float64, bool)) func(float64) bool {
-	for _, op := range []string{">=", "<=", ">", "<", "="} {
-		rest, ok := strings.CutPrefix(v, op)
-		if !ok {
-			continue
-		}
-		n, ok := read(rest)
-		if !ok {
-			return nil
-		}
-		switch op {
-		case ">=":
-			return func(x float64) bool { return x >= n }
-		case "<=":
-			return func(x float64) bool { return x <= n }
-		case ">":
-			return func(x float64) bool { return x > n }
-		case "<":
-			return func(x float64) bool { return x < n }
-		}
-		return func(x float64) bool { return x == n }
-	}
-	if a, b, ok := strings.Cut(v, "-"); ok {
-		from, ok1 := read(a)
-		to, ok2 := read(b)
-		if !ok1 || !ok2 {
-			return nil
-		}
-		return func(x float64) bool { return x >= from && x <= to }
-	}
-	n, ok := read(v)
-	if !ok {
-		return nil
-	}
-	return func(x float64) bool { return x == n }
 }
 
 func plainNumber(s string) (float64, bool) {

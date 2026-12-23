@@ -10,7 +10,7 @@ What it does:
 - Works next to Clash and other proxies, and gives the system proxy back even after a crash
 - Shows JSON (fold and search), forms, images, events and messages; exports HAR
 - Edits and sends requests again; reads and writes curl commands
-- Filters by conditions such as `status:4xx -host:cdn body:token`, also inside headers and content
+- Filters with a form: pick a field, a comparison (contains, equals, wildcard, regular expression…) and a value, also for headers and content
 - Marks, sorts and compares requests
 - Changes traffic by rule: answers from a local file, sends elsewhere, blocks, slows down, edits headers and content, or stops at a breakpoint
 

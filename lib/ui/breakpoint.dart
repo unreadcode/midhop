@@ -100,7 +100,7 @@ class _BreakpointState extends State<_Breakpoint> {
   }
 
   Future<void> _release({bool abort = false, bool edit = false}) async {
-    final h = _held, gone = AppLocalizations.of(context).stoppedTitle;
+    final h = _held, gone = AppLocalizations.of(context).goneNow;
     if (h == null || _busy || edit && !_loaded) return;
     setState(() {
       _busy = true;

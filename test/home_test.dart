@@ -6,12 +6,18 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shunt/engine/condition.dart';
 import 'package:shunt/engine/models.dart';
 import 'package:shunt/engine/session.dart';
 import 'package:shunt/ui/palette.dart';
+import 'package:shunt/ui/filter_form.dart';
 import 'package:shunt/ui/record_list.dart';
+import 'package:shunt/ui/sidebar.dart';
 
 import 'fakes.dart';
+
+final filterField = find.descendant(of: find.byType(FilterForm), matching: find.byType(TextField));
+final sidebarField = find.descendant(of: find.byType(Sidebar), matching: find.byType(TextField));
 
 void main() {
   const locales = [Locale('en'), Locale('zh'), Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant')];
@@ -60,9 +66,9 @@ void main() {
   testWidgets('typing filters the list, and the filter can be reset', (tester) async {
     final s = FakeSession([]);
     await pump(tester, s, const Locale('en'), Brightness.light, const Size(1280, 700));
-    await tester.enterText(find.byType(TextField), 'users');
+    await tester.enterText(filterField, 'users');
     await tester.pump(const Duration(milliseconds: 200));
-    expect(s.filter.query, 'users');
+    expect(s.filter.where, [Condition(value: 'users')]);
     await tester.tap(find.text('Show all requests'));
     await tester.pump();
     expect(s.filter.isActive, isFalse);
@@ -121,11 +127,12 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
     await tester.pump();
-    expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus, isTrue);
-    await tester.enterText(find.byType(TextField), 'users');
+    expect(tester.widget<TextField>(filterField).focusNode!.hasFocus, isTrue);
+    await tester.enterText(filterField, 'users');
     await tester.pump(const Duration(milliseconds: 200));
-    await tester.tap(tip('Clear filter'));
+    await tester.tap(tip('Remove this condition'));
     await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('users'), findsNothing);
     expect(s.filter.isActive, isFalse);
     expect(tester.takeException(), isNull);
     debugDefaultTargetPlatformOverride = null;
@@ -207,9 +214,9 @@ void main() {
     }
 
     await choose(['Hide api.example.com']);
-    expect(s.filter.query, '-host:=api.example.com');
+    expect(s.filter.where, [Condition(field: FilterField.host, op: Op.equalsNot, value: 'api.example.com')]);
     expect(s.selected, isNull, reason: 'the menu opens no detail');
-    expect(find.text('-host:=api.example.com'), findsOneWidget);
+    expect(find.text('does not equal'), findsOneWidget);
     await choose(['Show only Safari']);
     expect(s.filter.app, 'Safari');
     await choose(['New rule', 'Block']);
@@ -228,9 +235,9 @@ void main() {
     await tester.tapAt(const Offset(600, 600));
     await tester.pumpAndSettle();
     expect(find.text('New rule'), findsNothing);
-    await tester.tap(find.byType(TextField));
+    await tester.tap(filterField);
     await tester.pumpAndSettle();
-    expect(find.text('body:'), findsOneWidget);
+    expect(tester.widget<TextField>(filterField).focusNode!.hasFocus, isTrue);
   });
 
   testWidgets('a click on a heading sorts', (tester) async {
@@ -245,25 +252,84 @@ void main() {
     expect(s.filter.sort, 'status');
   });
 
-  testWidgets('the filter offers conditions', (tester) async {
+  Future<void> choose(WidgetTester tester, String now, String next) async {
+    await tester.tap(find.descendant(of: find.byType(FilterForm), matching: find.text(now)).last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.widgetWithText(MenuItemButton, next).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, next).last);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a condition is put together from menus and a value', (tester) async {
     final s = await list(tester, 10);
-    await tester.tap(find.byType(TextField));
+    await choose(tester, 'Basics', 'Host');
+    expect(s.filter.isActive, isFalse, reason: 'there is no value yet');
+    await choose(tester, 'contains', 'equals');
+    await tester.tap(filterField);
     await tester.pumpAndSettle();
-    expect(find.text('body:'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'ho');
-    await tester.pump();
-    await tester.tap(find.text('host:'));
-    await tester.pump();
-    await tester.tap(find.text('host:=api.example.com'));
-    await tester.pump();
-    expect(find.text('host:=api.example.com '), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.tap(find.text('api.example.com').last);
     await tester.pumpAndSettle();
-    expect(s.filter.query.trim(), 'host:=api.example.com');
-    expect(s.prefs.recent, ['host:=api.example.com']);
-    // The list has the keys now.
+    expect(s.filter.where, [Condition(field: FilterField.host, op: Op.equals, value: 'api.example.com')]);
+    await tester.tap(tip('Match case'));
+    await tester.pump();
+    expect(s.filter.where.single.matchCase, isTrue);
+    await tester.tap(filterField);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape); // empties it
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape); // goes to the list
+    await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.home);
     expect(s.selected, 1);
+  });
+
+  testWidgets('conditions are added, switched off and removed one by one', (tester) async {
+    final s = await list(tester, 10);
+    await tester.enterText(filterField, 'items');
+    // Without waiting for the end of the typing.
+    await tester.tap(tip('Add a condition'));
+    await tester.pumpAndSettle();
+    expect(filterField, findsNWidgets(2));
+    await choose(tester, 'Basics', 'State');
+    expect(s.filter.where, [
+      Condition(value: 'items'),
+      Condition(field: FilterField.state, op: Op.equals, value: 'error'),
+    ]);
+    await choose(tester, 'Failed', 'Marked');
+    expect(s.filter.where.last.value, 'marked');
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.pumpAndSettle();
+    expect(s.filter.where.single.field, FilterField.state);
+    expect(find.text('items'), findsOneWidget, reason: 'it stays in the form');
+    await tester.tap(tip('Remove this condition').last);
+    await tester.pumpAndSettle();
+    expect(s.filter.isActive, isFalse);
+    expect(s.conditions.single.value, 'items');
+    await tester.tap(tip('Remove this condition'));
+    await tester.pumpAndSettle();
+    expect(s.conditions.single.isBlank, isTrue, reason: 'one line always stays');
+  });
+
+  testWidgets('Enter goes to the list and keeps the value for later', (tester) async {
+    final s = await list(tester, 10);
+    await tester.tap(filterField);
+    await tester.enterText(filterField, 'items');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(s.filter.where.single.value, 'items');
+    expect(s.prefs.recent, ['items']);
+    await tester.sendKeyEvent(LogicalKeyboardKey.home);
+    expect(s.selected, 1);
+  });
+
+  testWidgets('many conditions fit the smallest window', (tester) async {
+    final s = FakeSession([record(1, 200)]);
+    for (final locale in locales) {
+      s.setConditions([for (final f in FilterField.values) Condition(value: 'x').about(f)]);
+      await pump(tester, s, locale, Brightness.dark, const Size(960, 480));
+      s.select(1, index: 0);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testWidgets('two requests are compared', (tester) async {
@@ -302,7 +368,7 @@ void main() {
     await hold(tester, LogicalKeyboardKey.shift, () => tester.tap(row(4)));
     s.setFilter(s.filter.copyWith(sort: 'time'));
     expect(s.picked, {2, 3, 4});
-    s.setFilter(s.filter.copyWith(query: 'x'));
+    s.setConditions([Condition(value: 'x')]);
     expect(s.picked, {2});
   });
 
@@ -345,7 +411,7 @@ void main() {
 
   testWidgets('unfinished input is not a filter, and the arrow keys return to the list', (tester) async {
     final s = await list(tester, 10);
-    await tester.tap(find.byType(TextField));
+    await tester.tap(filterField);
     await tester.pump();
     tester.testTextInput.updateEditingValue(
       const TextEditingValue(
@@ -355,15 +421,95 @@ void main() {
       ),
     );
     await tester.pump(const Duration(seconds: 1));
-    expect(s.filter.query, '');
+    expect(s.filter.isActive, isFalse);
     tester.testTextInput.updateEditingValue(
       const TextEditingValue(text: 'deng', selection: TextSelection.collapsed(offset: 4)),
     );
     await tester.pump(const Duration(seconds: 1));
-    expect(s.filter.query, 'deng');
+    expect(s.filter.where.single.value, 'deng');
     await tester.tap(find.text('Safari'), kind: PointerDeviceKind.mouse);
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.home);
     expect(s.selected, 1);
+  });
+
+  testWidgets('groups of the sidebar close, and keep the chosen one in view', (tester) async {
+    final s = await list(tester, 3);
+    s
+      ..groups = Groups(total: 3, hosts: [for (final h in 'abc'.split('')) Group('$h.test', 1)], apps: s.groups.apps)
+      ..setFilter(const Filter());
+    await tester.pump();
+    await tester.tap(find.text('b.test'));
+    await tester.tap(find.text('Hosts'));
+    await tester.pump();
+    expect(find.text('a.test'), findsNothing);
+    expect(find.text('b.test'), findsOneWidget);
+    expect(find.text('Safari'), findsOneWidget, reason: 'the other group stays open');
+    expect(s.prefs.folded, {'hosts'});
+    await tester.tap(find.text('Hosts'));
+    await tester.pump();
+    expect(find.text('a.test'), findsOneWidget);
+    s.prefs.saveNow();
+  });
+
+  testWidgets('the search in the sidebar looks into closed groups and leaves the list alone', (tester) async {
+    final s = await list(tester, 3);
+    s
+      ..groups = Groups(total: 3, hosts: [Group('api.test', 2), Group('cdn.test', 1)], apps: s.groups.apps)
+      ..prefs.folded = {'hosts'}
+      ..setFilter(const Filter());
+    await tester.pump();
+    await tester.enterText(sidebarField, 'CDN');
+    await tester.pump();
+    expect(find.text('cdn.test'), findsOneWidget);
+    expect(find.text('api.test'), findsNothing);
+    expect(find.text('Apps'), findsNothing);
+    expect(s.filter.isActive, isFalse);
+    await tester.enterText(sidebarField, 'zzz');
+    await tester.pump();
+    expect(find.text('No match'), findsOneWidget);
+    // The first Escape empties the field, the second goes to the list.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(find.text('Safari'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.home);
+    expect(s.selected, 1);
+  });
+
+  testWidgets('the strip copies the address and tells whether the certificate is trusted', (tester) async {
+    final copied = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (c) async {
+      if (c.method == 'Clipboard.setData') copied.add((c.arguments as Map)['text']);
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final s = await list(tester, 3);
+    await tester.tap(find.text('127.0.0.1:9080'));
+    await tester.pump(const Duration(seconds: 2));
+    expect(copied, ['127.0.0.1:9080']);
+
+    await tester.tap(find.text('Certificate not trusted'));
+    await tester.pumpAndSettle();
+    expect(find.text('Capture without HTTPS'), findsNothing, reason: 'nobody asked for capture');
+    await tester.tap(find.text('Trust certificate'));
+    await tester.pumpAndSettle();
+    expect(s.fake.captured, isEmpty);
+    expect(find.text('Certificate not trusted'), findsNothing);
+    await tester.tap(find.byIcon(CupertinoIcons.checkmark_shield));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove trust'), findsOneWidget);
+  });
+
+  testWidgets('capture asks for trust first and then starts', (tester) async {
+    final s = await list(tester, 3);
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(s.fake.captured, isEmpty);
+    await tester.tap(find.text('Trust certificate'));
+    await tester.pumpAndSettle();
+    expect(s.fake.captured, [(true, false)]);
+    expect(s.certificate!.trusted, isTrue);
   });
 }

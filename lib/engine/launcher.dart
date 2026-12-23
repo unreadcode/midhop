@@ -34,8 +34,13 @@ class EngineLauncher {
     return null;
   }
 
-  /// Starts the engine on its own, so it outlives a crash of this app.
-  Future<void> start(String engine) => Process.start(engine, ['serve', '--managed'], mode: ProcessStartMode.detached);
+  /// Starts the engine on its own, so it outlives a crash of this app. Returns
+  /// its process ID.
+  Future<int> start(String engine) async =>
+      (await Process.start(engine, ['serve', '--managed'], environment: _env, mode: ProcessStartMode.detached)).pid;
+
+  /// Whether a process still runs. This signal does nothing to one that does.
+  bool runs(int pid) => Platform.isWindows || Process.killPid(pid, ProcessSignal.sigcont);
 
   /// The last thing the engine said, which is why it stopped.
   Future<String> lastMessage() async {

@@ -8,13 +8,16 @@ import '../l10n/app_localizations.dart';
 import 'actions.dart';
 import 'commands.dart';
 import 'compose.dart';
+import 'filter_form.dart';
 import 'palette.dart';
-import 'query_field.dart';
 import 'rules.dart';
 import 'segments.dart';
 import 'settings.dart';
+import 'status_strip.dart';
 import 'window.dart';
 
+/// Two lines: the state with what can be done, and below it the conditions for
+/// the list.
 class Toolbar extends StatelessWidget {
   const Toolbar({super.key, required this.session, required this.query, required this.onQueryDone});
 
@@ -33,52 +36,92 @@ class Toolbar extends StatelessWidget {
       icon: Icon(icon, size: 16, color: color),
       onPressed: run,
     );
-    return Container(
+    final pause = paused ? t.resume : t.pause;
+    final pauseIcon = Icon(paused ? CupertinoIcons.play_fill : CupertinoIcons.pause, size: 16);
+    void switchPause() => unawaited(RequestActions(context, s).pause());
+    final actions = SizedBox(
       height: Sizes.toolbar,
-      color: p.sheet,
       child: WindowBar(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: Sizes.gap),
-          child: Row(
-            children: [
-              Segments(
-                quiet: true,
-                options: [('', t.all), ('json', t.json), ('stream', t.streams), ('error', t.errors)],
-                selected: s.filter.only,
-                onSelect: (only) => s.setFilter(s.filter.copyWith(only: only)),
-              ),
-              const SizedBox(width: Sizes.gap),
-              Expanded(
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 420),
-                    child: QueryField(session: s, focus: query, onDone: onQueryDone),
+          child: LayoutBuilder(
+            builder: (context, box) => Row(
+              children: [
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: StatusStrip(session: s),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              tool(
-                paused ? t.resume : t.pause,
-                paused ? CupertinoIcons.play_fill : CupertinoIcons.pause,
-                () => unawaited(RequestActions(context, s).pause()),
-                Command.pause,
-                paused ? p.accent : null,
-              ),
-              tool(t.compose, CupertinoIcons.plus, () => unawaited(compose(context, s)), Command.compose),
-              tool(t.rules, CupertinoIcons.slider_horizontal_3, () => unawaited(showRules(context, s)), Command.rules),
-              if (hasFileDialogs)
+                const SizedBox(width: 8),
+                if (box.maxWidth < _roomForText)
+                  tool(pause, pauseIcon.icon!, switchPause, Command.pause, paused ? p.accent : null)
+                else
+                  Tooltip(
+                    message: '$pause  ${Command.pause.keys}',
+                    child: TextButton.icon(
+                      style: TextButton.styleFrom(foregroundColor: paused ? p.accent : p.ink),
+                      icon: pauseIcon,
+                      label: Text(paused ? t.resumeShort : t.pauseShort),
+                      onPressed: switchPause,
+                    ),
+                  ),
+                tool(t.compose, CupertinoIcons.plus, () => unawaited(compose(context, s)), Command.compose),
                 tool(
-                  t.exportHar,
-                  CupertinoIcons.square_arrow_up,
-                  s.total == 0 ? null : () => unawaited(RequestActions(context, s).export()),
+                  t.rules,
+                  CupertinoIcons.slider_horizontal_3,
+                  () => unawaited(showRules(context, s)),
+                  Command.rules,
                 ),
-              tool(t.clear, CupertinoIcons.trash, s.count <= s.filter.after ? null : s.clear, Command.clear),
-              tool(t.settings, CupertinoIcons.gear_alt, () => unawaited(showSettings(context, s)), Command.settings),
-            ],
+                if (hasFileDialogs)
+                  tool(
+                    t.exportHar,
+                    CupertinoIcons.square_arrow_up,
+                    s.total == 0 ? null : () => unawaited(RequestActions(context, s).export()),
+                  ),
+                tool(t.clear, CupertinoIcons.trash, s.count <= s.filter.after ? null : s.clear, Command.clear),
+                tool(t.settings, CupertinoIcons.gear_alt, () => unawaited(showSettings(context, s)), Command.settings),
+              ],
+            ),
           ),
         ),
       ),
     );
+    return Column(
+      children: [
+        actions,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Sizes.gap, 0, Sizes.gap, 8),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final kinds = Segments(
+                quiet: true,
+                options: [('', t.all), ('json', t.json), ('stream', t.streams), ('error', t.errors)],
+                selected: s.filter.only,
+                onSelect: (only) => s.setFilter(s.filter.copyWith(only: only)),
+              );
+              final form = FilterForm(session: s, focus: query, onDone: onQueryDone);
+              return box.maxWidth < _roomForText
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [kinds, const SizedBox(height: 4), form],
+                    )
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        kinds,
+                        const SizedBox(width: Sizes.gap),
+                        Expanded(child: form),
+                      ],
+                    );
+            },
+          ),
+        ),
+      ],
+    );
   }
+
+  /// Below this width the buttons are icons only, and the form has a line of
+  /// its own.
+  static const _roomForText = 760.0;
 }

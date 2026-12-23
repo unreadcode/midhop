@@ -13,7 +13,8 @@ class Prefs {
       sidebar = (j['sidebar'] as num?)?.toDouble() ?? sidebar;
       detail = (j['detail'] as num?)?.toDouble() ?? detail;
       if (j['appearance'] case final String a when appearances.contains(a)) appearance.value = a;
-      recent = (j['recent'] as List? ?? const []).cast<String>().take(_mostRecent).toList();
+      folded = (j['folded'] as List? ?? const []).cast<String>().toSet();
+      recent = (j['values'] as List? ?? const []).cast<String>().take(_mostRecent).toList();
     } on Object {
       // The defaults stay.
     }
@@ -34,7 +35,10 @@ class Prefs {
   /// The share of the detail in the rest of the window.
   double detail = .42;
 
-  /// What was searched for, the latest first.
+  /// The groups of the sidebar that are closed: "apps", "hosts".
+  Set<String> folded = {};
+
+  /// Texts that were filtered by, the latest first.
   List<String> recent = [];
 
   void remember(String query) {
@@ -56,7 +60,13 @@ class Prefs {
     _saving = null;
     try {
       File(_path).writeAsStringSync(
-        jsonEncode({'appearance': appearance.value, 'sidebar': sidebar, 'detail': detail, 'recent': recent}),
+        jsonEncode({
+          'appearance': appearance.value,
+          'sidebar': sidebar,
+          'detail': detail,
+          'folded': folded.toList(),
+          'values': recent,
+        }),
       );
     } on FileSystemException {
       // See above.

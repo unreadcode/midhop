@@ -157,3 +157,31 @@ InputDecoration fieldDecoration(Palette p, {String hint = '', bool mono = false}
     focusedBorder: border(p.accent, 2),
   );
 }
+
+/// For fields that narrow something down: a magnifier in front, and a button
+/// that empties them.
+InputDecoration searchDecoration(
+  Palette p, {
+  required String hint,
+  required Color fill,
+  required String clearTip,
+  required VoidCallback? onClear,
+}) => fieldDecoration(p, hint: hint).copyWith(
+  fillColor: fill,
+  hintMaxLines: 1,
+  contentPadding: const EdgeInsets.symmetric(vertical: 7),
+  prefixIcon: Icon(CupertinoIcons.search, size: 14, color: p.faint),
+  prefixIconConstraints: const BoxConstraints(minWidth: 30),
+  suffixIcon: onClear == null
+      ? null
+      : IconButton(
+          tooltip: clearTip,
+          icon: Icon(CupertinoIcons.xmark_circle_fill, size: 14, color: p.faint),
+          onPressed: onClear,
+        ),
+  suffixIconConstraints: const BoxConstraints(maxWidth: 28, maxHeight: Sizes.control),
+  enabledBorder: const OutlineInputBorder(
+    borderRadius: Sizes.radius,
+    borderSide: BorderSide(color: Colors.transparent),
+  ),
+);

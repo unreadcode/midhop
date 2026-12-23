@@ -78,7 +78,7 @@ class EngineClient {
   Future<EngineStatus> status() async => EngineStatus.fromJson(await _json('GET', _uri('/status')));
 
   Map<String, String> _query(Filter filter) => {
-    if (filter.query.trim().isNotEmpty) 'q': filter.query,
+    if (filter.where.isNotEmpty) 'where': jsonEncode(filter.where),
     if (filter.only.isNotEmpty) 'only': filter.only,
     if (filter.host.isNotEmpty) 'host': filter.host,
     if (filter.app.isNotEmpty) 'app': filter.app,
@@ -204,7 +204,9 @@ class EngineClient {
 
   Future<bool> trustCertificate() async => (await _json('POST', _uri('/certificate/trust')))['trusted'] as bool;
 
-  Future<void> shutdown() async => (await _send('POST', _uri('/shutdown'))).drain<void>();
+  /// Ends the engine. With [keep], the next one goes on with its requests.
+  Future<void> shutdown({bool keep = false}) async =>
+      (await _send('POST', _uri('/shutdown', {if (keep) 'keep': '1'}))).drain<void>();
 
   /// Ends when the engine does.
   Stream<EngineEvent> events() async* {

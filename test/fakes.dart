@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -147,12 +148,25 @@ class FakeClient extends EngineClient {
   Future<Settings> saveSettings(Settings s) async => gone ? throw const SocketException('gone') : settingsNow = s;
 
   @override
-  Future<Certificate> certificate() async => Certificate.fromJson(const {
+  Future<Certificate> certificate() async => Certificate.fromJson({
     'path': '/Users/me/Library/Application Support/shunt/ca.pem',
     'fingerprint': '67:93:41:68:7E:06:B5:BD:C3:B5:2E:B8:35:11:A0:F3:3D:92:B5:F7:7D:6C:98:9A:AC:BA:7D:8F:9C:88:B7:0D',
     'expires': '2036-12-22T14:05:56Z',
-    'trusted': false,
+    'trusted': trusted,
   });
+
+  bool trusted = false;
+
+  @override
+  Future<bool> trustCertificate() async => trusted = true;
+
+  final captured = <(bool, bool)>[];
+
+  @override
+  Future<void> setSystemProxy(bool on, {bool untrusted = false}) async {
+    if (on && !trusted && !untrusted) throw EngineError(412, 'not trusted');
+    captured.add((on, untrusted));
+  }
 }
 
 class FakeSession extends EngineSession {
@@ -167,12 +181,13 @@ class FakeSession extends EngineSession {
     );
     names = groups;
     status = EngineStatus.fromJson(const {
-      'protocol': 7,
+      'protocol': 8,
       'managed': true,
       'addr': '127.0.0.1:9080',
       'upstream': 'http://127.0.0.1:7890',
       'system_proxy': 'lost',
     });
+    unawaited(loadCertificate());
   }
 
   final List<Summary> rows;

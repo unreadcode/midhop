@@ -22,7 +22,7 @@ import (
 )
 
 // Protocol is raised when a change would confuse an older UI.
-const Protocol = 7
+const Protocol = 8
 
 // Path returns the socket file.
 func Path(dir string) string { return filepath.Join(dir, "control.sock") }
@@ -46,9 +46,9 @@ type Engine struct {
 	Store          *capture.Store
 	Status         func() Status
 	SetSystemProxy func(on bool) error
-	Trusted        func() bool  // whether HTTPS can be read without errors in other programs
-	Trust          func() error // asks the user to trust the certificate
-	Shutdown       func()
+	Trusted        func() bool     // whether HTTPS can be read without errors in other programs
+	Trust          func() error    // asks the user to trust the certificate
+	Shutdown       func(keep bool) // keep leaves the session to the next engine
 	Rules          *rules.Set
 	Replay         func(engine.Replay) (int64, error)
 	Settings       func() Settings
@@ -143,7 +143,7 @@ func (e *Engine) Handler() http.Handler {
 	})
 	m.HandleFunc("POST /shutdown", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
-		e.Shutdown()
+		e.Shutdown(r.URL.Query().Get("keep") == "1")
 	})
 	return m
 }
@@ -295,15 +295,32 @@ func (e *Engine) records(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, err)
 		return
 	}
-	send(w, e.Store.Page(filter(r, after), int(offset), int(min(limit, maxPage)), find))
+	f, err := filter(r, after)
+	if err != nil {
+		fail(w, http.StatusBadRequest, err)
+		return
+	}
+	send(w, e.Store.Page(f, int(offset), int(min(limit, maxPage)), find))
 }
 
-func filter(r *http.Request, after int64) capture.Filter {
+// filter reads the conditions of the list. The ones of the form are in
+// "where", as a JSON array.
+func filter(r *http.Request, after int64) (f capture.Filter, err error) {
 	q := r.URL.Query()
-	return capture.Filter{
-		After: after, Terms: capture.Parse(q.Get("q")), Only: q.Get("only"), Host: q.Get("host"), App: q.Get("app"),
-		Marked: q.Get("marked") == "1", Sort: q.Get("sort"),
+	var where []capture.Condition
+	if s := q.Get("where"); s != "" {
+		if err := json.Unmarshal([]byte(s), &where); err != nil {
+			return f, err
+		}
 	}
+	terms, err := capture.Compile(where)
+	if err != nil {
+		return f, err
+	}
+	return capture.Filter{
+		After: after, Terms: terms, Only: q.Get("only"), Host: q.Get("host"), App: q.Get("app"),
+		Marked: q.Get("marked") == "1", Sort: q.Get("sort"),
+	}, nil
 }
 
 func (e *Engine) groups(w http.ResponseWriter, r *http.Request) {
@@ -312,7 +329,12 @@ func (e *Engine) groups(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, err)
 		return
 	}
-	g := e.Store.Groups(filter(r, after))
+	f, err := filter(r, after)
+	if err != nil {
+		fail(w, http.StatusBadRequest, err)
+		return
+	}
+	g := e.Store.Groups(f)
 	send(w, map[string]any{"total": g.Total, "marked": g.Marked, "hosts": g.Hosts, "apps": g.Apps})
 }
 

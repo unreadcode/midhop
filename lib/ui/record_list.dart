@@ -688,11 +688,7 @@ class _Empty extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             if (filtered)
-              TextButton(
-                onPressed: () =>
-                    session.setFilter(session.filter.copyWith(query: '', only: '', host: '', app: '', marked: false)),
-                child: Text(t.resetFilter),
-              )
+              TextButton(onPressed: session.resetFilter, child: Text(t.resetFilter))
             else
               SelectableText(
                 t.emptyHelp(session.status?.address ?? ''),

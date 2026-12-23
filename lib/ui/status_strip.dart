@@ -1,0 +1,206 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../engine/client.dart';
+import '../engine/session.dart';
+import '../l10n/app_localizations.dart';
+import 'palette.dart';
+import 'settings.dart';
+
+/// What is going on, at a glance: whether all apps are captured, where the
+/// engine listens and whether HTTPS can be read.
+class StatusStrip extends StatefulWidget {
+  const StatusStrip({super.key, required this.session});
+
+  final EngineSession session;
+
+  @override
+  State<StatusStrip> createState() => _StatusStripState();
+}
+
+class _StatusStripState extends State<StatusStrip> {
+  bool _switching = false, _copied = false;
+
+  Future<void> _capture(bool on, {bool untrusted = false}) async {
+    final client = widget.session.client;
+    if (client == null) return;
+    setState(() => _switching = true);
+    try {
+      await client.setSystemProxy(on, untrusted: untrusted);
+    } on EngineError catch (e) {
+      if (!mounted) return;
+      if (e.needsTrust) {
+        await _askForTrust(client);
+      } else {
+        _say(e.message);
+      }
+    } on IOException {
+      // The session reports a lost engine.
+    } finally {
+      if (mounted) setState(() => _switching = false);
+    }
+  }
+
+  /// Asks before the system does. While capture is being turned on, going on
+  /// without trust is a choice, too.
+  Future<void> _askForTrust(EngineClient client, {bool capturing = true}) async {
+    final t = AppLocalizations.of(context);
+    final trust = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(t.trustTitle, style: Type.heading),
+        content: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 420), child: Text(t.trustBody)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(t.cancel)),
+          if (capturing) TextButton(onPressed: () => Navigator.pop(context, false), child: Text(t.captureAnyway)),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(t.trust)),
+        ],
+      ),
+    );
+    if (trust == null || !mounted) return;
+    if (!trust) return _capture(true, untrusted: true);
+    try {
+      final trusted = await client.trustCertificate();
+      unawaited(widget.session.loadCertificate());
+      if (trusted && capturing && mounted) await _capture(true);
+    } on EngineError catch (e) {
+      if (mounted) _say(e.message);
+    } on IOException {
+      // The session reports a lost engine.
+    }
+  }
+
+  void _say(String text) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  Future<void> _copy(String address) async {
+    await Clipboard.setData(ClipboardData(text: address));
+    if (!mounted) return;
+    setState(() => _copied = true);
+    await Future<void>.delayed(const Duration(seconds: 1));
+    if (mounted) setState(() => _copied = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.session, status = s.status, certificate = s.certificate;
+    final t = AppLocalizations.of(context), p = Palette.of(context);
+    final paused = status?.paused ?? false, address = status?.address ?? '';
+    final upstream = status == null || status.upstream == 'direct'
+        ? t.directly
+        : t.through(status.upstream.replaceFirst('http://', ''));
+    return Container(
+      height: _height,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      decoration: BoxDecoration(color: p.chrome, borderRadius: Sizes.radius),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: MergeSemantics(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 38,
+                    child: FittedBox(
+                      child: Switch.adaptive(
+                        value: status?.systemProxy == 'on',
+                        activeTrackColor: p.accent,
+                        onChanged: _switching ? null : (v) => unawaited(_capture(v)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(child: _text(t.captureAll, const TextStyle(fontWeight: FontWeight.w500))),
+                  const SizedBox(width: 8),
+                ],
+              ),
+            ),
+          ),
+          Flexible(
+            child: _Part(
+              tooltip: _copied
+                  ? t.copied
+                  : '${paused ? '${t.pausedNow}\n' : ''}${t.listening(address, upstream)}\n${t.copyAddress}',
+              onTap: () => unawaited(_copy(address)),
+              children: [
+                Icon(
+                  _copied
+                      ? CupertinoIcons.checkmark
+                      : paused
+                      ? CupertinoIcons.pause_fill
+                      : CupertinoIcons.circle_fill,
+                  size: _copied || paused ? 11 : 8,
+                  color: paused && !_copied ? p.warning : p.success,
+                ),
+                const SizedBox(width: 6),
+                Flexible(child: _text(address, Type.figures)),
+              ],
+            ),
+          ),
+          if (certificate != null && certificate.trusted)
+            _Part(
+              tooltip: '${t.certificate}: ${t.trusted}',
+              onTap: () => unawaited(showSettings(context, s, atCertificate: true)),
+              children: [Icon(CupertinoIcons.checkmark_shield, size: 15, color: p.success)],
+            )
+          else if (certificate != null)
+            Flexible(
+              child: _Part(
+                tooltip: t.untrustedHelp,
+                onTap: () {
+                  if (s.client case final client?) unawaited(_askForTrust(client, capturing: false));
+                },
+                children: [
+                  Icon(CupertinoIcons.exclamationmark_shield, size: 15, color: p.warning),
+                  const SizedBox(width: 5),
+                  Flexible(child: _text(t.untrustedShort, TextStyle(color: p.warning))),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _text(String text, TextStyle style) => Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+}
+
+const _height = 32.0;
+
+/// A piece of the strip that can be clicked.
+class _Part extends StatelessWidget {
+  const _Part({required this.tooltip, required this.onTap, required this.children});
+
+  final String tooltip;
+  final VoidCallback onTap;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    child: Semantics(
+      button: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          hoverColor: Palette.of(context).hover,
+          borderRadius: Sizes.innerRadius,
+          mouseCursor: SystemMouseCursors.basic,
+          child: SizedBox(
+            height: _height - 8,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(mainAxisSize: MainAxisSize.min, children: children),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}

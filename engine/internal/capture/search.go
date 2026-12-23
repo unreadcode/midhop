@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"bufio"
 	"bytes"
 	"fmt"
 	"io"
@@ -12,10 +13,25 @@ import (
 	"shunt/internal/content"
 )
 
-// needle is a text to look for in what is only on disk.
+// needle is a test for what is only on disk.
 type needle struct {
-	body bool // rather than the headers
-	text string
+	parts    part
+	op, text string
+	exact    bool
+}
+
+type part uint8
+
+const (
+	reqHeader part = 1 << iota
+	respHeader
+	reqBody
+	respBody
+)
+
+var contentParts = map[string]part{
+	"req_header": reqHeader, "resp_header": respHeader, "req_body": reqBody, "resp_body": respBody,
+	"content": reqHeader | respHeader | reqBody | respBody,
 }
 
 const (
@@ -205,13 +221,25 @@ func (s *Store) contains(id int64, n needle) bool {
 	if err != nil {
 		return false
 	}
-	if !n.body {
-		return strings.Contains(lowerASCII(r.ReqHeader+"\n"+r.RespHeader+r.RespTrail), n.text)
+	if n.parts&(reqHeader|respHeader) != 0 {
+		if test, err := textual(n.op, n.text, n.exact); err == nil {
+			for part, header := range map[part]string{reqHeader: r.ReqHeader, respHeader: r.RespHeader + r.RespTrail} {
+				if n.parts&part == 0 {
+					continue
+				}
+				for line := range strings.Lines(header) {
+					if line = strings.TrimRight(line, "\r\n"); line != "" && test(line) {
+						return true
+					}
+				}
+			}
+		}
 	}
-	return s.bodyContains(&r.Req, r.ReqHeader, n.text) || s.bodyContains(&r.Resp, r.RespHeader, n.text)
+	return n.parts&reqBody != 0 && s.bodyMatches(&r.Req, r.ReqHeader, n) ||
+		n.parts&respBody != 0 && s.bodyMatches(&r.Resp, r.RespHeader, n)
 }
 
-func (s *Store) bodyContains(b *Body, header, text string) bool {
+func (s *Store) bodyMatches(b *Body, header string, n needle) bool {
 	if b.Stored == 0 {
 		return false
 	}
@@ -228,11 +256,20 @@ func (s *Store) bodyContains(b *Body, header, text string) bool {
 			return false
 		}
 	}
+	src = io.LimitReader(src, maxSearched)
+	if n.op != "contains" {
+		re, err := expression(n.op, n.text, n.exact)
+		return err == nil && re.MatchReader(bufio.NewReaderSize(src, 32<<10))
+	}
+	text := n.text
+	if !n.exact {
+		text = lowerASCII(text)
+	}
 	texts := [][]byte{[]byte(text)}
 	if esc := escaped(text); esc != text {
 		texts = append(texts, []byte(esc))
 	}
-	return readerContains(io.LimitReader(src, maxSearched), texts)
+	return readerContains(src, texts, n.exact)
 }
 
 // escaped writes a text the way many servers write it into JSON: "\u4f60".
@@ -252,8 +289,9 @@ func escaped(text string) string {
 	return b.String()
 }
 
-// readerContains looks for texts in ASCII lower case, in pieces that overlap.
-func readerContains(r io.Reader, texts [][]byte) bool {
+// readerContains looks for texts in pieces that overlap. Unless exact, they
+// are in ASCII lower case.
+func readerContains(r io.Reader, texts [][]byte, exact bool) bool {
 	keep := 0
 	for _, t := range texts {
 		keep = max(keep, len(t)-1)
@@ -262,7 +300,7 @@ func readerContains(r io.Reader, texts [][]byte) bool {
 	have := 0
 	for {
 		n, err := r.Read(buf[have:])
-		for i := have; i < have+n; i++ {
+		for i := have; i < have+n && !exact; i++ {
 			buf[i] = lower(buf[i])
 		}
 		have += n

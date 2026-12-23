@@ -73,7 +73,12 @@ func (e *Engine) har(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if ids == nil {
-		if ids, err = e.Store.Match(r.Context(), filter(r, after)); err != nil {
+		f, err := filter(r, after)
+		if err != nil {
+			fail(w, http.StatusBadRequest, err)
+			return
+		}
+		if ids, err = e.Store.Match(r.Context(), f); err != nil {
 			return // the client is gone
 		}
 	}

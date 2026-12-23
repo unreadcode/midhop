@@ -11,66 +11,101 @@ import (
 	"time"
 )
 
-func TestParse(t *testing.T) {
+// where reads conditions as "field op value; …", with "!" in front of the
+// field for the opposite and "^" for a difference between capital and small
+// letters.
+func where(t testing.TB, q string) []Term {
+	t.Helper()
+	var list []Condition
+	for one := range strings.SplitSeq(q, "; ") {
+		if one == "" {
+			continue
+		}
+		var c Condition
+		one, c.Not = strings.CutPrefix(one, "!")
+		one, c.Case = strings.CutPrefix(one, "^")
+		parts := strings.SplitN(one, " ", 3)
+		c.Field, c.Op, c.Value = parts[0], parts[1], parts[2]
+		list = append(list, c)
+	}
+	terms, err := Compile(list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return terms
+}
+
+func TestConditions(t *testing.T) {
 	sum := &Summary{ID: 1, Method: "POST", URL: "https://API.example.com:8443/v1/Users?q=a,b&t=x:y", Proto: "HTTP/2.0", Status: 404,
 		Type: "application/json", RespSize: 20480, Duration: 1_500_000, Done: true, App: "Google Chrome", Changed: true}
 	for q, want := range map[string]bool{
-		"":                              true,
-		"users":                         true,
-		"POST users":                    true,
-		`"post https://api"`:            true,
-		"users nope":                    false,
-		"-nope":                         true,
-		"-users":                        false,
-		"404":                           true,
-		"q=a,b":                         true,
-		"t=x:y":                         true,
-		"https://api.example.com:8443/": true,
-		"example.com:8443":              true,
-		"host:example":                  true,
-		"host:=example.com":             false,
-		"host:=api.example.com:8443":    true,
-		"-host:=api.example.com:8443":   false,
-		"host:other,example":            true,
-		"host:users":                    false,
-		"path:/v1":                      true,
-		"path:example":                  false,
-		"url:HTTPS":                     true,
-		"type:json":                     true,
-		"app:chrome":                    true,
-		`app:"google chrome"`:           true,
-		"proto:2":                       true,
-		"method:post":                   true,
-		"method:pos":                    false,
-		"method:get,post":               true,
-		"status:404":                    true,
-		"status:4xx":                    true,
-		"status:5xx,2xx":                false,
-		"status:400-499":                true,
-		"status:>=404":                  true,
-		"status:>404":                   false,
-		"status:<=404":                  true,
-		"status:=404":                   true,
-		"size:>20k":                     true,
-		"size:>1.5mb":                   false,
-		"time:>1s":                      true,
-		"time:>1500":                    false,
-		"time:1s-2s":                    true,
-		"is:error":                      true,
-		"is:changed":                    true,
-		"is:marked":                     false,
-		"-is:running":                   true,
-		"status: size:> -":              true, // still being typed
-		"status:4xx,":                   true,
-		"status:abc":                    false,
-		"is:nonsense":                   false,
+		"":                                true,
+		"summary contains users":          true,
+		"summary contains post https://a": true,
+		"summary contains 404":            true,
+		"summary contains nope":           false,
+		"!summary contains nope":          true,
+		"summary is post":                 true,
+		"summary contains users; summary contains nope": false,
+		"summary contains ":                             true, // not filled in yet
+		"status is ":                                    true,
+		"url contains HTTPS":                            true,
+		"^url contains api":                             false,
+		"^url contains API":                             true,
+		"host is api.example.com:8443":                  true,
+		"^host is api.example.com:8443":                 false,
+		"!host is api.example.com:8443":                 false,
+		"host is example.com":                           false,
+		"host starts api.":                              true,
+		"host ends :8443":                               true,
+		"host starts example":                           false,
+		"host like *.example.com:*":                     true,
+		"host like example.com*":                        false,
+		"path like /v?/users*":                          true,
+		"^path like /v?/users*":                         false,
+		"path contains example":                         false,
+		`path matches ^/v\d+/(users|x)`:                 true,
+		`^path matches ^/v\d+/users`:                    false,
+		`!path matches ^/v\d+/users`:                    false,
+		"type contains json":                            true,
+		"app is google chrome":                          true,
+		"proto contains 2":                              true,
+		"method is pos":                                 false,
+		"status is 404":                                 true,
+		"status is 4XX":                                 true,
+		"!status is 4xx":                                false,
+		"status is 5xx":                                 false,
+		"status ge 4xx":                                 true,
+		"status gt 4xx":                                 false,
+		"status le 4xx":                                 true,
+		"status lt 4xx":                                 false,
+		"status ge 404":                                 true,
+		"status gt 404":                                 false,
+		"size gt 20k":                                   true,
+		"size gt 1.5MB":                                 false,
+		"time gt 1s":                                    true,
+		"time gt 1500":                                  false,
+		"time ge 1s; time lt 2s":                        true,
+		"state is error":                                true,
+		"state is changed":                              true,
+		"state is marked":                               false,
+		"!state is running":                             true,
 	} {
 		ok := true
-		for _, term := range Parse(q) {
+		for _, term := range where(t, q) {
 			ok = ok && term.holds(sum, false) != term.not
 		}
 		if ok != want {
 			t.Errorf("%q: got %v", q, ok)
+		}
+	}
+	for _, c := range []Condition{
+		{Field: "url", Op: "matches", Value: "("}, {Field: "req_body", Op: "matches", Value: "["}, {Field: "url", Op: "gt", Value: "1"},
+		{Field: "size", Op: "contains", Value: "1"}, {Field: "size", Op: "is", Value: "big"}, {Field: "status", Op: "like", Value: "4xx"},
+		{Field: "state", Op: "is", Value: "x"}, {Field: "x", Op: "is", Value: "x"}, {Field: "resp_body", Op: "x", Value: "x"},
+	} {
+		if _, err := Compile([]Condition{c}); err == nil {
+			t.Errorf("%+v was accepted", c)
 		}
 	}
 	if !has("Größe/ÜBER", "über") {
@@ -90,7 +125,7 @@ func ids(page []Summary) string {
 func find(t *testing.T, s *Store, q string) string {
 	t.Helper()
 	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(2 * time.Millisecond) {
-		if p := s.Page(Filter{Terms: Parse(q)}, 0, 1000, 0); !p.Searching {
+		if p := s.Page(Filter{Terms: where(t, q)}, 0, 1000, 0); !p.Searching {
 			return ids(p.Records)
 		}
 	}
@@ -123,15 +158,27 @@ func TestContentSearch(t *testing.T) {
 	running := add("", "", "needle")
 
 	for q, want := range map[string]string{
-		"body:needle":              "1 2",
-		"body:NEEDLE host:a.test":  "1 2",
-		"-body:needle":             "3 4 5",
-		"body:needle -header:kind": "1",
-		"body:needle body:needle":  "1 2",
-		"body:你好":                  "3 4",
-		"header:secret":            "1 2 3 4 5",
-		"header:needle":            "2",
-		"body:nothing":             "",
+		"resp_body contains needle":               "1",
+		"req_body contains needle":                "2",
+		"content contains needle":                 "1 2",
+		"content contains NEEDLE; host is a.test": "1 2",
+		"!content contains needle":                "3 4 5",
+		"^resp_body contains needle":              "",
+		"^resp_body contains Needle":              "1",
+		"resp_body contains 你好":                   "3 4",
+		"req_header contains secret":              "1 2 3 4 5",
+		"resp_header contains secret":             "",
+		"resp_header is x-kind: needle":           "2",
+		"resp_header starts X-Kind":               "2",
+		"!resp_header like x-kind*":               "1 3 4 5",
+		"req_body is a needle":                    "2",
+		"req_body is needle":                      "",
+		"resp_body ends needle":                   "1",
+		"resp_body starts xxx":                    "1",
+		"resp_body like x*needle":                 "1",
+		"resp_body matches x{9}need":              "1",
+		"^resp_body matches need":                 "",
+		"content contains nothing":                "",
 	} {
 		if got := find(t, s, q); got != want {
 			t.Errorf("%q: got %q, want %q", q, got, want)
@@ -139,10 +186,10 @@ func TestContentSearch(t *testing.T) {
 	}
 	running.End(nil)
 	for got := ""; got != "1 2 6"; time.Sleep(time.Millisecond) {
-		got = find(t, s, "body:needle")
+		got = find(t, s, "content contains needle")
 	}
 	for i := range 20 { // more texts than are remembered
-		find(t, s, fmt.Sprintf("body:%d", i))
+		find(t, s, fmt.Sprintf("content contains %d", i))
 	}
 	if n := len(s.searches); n != maxSearches {
 		t.Errorf("%d searches are kept", n)
@@ -168,7 +215,7 @@ func TestSearchesSideBySide(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
-	if ids, err := s.Match(ctx, Filter{Terms: Parse("body:foo")}); err != nil || len(ids) != n {
+	if ids, err := s.Match(ctx, Filter{Terms: where(t, "content contains foo")}); err != nil || len(ids) != n {
 		t.Fatalf("%d of %d, %v", len(ids), n, err)
 	}
 	done := make(chan struct{})
@@ -176,10 +223,11 @@ func TestSearchesSideBySide(t *testing.T) {
 		defer close(done)
 		var wg sync.WaitGroup
 		for i := range 8 {
-			q := []string{"body:foo body:bar", "body:bar body:foo"}[i%2]
+			q := []string{"content contains foo; content contains bar", "content contains bar; content contains foo"}[i%2]
+			terms := where(t, q)
 			wg.Go(func() {
 				for range 200 {
-					s.List(Filter{Terms: Parse(q)}, 0, 1)
+					s.List(Filter{Terms: terms}, 0, 1)
 				}
 			})
 		}
@@ -220,7 +268,7 @@ func TestSort(t *testing.T) {
 			t.Errorf("record %d is at %d, want %d", id, p.Index, want)
 		}
 	}
-	if p := s.Page(Filter{Terms: Parse("/300")}, 0, 1, 3); p.Index != 1 {
+	if p := s.Page(Filter{Terms: where(t, "url contains /300")}, 0, 1, 3); p.Index != 1 {
 		t.Errorf("found at %d", p.Index)
 	}
 	if page, total := s.List(Filter{Sort: "status"}, 1, 2); ids(page) != "4 1" || total != 4 {
@@ -265,7 +313,7 @@ func TestPauseAndMarks(t *testing.T) {
 		if page, _ := s.List(Filter{After: 3, Marked: true}, 0, 10); ids(page) != "1" {
 			t.Errorf("marked: %v", ids(page))
 		}
-		if page, _ := s.List(Filter{Terms: Parse("is:marked")}, 0, 10); ids(page) != "1" {
+		if page, _ := s.List(Filter{Terms: where(t, "state is marked")}, 0, 10); ids(page) != "1" {
 			t.Errorf("is:marked: %v", ids(page))
 		}
 		if g := s.Groups(Filter{After: 2}); g.Total != 1 || g.Marked != 1 {
@@ -296,10 +344,11 @@ func BenchmarkFilter(b *testing.B) {
 		s.Begin("http", "c", "GET", fmt.Sprintf("https://host%d.example.com/v1/some/longer/path/%d?with=parameters", i%50, i)).End(nil)
 	}
 	s.ending.Wait()
-	for _, q := range []string{"", "nothing", "host:host7 status:>=400", "-host:host7"} {
+	for _, q := range []string{"", "summary contains nothing", "host contains host7; status ge 400", "!host matches host7"} {
 		b.Run("q="+q, func(b *testing.B) {
+			terms := where(b, q)
 			for b.Loop() {
-				s.List(Filter{Terms: Parse(q)}, 0, 100)
+				s.List(Filter{Terms: terms}, 0, 100)
 			}
 		})
 	}

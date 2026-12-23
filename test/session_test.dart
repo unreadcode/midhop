@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shunt/engine/client.dart';
+import 'package:shunt/engine/condition.dart';
 import 'package:shunt/engine/launcher.dart';
 import 'package:shunt/engine/models.dart';
 import 'package:shunt/engine/session.dart';
@@ -55,7 +56,8 @@ void main() {
         await r.response.close();
       });
 
-      final session = EngineSession(EngineLauncher(environment: {'SHUNT_HOME': home.path}));
+      final launcher = _Launcher(home.path, engine.absolute.path);
+      final session = EngineSession(launcher);
       addTearDown(session.dispose);
       // The socket file may exist a moment before the engine answers.
       await until(() => home.listSync().any((f) => f.path.endsWith('ca.key')));
@@ -80,6 +82,18 @@ void main() {
 
       expect(session.groups.total, 1, reason: 'the sidebar counts what the filter lets through');
       expect(session.groups.hosts.single.name, '127.0.0.1:${server.port}');
+
+      // A mistake is explained, and the rows stay.
+      session
+        ..setFilter(const Filter())
+        ..setConditions([Condition(field: FilterField.path, op: Op.matches, value: '^/(a|b')]);
+      await until(() => session.filterError.contains('missing'));
+      expect(session.total, isPositive);
+      session.setConditions([Condition(field: FilterField.path, op: Op.matches, value: r'^/(a|b)$')]);
+      await until(() => session.total == 2 && session.filterError.isEmpty);
+      session.setConditions([Condition(field: FilterField.responseBody, op: Op.like, value: '{"n":?}')]);
+      await until(() => session.total == 3 && !session.searching);
+      session.resetFilter();
 
       session.setFilter(const Filter(host: 'other.test'));
       await until(() => session.total == 0);
@@ -152,7 +166,7 @@ void main() {
       expect((await client.certificate()).trusted, isFalse);
       await client.goDirect();
       final har = File('${home.path}/out.har');
-      await client.export(const Filter(query: 'mock'), har);
+      await client.export(Filter(where: [Condition(value: 'mock')]), har);
       expect(((jsonDecode(har.readAsStringSync()) as Map)['log'] as Map)['entries'], hasLength(1));
 
       // A fresh certificate is never trusted, so this must change nothing.
@@ -161,11 +175,51 @@ void main() {
         throwsA(isA<EngineError>().having((e) => e.needsTrust, 'needsTrust', isTrue)),
       );
 
+      // The app goes on with an engine of its own, without a word.
+      final before = session.client;
       process.kill(ProcessSignal.sigkill);
-      await until(() => session.phase == Phase.stopped);
-      expect(session.reason, StopReason.crashed);
+      await until(() => session.phase == Phase.ready && session.client != before);
+      expect(session.status!.managed, isTrue);
+      expect(session.status!.systemProxy, 'off');
+
+      // That one is brought back with what it captured.
+      await session.client!.replay(method: 'GET', url: '$base/kept', headers: '');
+      await until(() => session.total == 1 && (session.row(0)?.done ?? false));
+      final second = session.client;
+      Process.killPid(launcher.started.last, ProcessSignal.sigkill);
+      await until(() => session.phase == Phase.ready && session.client != second && session.total == 1);
+      expect(session.row(0)!.url, '$base/kept');
+      expect(launcher.started, hasLength(2));
+
+      // Quitting ends it for good.
+      await session.quit();
+      final gone = EngineClient('${home.path}/control.sock');
+      for (var ends = false; !ends;) {
+        try {
+          await gone.status();
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        } on IOException {
+          ends = true;
+        }
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(session.phase, isNot(Phase.stopped));
     },
     skip: engine.existsSync() ? false : 'bin/shunt is not built',
     timeout: const Timeout(Duration(seconds: 40)),
   );
+}
+
+class _Launcher extends EngineLauncher {
+  _Launcher(String home, String engine) : super(environment: {'SHUNT_HOME': home, 'SHUNT_ENGINE': engine});
+
+  /// The processes it started.
+  final started = <int>[];
+
+  @override
+  Future<int> start(String engine) async {
+    final pid = await super.start(engine);
+    started.add(pid);
+    return pid;
+  }
 }

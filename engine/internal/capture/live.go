@@ -120,7 +120,7 @@ func HeaderValue(block, name string) string {
 // Filter selects records. The zero value selects all.
 type Filter struct {
 	After int64  // only records with a higher ID
-	Terms []Term // all must hold, see Parse
+	Terms []Term // all must hold, see Compile
 	Only  string // "json", "stream", "error" or empty
 	Host  string // with the port, as Groups returns it, or empty
 	App   string // the name of a program, or empty

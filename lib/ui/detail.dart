@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
@@ -215,181 +216,191 @@ class _DetailPaneState extends State<DetailPane> {
     final (_, path) = splitUrl(d.url);
     final color = signalColor(p, status: d.status, failed: d.error.isNotEmpty, done: d.done);
     return LayoutBuilder(
-      builder: (context, box) => ColoredBox(
-        color: p.sheet,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 10, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text.rich(
-                          TextSpan(
-                            children: [
-                              if (d.status > 0)
+      builder: (context, box) {
+        // A low window has better use for the space.
+        final low = box.maxHeight <= 440;
+        return ColoredBox(
+          color: p.sheet,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Leaves room for the content, however much there is to say.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: max(box.maxHeight * (low ? .3 : .7), 0)),
+                child: SingleChildScrollView(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 10, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text.rich(
                                 TextSpan(
-                                  text: '${d.status}  ',
-                                  style: TextStyle(color: color),
+                                  children: [
+                                    if (d.status > 0)
+                                      TextSpan(
+                                        text: '${d.status}  ',
+                                        style: TextStyle(color: color),
+                                      ),
+                                    TextSpan(text: d.method),
+                                    if (!d.done)
+                                      TextSpan(
+                                        text: '  ${t.receiving}',
+                                        style: Type.small.copyWith(color: p.accent, fontWeight: FontWeight.w400),
+                                      ),
+                                  ],
                                 ),
-                              TextSpan(text: d.method),
-                              if (!d.done)
-                                TextSpan(
-                                  text: '  ${t.receiving}',
-                                  style: Type.small.copyWith(color: p.accent, fontWeight: FontWeight.w400),
-                                ),
-                            ],
-                          ),
-                          style: Type.title.merge(Type.figures),
-                          maxLines: 1,
-                        ),
-                      ),
-                      if (d.kind == 'http') _actions(context, d),
-                      IconButton(
-                        tooltip: t.close,
-                        icon: Icon(CupertinoIcons.xmark, size: 14, color: p.faint),
-                        onPressed: () => widget.session.select(null),
-                      ),
-                    ],
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2, right: 6),
-                    child: SelectableText.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(
-                            text: d.url.substring(0, d.url.length - path.length),
-                            style: TextStyle(color: p.faint),
-                          ),
-                          TextSpan(text: path),
-                        ],
-                      ),
-                      maxLines: 3,
-                      minLines: 1,
-                    ),
-                  ),
-                  if (d.sentTo.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6, right: 6),
-                      child: SelectableText(
-                        t.sentTo(d.sentTo),
-                        maxLines: 2,
-                        minLines: 1,
-                        style: Type.small.copyWith(color: p.accent),
-                      ),
-                    ),
-                  if (d.held.isNotEmpty)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: FilledButton(
-                          onPressed: () => unawaited(showHeld(context, widget.session)),
-                          child: Text(t.reviewHeld),
-                        ),
-                      ),
-                    ),
-                  if (d.note.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6, right: 6),
-                      child: SelectableText(d.note, style: Type.small.copyWith(color: p.warning)),
-                    ),
-                  if (d.error.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6, right: 6),
-                      child: SelectableText(
-                        d.error,
-                        maxLines: 4,
-                        minLines: 1,
-                        style: Type.small.copyWith(color: p.danger),
-                      ),
-                    ),
-                  if (_refusedHost(d) case final host?)
-                    TextButton(
-                      onPressed: () => unawaited(RequestActions(context, widget.session).dontDecrypt(host)),
-                      child: Text(t.dontDecrypt(host)),
-                    ),
-                  if (d.rules.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6, right: 6),
-                      child: Text(
-                        t.changedBy(d.rules.join(', ')),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Type.small.copyWith(color: p.accent),
-                      ),
-                    ),
-                  // A low window has better use for the space.
-                  if (d.kind != 'event' && box.maxHeight > 440)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Wrap(
-                        spacing: 24,
-                        runSpacing: 8,
-                        children: [
-                          if (d.app.isNotEmpty)
-                            Tooltip(
-                              message: d.appPath,
-                              child: _Fact(t.app, d.app, icon: AppIcon(d.appPath, size: 14)),
+                                style: Type.title.merge(Type.figures),
+                                maxLines: 1,
+                              ),
                             ),
-                          _Fact(t.size, formatSize(d.response.size)),
-                          _Fact(t.waited, formatTime(d.firstByte > Duration.zero ? d.firstByte : d.duration)),
-                          if (d.firstByte > Duration.zero) _Fact(t.receivedIn, formatTime(d.duration - d.firstByte)),
-                          if (d.proto.isNotEmpty) _Fact(t.protocol, d.proto),
-                          if (d.start case final start?) _Fact(t.started, formatClock(start)),
-                        ],
-                      ),
+                            if (d.kind == 'http') _actions(context, d),
+                            IconButton(
+                              tooltip: t.close,
+                              icon: Icon(CupertinoIcons.xmark, size: 14, color: p.faint),
+                              onPressed: () => widget.session.select(null),
+                            ),
+                          ],
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2, right: 6),
+                          child: SelectableText.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: d.url.substring(0, d.url.length - path.length),
+                                  style: TextStyle(color: p.faint),
+                                ),
+                                TextSpan(text: path),
+                              ],
+                            ),
+                            maxLines: low ? 2 : 3,
+                            minLines: 1,
+                          ),
+                        ),
+                        if (d.sentTo.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6, right: 6),
+                            child: SelectableText(
+                              t.sentTo(d.sentTo),
+                              maxLines: 2,
+                              minLines: 1,
+                              style: Type.small.copyWith(color: p.accent),
+                            ),
+                          ),
+                        if (d.held.isNotEmpty)
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: FilledButton(
+                                onPressed: () => unawaited(showHeld(context, widget.session)),
+                                child: Text(t.reviewHeld),
+                              ),
+                            ),
+                          ),
+                        if (d.note.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6, right: 6),
+                            child: SelectableText(d.note, style: Type.small.copyWith(color: p.warning)),
+                          ),
+                        if (d.error.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6, right: 6),
+                            child: SelectableText(
+                              d.error,
+                              maxLines: 4,
+                              minLines: 1,
+                              style: Type.small.copyWith(color: p.danger),
+                            ),
+                          ),
+                        if (_refusedHost(d) case final host?)
+                          TextButton(
+                            onPressed: () => unawaited(RequestActions(context, widget.session).dontDecrypt(host)),
+                            child: Text(t.dontDecrypt(host)),
+                          ),
+                        if (d.rules.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6, right: 6),
+                            child: Text(
+                              t.changedBy(d.rules.join(', ')),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: Type.small.copyWith(color: p.accent),
+                            ),
+                          ),
+                        if (d.kind != 'event' && !low)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: Wrap(
+                              spacing: 24,
+                              runSpacing: 8,
+                              children: [
+                                if (d.app.isNotEmpty)
+                                  Tooltip(
+                                    message: d.appPath,
+                                    child: _Fact(t.app, d.app, icon: AppIcon(d.appPath, size: 14)),
+                                  ),
+                                _Fact(t.size, formatSize(d.response.size)),
+                                _Fact(t.waited, formatTime(d.firstByte > Duration.zero ? d.firstByte : d.duration)),
+                                if (d.firstByte > Duration.zero)
+                                  _Fact(t.receivedIn, formatTime(d.duration - d.firstByte)),
+                                if (d.proto.isNotEmpty) _Fact(t.protocol, d.proto),
+                                if (d.start case final start?) _Fact(t.started, formatClock(start)),
+                              ],
+                            ),
+                          ),
+                      ],
                     ),
-                ],
-              ),
-            ),
-            // A refused connection has neither headers nor content.
-            if (d.kind != 'event') ...[
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: p.line)),
-                ),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Segments(options: tabs, selected: tab, onSelect: _show),
+                  ),
                 ),
               ),
-              Expanded(
-                child: switch (tab) {
-                  _Tab.response => BodyView(
-                    key: ValueKey(('response', d.id)),
-                    info: d.response,
-                    data: _response!,
-                    header: d.responseHeader,
-                    running: !d.done,
+              // A refused connection has neither headers nor content.
+              if (d.kind != 'event') ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  decoration: BoxDecoration(
+                    border: Border(bottom: BorderSide(color: p.line)),
                   ),
-                  _Tab.request => BodyView(
-                    key: ValueKey(('request', d.id)),
-                    info: d.request,
-                    data: _request!,
-                    header: d.requestHeader,
-                    running: !d.done,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Segments(options: tabs, selected: tab, onSelect: _show),
                   ),
-                  _Tab.responseHeaders => _Headers(d.responseHeader),
-                  _Tab.requestHeaders => _Headers(d.requestHeader),
-                  _Tab.messages => MessagesView(
-                    key: ValueKey(d.id),
-                    session: widget.session,
-                    id: d.id,
-                    running: !d.done,
-                  ),
-                },
-              ),
+                ),
+                Expanded(
+                  child: switch (tab) {
+                    _Tab.response => BodyView(
+                      key: ValueKey(('response', d.id)),
+                      info: d.response,
+                      data: _response!,
+                      header: d.responseHeader,
+                      running: !d.done,
+                    ),
+                    _Tab.request => BodyView(
+                      key: ValueKey(('request', d.id)),
+                      info: d.request,
+                      data: _request!,
+                      header: d.requestHeader,
+                      running: !d.done,
+                    ),
+                    _Tab.responseHeaders => _Headers(d.responseHeader),
+                    _Tab.requestHeaders => _Headers(d.requestHeader),
+                    _Tab.messages => MessagesView(
+                      key: ValueKey(d.id),
+                      session: widget.session,
+                      id: d.id,
+                      running: !d.done,
+                    ),
+                  },
+                ),
+              ],
             ],
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }

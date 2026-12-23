@@ -5,11 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../engine/client.dart';
+import '../engine/condition.dart';
 import '../engine/curl.dart';
 import '../engine/format.dart';
 import '../engine/models.dart';
 import '../engine/session.dart';
-import '../engine/suggest.dart';
 import '../l10n/app_localizations.dart';
 import 'commands.dart';
 import 'compare.dart';
@@ -129,16 +129,18 @@ class RequestActions {
 
   void only({String? host, String? app}) => session.setFilter(session.filter.copyWith(host: host, app: app));
 
-  /// Hiding goes into the filter field, where it can be seen and taken back.
-  void hide(String field, String value) {
+  /// Hiding adds a line to the filter form, where it can be seen and taken
+  /// back.
+  void hide(FilterField field, String value) {
     final f = session.filter;
-    session.setFilter(
-      f.copyWith(
-        query: '${f.query.trim()} -${condition(field, value)}'.trim(),
-        host: field == 'host' && f.host == value ? '' : null,
-        app: field == 'app' && f.app == value ? '' : null,
-      ),
-    );
+    session
+      ..setFilter(
+        f.copyWith(
+          host: field == FilterField.host && f.host == value ? '' : null,
+          app: field == FilterField.app && f.app == value ? '' : null,
+        ),
+      )
+      ..addCondition(Condition(field: field, op: Op.equalsNot, value: value));
   }
 
   Future<void> dontDecrypt(String host) => _try((client) async {
@@ -239,11 +241,11 @@ List<Widget> requestMenu(BuildContext context, EngineSession session, Summary r,
     line,
     if (host.isNotEmpty) ...[
       item(t.showOnly(host), () => a.only(host: host)),
-      item(t.hideAll(host), () => a.hide('host', host)),
+      item(t.hideAll(host), () => a.hide(FilterField.host, host)),
     ],
     if (r.app.isNotEmpty) ...[
       item(t.showOnly(r.app), () => a.only(app: r.app)),
-      item(t.hideAll(r.app), () => a.hide('app', r.app)),
+      item(t.hideAll(r.app), () => a.hide(FilterField.app, r.app)),
     ],
     line,
     if (http)

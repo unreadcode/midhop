@@ -126,7 +126,7 @@ class _ComposeState extends State<_Compose> {
   }
 
   Future<void> _send() async {
-    final d = widget.from, gone = AppLocalizations.of(context).stoppedTitle;
+    final d = widget.from, gone = AppLocalizations.of(context).goneNow;
     if (_sending) return;
     setState(() {
       _sending = true;

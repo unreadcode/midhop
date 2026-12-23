@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -22,7 +23,7 @@ func newAPI(t *testing.T) (*capture.Store, *httptest.Server) {
 		t.Fatal(err)
 	}
 	e := &Engine{Store: s, Status: func() Status { return Status{SystemProxy: "off"} },
-		SetSystemProxy: func(on bool) error { return errors.New("no") }, Shutdown: func() {}, Trusted: func() bool { return false }}
+		SetSystemProxy: func(on bool) error { return errors.New("no") }, Shutdown: func(bool) {}, Trusted: func() bool { return false }}
 	srv := httptest.NewServer(e.Handler())
 	t.Cleanup(func() { srv.Close(); s.Close() })
 	return s, srv
@@ -62,19 +63,19 @@ func TestRecordsAndFilters(t *testing.T) {
 	add(s, "POST", "https://a.test/login", "", "", 500).End(nil)
 	add(s, "GET", "https://b.test/live", "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\n\r\n", "data: 1\n\n", 200)
 	for q, want := range map[string]string{
-		"":              "1 2 3",
-		"q=users":       "1",
-		"q=get+b.test":  "3",
-		"q=500":         "2",
-		"only=json":     "1",
-		"only=stream":   "3",
-		"only=error":    "2",
-		"after=1":       "2 3",
-		"host=a.test":   "1 2",
-		"host=a":        "",
-		"after=99":      "",
-		"offset=1":      "2 3",
-		"limit=1&q=get": "1",
+		"":                                      "1 2 3",
+		where("contains", "users"):              "1",
+		where("contains", "get https://b.test"): "3",
+		where("contains", "500"):                "2",
+		"only=json":                             "1",
+		"only=stream":                           "3",
+		"only=error":                            "2",
+		"after=1":                               "2 3",
+		"host=a.test":                           "1 2",
+		"host=a":                                "",
+		"after=99":                              "",
+		"offset=1":                              "2 3",
+		"limit=1&" + where("contains", "get"):   "1",
 	} {
 		// Records move from memory to disk meanwhile; answers must not change.
 		for range 20 {
@@ -93,14 +94,27 @@ func TestRecordsAndFilters(t *testing.T) {
 			if got := strings.Join(ids, " "); got != want {
 				t.Fatalf("%q: got %q, want %q", q, got, want)
 			}
-			if q == "limit=1&q=get" && out.Total != 2 {
+			if q == "limit=1&"+where("contains", "get") && out.Total != 2 {
 				t.Errorf("total %d, want 2", out.Total)
+			}
+		}
+	}
+	for _, q := range []string{"where=x", where("matches", "("), where("nonsense", "x")} {
+		for _, path := range []string{"/records?", "/groups?", "/har?"} {
+			if _, resp := get(t, srv.URL+path+q); resp.StatusCode != 400 {
+				t.Errorf("%s%s: %d", path, q, resp.StatusCode)
 			}
 		}
 	}
 	if _, resp := get(t, srv.URL+"/records?offset=-1"); resp.StatusCode != 400 {
 		t.Error("a negative offset was accepted")
 	}
+}
+
+// where writes one condition of the filter form.
+func where(op, value string) string {
+	b, _ := json.Marshal([]capture.Condition{{Field: "summary", Op: op, Value: value}})
+	return "where=" + url.QueryEscape(string(b))
 }
 
 func TestGroups(t *testing.T) {
@@ -118,10 +132,10 @@ func TestGroups(t *testing.T) {
 		"?after=9": `{"apps":[],"hosts":[],"marked":0,"total":0}`,
 		// The counts tell what choosing a host would show. The chosen host
 		// itself must not hide the others.
-		"?only=error":        `{"apps":[],"hosts":[{"host":"b.test","count":1}],"marked":0,"total":1}`,
-		"?q=GET+a.test":      `{"apps":[],"hosts":[{"host":"a.test:8080","count":1}],"marked":0,"total":1}`,
-		"?q=b.&host=c.test":  `{"apps":[],"hosts":[{"host":"b.test","count":2}],"marked":0,"total":2}`,
-		"?only=json&after=1": `{"apps":[],"hosts":[],"marked":0,"total":0}`,
+		"?only=error": `{"apps":[],"hosts":[{"host":"b.test","count":1}],"marked":0,"total":1}`,
+		"?" + where("contains", "GET http://a.test"): `{"apps":[],"hosts":[{"host":"a.test:8080","count":1}],"marked":0,"total":1}`,
+		"?host=c.test&" + where("contains", "b."):    `{"apps":[],"hosts":[{"host":"b.test","count":2}],"marked":0,"total":2}`,
+		"?only=json&after=1":                         `{"apps":[],"hosts":[],"marked":0,"total":0}`,
 	} {
 		if got, _ := get(t, srv.URL+"/groups"+q); strings.TrimSpace(got) != want {
 			t.Errorf("%q: got %s, want %s", q, got, want)
@@ -201,7 +215,7 @@ func TestEvents(t *testing.T) {
 		t.Fatal("stream ended")
 		return ""
 	}
-	if e := next(); !strings.Contains(e, `"count":0`) || !strings.Contains(e, `"protocol":7`) {
+	if e := next(); !strings.Contains(e, `"count":0`) || !strings.Contains(e, `"protocol":8`) {
 		t.Error(e)
 	}
 	add(s, "GET", "https://a.test/", "", "", 200).End(nil)

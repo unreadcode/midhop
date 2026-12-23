@@ -64,7 +64,7 @@ class _RulesSheetState extends State<RulesSheet> {
   bool _busy = false;
 
   Future<void> _save() async {
-    final gone = AppLocalizations.of(context).stoppedTitle;
+    final gone = AppLocalizations.of(context).goneNow;
     setState(() => _busy = true);
     try {
       await widget.save(_rules);

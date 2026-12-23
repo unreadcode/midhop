@@ -141,7 +141,15 @@ class _HomeState extends State<Home> {
       child: Column(
         children: [
           Memo(
-            on: [s.filter, s.status, s.total == 0, s.count <= s.filter.after],
+            on: [
+              s.filter,
+              s.conditions,
+              s.filterError,
+              s.status,
+              s.certificate,
+              s.total == 0,
+              s.count <= s.filter.after,
+            ],
             builder: () => Toolbar(session: s, query: _query, onQueryDone: _list.requestFocus),
           ),
           if (s.status?.systemProxy == 'lost') _Notice(t.lost),
@@ -211,8 +219,8 @@ class _HomeState extends State<Home> {
             SizedBox(
               width: sidebar,
               child: Memo(
-                on: [s.filter, s.status, s.groups],
-                builder: () => Sidebar(session: s),
+                on: [s.filter, s.groups],
+                builder: () => Sidebar(session: s, onDone: _list.requestFocus),
               ),
             ),
             Container(width: 1, color: p.line),
@@ -232,7 +240,7 @@ class _HomeState extends State<Home> {
   }
 }
 
-// For the sidebar. The traffic lights and the capture switch need some room.
+// For the sidebar. The traffic lights need some room.
 const _narrow = 180.0, _broad = 400.0;
 
 /// Where the line between two panes can be grabbed, which is wider than the
@@ -275,7 +283,8 @@ class _Notice extends StatelessWidget {
         children: [
           Icon(CupertinoIcons.exclamationmark_triangle, size: 14, color: p.warning),
           const SizedBox(width: 8),
-          Expanded(child: Text(text)),
+          // Two lines are enough for every notice at the smallest width.
+          Expanded(child: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis)),
           if (action.isNotEmpty) TextButton(onPressed: onAction, child: Text(action)),
         ],
       ),
