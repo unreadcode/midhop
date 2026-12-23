@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bytes"
+	"crypto/tls"
 	"fmt"
 	"io"
 	"net/http"
@@ -287,5 +288,13 @@ func TestLink(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestOfferedCiphers(t *testing.T) {
+	l := greeted(&capture.Link{ID: 1}, &tls.ClientHelloInfo{CipherSuites: []uint16{0x1a1a, 0x1301, 0xc028, 0x0a0a, 0x000a, 0xff85}})
+	want := []string{"TLS_AES_128_GCM_SHA256", "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384", "TLS_RSA_WITH_3DES_EDE_CBC_SHA", "0xFF85"}
+	if l.ID != 1 || !slices.Equal(l.TLS.Ciphers, want) {
+		t.Errorf("%q", l.TLS.Ciphers)
 	}
 }
