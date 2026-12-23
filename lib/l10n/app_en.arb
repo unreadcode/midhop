@@ -28,7 +28,6 @@
   "status": "Status",
   "method": "Method",
   "address": "Address",
-  "type": "Type",
   "size": "Size",
   "time": "Time",
   "failed": "Failed",

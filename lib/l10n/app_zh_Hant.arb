@@ -11,7 +11,6 @@
   "status": "狀態",
   "method": "方法",
   "address": "網址",
-  "type": "類型",
   "size": "大小",
   "time": "耗時",
   "failed": "失敗",

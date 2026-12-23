@@ -318,13 +318,12 @@ class _RecordListState extends State<RecordList> {
 }
 
 /// How much a row shows beside the address and the time, each with all before it:
-/// the icon of the program, the number and the size, the program's name, the address of the server, the type.
+/// the icon of the program, the number and the size, the program's name, the address of the server.
 enum _Columns {
   few(0),
   size(460),
   app(680),
-  server(880),
-  type(1100);
+  server(880);
 
   const _Columns(this.from);
 
@@ -341,7 +340,7 @@ _Columns _columnsFor(double width) => _Columns.values.lastWhere((c) => width >= 
 abstract final class _Width {
   static const start = 9.0, end = 10.0, gap = 16.0;
   static const id = 46.0, method = MethodTag.width + 10, icon = 24.0, status = 44.0;
-  static const app = 130.0, appIcon = 30.0, server = 130.0, type = 160.0, size = 76.0, time = 80.0;
+  static const app = 130.0, appIcon = 30.0, server = 130.0, size = 76.0, time = 80.0;
 }
 
 /// Names the columns. A click sorts by one, the next turns the order round,
@@ -420,7 +419,6 @@ class _Titles extends StatelessWidget {
               // Only the icon has room.
               const SizedBox(width: _Width.appIcon),
             if (columns.has(_Columns.server)) title(t.serverIp, 'server', width: _Width.server, end: true),
-            if (columns.has(_Columns.type)) title(t.type, 'type', width: _Width.type, end: true),
             if (columns.has(_Columns.size)) title(t.size, 'size', width: _Width.size, end: true, figure: true),
             title(t.time, 'time', width: _Width.time, end: true, figure: true),
           ],
@@ -619,7 +617,6 @@ class _RowState extends State<_Row> {
                 ),
                 if (widget.columns.has(_Columns.server))
                   column(_Width.server, r.via ? t.viaUpstream : _address(r.server), style: faint.merge(Type.figures)),
-                if (widget.columns.has(_Columns.type)) column(_Width.type, r.type),
                 if (widget.columns.has(_Columns.size))
                   column(_Width.size, event ? '' : formatSize(r.size), figure: true),
                 column(_Width.time, event ? '' : time, figure: true, style: timeStyle),

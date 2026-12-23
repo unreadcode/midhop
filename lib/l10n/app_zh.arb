@@ -11,7 +11,6 @@
   "status": "状态",
   "method": "方法",
   "address": "地址",
-  "type": "类型",
   "size": "大小",
   "time": "耗时",
   "failed": "失败",
