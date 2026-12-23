@@ -288,6 +288,8 @@
   "images": "图片",
   "media": "媒体",
   "binary": "二进制",
+  "timeline": "时间线",
+  "timelineHelp": "屏幕上这些请求的运行时间，共用一条时间轴。前一段是等待响应，后一段是接收内容。虚线表示超过 1 秒的空闲，已缩短显示。",
   "serverIp": "服务器 IP",
   "viaUpstream": "经上游代理",
   "connection": "连接",

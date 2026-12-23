@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import '../engine/format.dart';
 import '../engine/models.dart';
 import '../engine/session.dart';
+import '../engine/timeline.dart';
 import '../l10n/app_localizations.dart';
 import 'actions.dart';
 import 'app_icon.dart';
@@ -18,6 +19,7 @@ import 'context_menu.dart';
 import 'memo.dart';
 import 'method_tag.dart';
 import 'palette.dart';
+import 'timeline_bar.dart';
 
 const _rowHeight = Sizes.row;
 
@@ -44,6 +46,9 @@ class _RecordListState extends State<RecordList> {
   late Filter _filter = widget.session.filter;
   int? _clicked; // the row under the open menu
 
+  /// The time that the rows on screen took.
+  final _axis = ValueNotifier(Timeline.of(const []));
+
   EngineSession get s => widget.session;
 
   @override
@@ -55,6 +60,7 @@ class _RecordListState extends State<RecordList> {
   @override
   void dispose() {
     _scroll.dispose();
+    _axis.dispose();
     super.dispose();
   }
 
@@ -68,6 +74,16 @@ class _RecordListState extends State<RecordList> {
     if (!_scroll.hasClients || !_scroll.position.hasViewportDimension) return;
     final first = max(0, _scroll.offset ~/ _rowHeight - 5);
     s.show(first, first + _scroll.position.viewportDimension ~/ _rowHeight + 10);
+    _measure();
+  }
+
+  /// Fits the axis to the rows on screen.
+  void _measure() {
+    if (!mounted || !_scroll.hasClients || !_scroll.position.hasViewportDimension) return;
+    final from = _scroll.offset - _margin, to = from + _scroll.position.viewportDimension;
+    _axis.value = Timeline.of([
+      for (var i = max(0, from ~/ _rowHeight); i < s.total && i * _rowHeight < to; i++) ?s.row(i),
+    ]);
   }
 
   void _afterLayout() {
@@ -243,6 +259,8 @@ class _RecordListState extends State<RecordList> {
       }
     }
     if (s.total == 0) _follow = true;
+    // Rows may have changed in place.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
     if (s.total != _total || s.reveal != _reveal) {
       final reveal = s.reveal != _reveal && s.selected != null;
       // The place of the row arrives after the wish to see it.
@@ -331,6 +349,7 @@ class _RecordListState extends State<RecordList> {
                 record: r,
                 columns: columns,
                 numbers: numbers,
+                axis: _axis,
                 appPath: s.pathOf(r.app),
                 selected: selected,
                 above: above,
@@ -348,12 +367,14 @@ class _RecordListState extends State<RecordList> {
 }
 
 /// How much a row shows beside the address and the time, each with all before it:
-/// the icon of the program, the number and the size, the program's name, the address of the server.
+/// the icon of the program, the number and the size, the program's name, the address of the server,
+/// and when it ran.
 enum _Columns {
   few(0),
   size(460),
   app(680),
-  server(880);
+  server(880),
+  timeline(1060);
 
   const _Columns(this.from);
 
@@ -370,7 +391,7 @@ _Columns _columnsFor(double width) => _Columns.values.lastWhere((c) => width >= 
 abstract final class _Width {
   static const start = 9.0, end = 10.0, gap = 16.0;
   static const method = MethodTag.width + 10, icon = 24.0, status = 44.0;
-  static const app = 130.0, appIcon = 30.0, server = 130.0, size = 76.0, time = 80.0;
+  static const app = 130.0, appIcon = 30.0, server = 130.0, size = 76.0, time = 80.0, timeline = 190.0;
 
   /// The numbers up to [last] with some space behind them.
   static double id(int last) => max(46, ('$last'.length * _digit + 12).ceilToDouble());
@@ -467,6 +488,16 @@ class _Titles extends StatelessWidget {
             if (columns.has(_Columns.server)) title(t.serverIp, 'server', width: _Width.server, end: true),
             if (columns.has(_Columns.size)) title(t.size, 'size', width: _Width.size, end: true, figure: true),
             title(t.time, 'time', width: _Width.time, end: true, figure: true),
+            if (columns.has(_Columns.timeline))
+              Container(
+                width: _Width.timeline,
+                padding: const EdgeInsets.only(left: _Width.gap),
+                alignment: Alignment.centerLeft,
+                child: Tooltip(
+                  message: t.timelineHelp,
+                  child: Text(t.timeline, maxLines: 1, style: Type.small.copyWith(color: p.faint)),
+                ),
+              ),
           ],
         ),
       ),
@@ -502,6 +533,7 @@ class _Row extends StatefulWidget {
     required this.record,
     required this.columns,
     required this.numbers,
+    required this.axis,
     required this.appPath,
     required this.selected,
     required this.above,
@@ -514,6 +546,7 @@ class _Row extends StatefulWidget {
   final Summary record;
   final _Columns columns;
   final double numbers;
+  final ValueNotifier<Timeline> axis;
   final String appPath;
   final bool selected;
 
@@ -698,6 +731,12 @@ class _RowState extends State<_Row> {
                   if (widget.columns.has(_Columns.size))
                     column(_Width.size, event ? '' : formatSize(r.size), figure: true),
                   column(_Width.time, event ? '' : time, figure: true, style: timeStyle),
+                  if (widget.columns.has(_Columns.timeline))
+                    Container(
+                      width: _Width.timeline,
+                      padding: const EdgeInsets.only(left: _Width.gap),
+                      child: TimelineBar(record: r, axis: widget.axis, selected: selected),
+                    ),
                 ],
               ),
             ),

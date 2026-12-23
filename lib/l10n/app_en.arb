@@ -513,6 +513,8 @@
   "images": "Image",
   "media": "Media",
   "binary": "Binary",
+  "timeline": "Timeline",
+  "timelineHelp": "When the requests on screen ran, all on the same axis. The first part is waiting for the answer, the second receiving it. A dotted line stands for a pause of more than a second, which is shortened.",
   "serverIp": "Server IP",
   "viaUpstream": "Via upstream",
   "connection": "Connection",

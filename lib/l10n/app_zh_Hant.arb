@@ -288,6 +288,8 @@
   "images": "圖片",
   "media": "媒體",
   "binary": "二進位",
+  "timeline": "時間線",
+  "timelineHelp": "畫面上這些請求的執行時間，共用一條時間軸。前一段是等待回應，後一段是接收內容。虛線表示超過 1 秒的閒置，已縮短顯示。",
   "serverIp": "伺服器 IP",
   "viaUpstream": "經上游代理",
   "connection": "連線",

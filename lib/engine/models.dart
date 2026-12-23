@@ -8,6 +8,7 @@ import 'condition.dart';
 class Summary {
   Summary.fromJson(Map<String, dynamic> j)
     : id = j['id'] as int,
+      start = j['start_ms'] as int? ?? 0,
       kind = j['kind'] as String,
       method = j['method'] as String? ?? '',
       url = j['url'] as String,
@@ -28,6 +29,9 @@ class Summary {
       via = j['via'] as bool? ?? false;
 
   final int id;
+
+  /// Unix time in milliseconds.
+  final int start;
   final String kind;
   final String method;
   final String url;
@@ -63,7 +67,7 @@ class Summary {
 
   late final _all = (
     (id, kind, method, url, status, type, size, firstByte, duration, done),
-    (error, app, changed, marked, held, server, via, grpc, op),
+    (error, app, changed, marked, held, server, via, grpc, op, start),
   );
 
   @override
