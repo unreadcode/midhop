@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 
 /// All colours of the app. The interface itself is grey, and a colour always
 /// means something: green for what is on, trusted, chosen or arriving, yellow
-/// and red for requests that failed.
+/// and red for requests that failed. Methods and JSON have their own.
 class Palette extends ThemeExtension<Palette> {
   const Palette({
     required this.chrome,
@@ -35,6 +35,8 @@ class Palette extends ThemeExtension<Palette> {
     required this.addedWord,
     required this.executable,
     required this.onExecutable,
+    required this.methods,
+    required this.otherMethod,
   });
 
   // Every text colour reaches a contrast of 4.5 on chrome, band and sheet, and
@@ -69,6 +71,14 @@ class Palette extends ThemeExtension<Palette> {
     addedWord: Color(0xFFBFE3CA),
     executable: Color(0xFF5F5F5F),
     onExecutable: Color(0xFFFFFFFF),
+    methods: {
+      'GET': (Color(0xFFDCE9FA), Color(0xFF1B4F91)),
+      'POST': (Color(0xFFEAE2FA), Color(0xFF5B3A9E)),
+      'PUT': (Color(0xFFD5EEEE), Color(0xFF0F5C5F)),
+      'PATCH': (Color(0xFFFBE6D3), Color(0xFF85410B)),
+      'DELETE': (Color(0xFFFADFEB), Color(0xFF96255C)),
+    },
+    otherMethod: (Color(0xFFE6E6E6), Color(0xFF4A4A4A)),
   );
 
   // Greys rather than black.
@@ -102,6 +112,14 @@ class Palette extends ThemeExtension<Palette> {
     addedWord: Color(0xFF2F5F43),
     executable: Color(0xFF5A5A5A),
     onExecutable: Color(0xFFF2F2F2),
+    methods: {
+      'GET': (Color(0xFF294564), Color(0xFFA9D0FF)),
+      'POST': (Color(0xFF463A66), Color(0xFFD3C1FF)),
+      'PUT': (Color(0xFF21494B), Color(0xFF93DEDF)),
+      'PATCH': (Color(0xFF5A402A), Color(0xFFFFC79A)),
+      'DELETE': (Color(0xFF5C3148), Color(0xFFFFB3D3)),
+    },
+    otherMethod: (Color(0xFF4C4C4C), Color(0xFFE0E0E0)),
   );
 
   /// The frame that the panels lie on.
@@ -143,6 +161,12 @@ class Palette extends ThemeExtension<Palette> {
 
   /// The icon of a program that has none.
   final Color executable, onExecutable;
+
+  /// Behind and on the tag with the method. None of them is a colour that
+  /// tells how a request went.
+  final Map<String, (Color, Color)> methods;
+  final (Color, Color) otherMethod;
+
   final Color ink, faint, line, accent, onAccent, selection, success, warning, danger;
 
   static Palette of(BuildContext context) => Theme.of(context).extension<Palette>()!;
@@ -174,8 +198,8 @@ abstract final class Sizes {
   /// The head of a panel.
   static const head = 36.0;
 
-  /// A request in the list, with two lines.
-  static const row = 44.0;
+  /// A request in the list.
+  static const row = 28.0;
 
   /// The line under the panels.
   static const footer = 26.0;
@@ -192,12 +216,14 @@ abstract final class Sizes {
   /// Corners of fields, buttons and selected rows.
   static const radius = BorderRadius.all(Radius.circular(6));
   static const innerRadius = BorderRadius.all(Radius.circular(5));
+  static const tagRadius = BorderRadius.all(Radius.circular(4));
 }
 
 /// All text sizes. Colours come from the palette.
 abstract final class Type {
   static const caption = TextStyle(fontSize: 11);
   static const small = TextStyle(fontSize: 12);
+  static const tag = TextStyle(fontSize: 10, fontWeight: FontWeight.w600, height: 1.2);
   static const body = TextStyle(fontSize: 13, letterSpacing: 0);
   static const title = TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
   static const heading = TextStyle(fontSize: 16, fontWeight: FontWeight.w600);

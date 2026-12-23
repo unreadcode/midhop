@@ -102,6 +102,7 @@ void main() {
         (p.ink, p.raised),
         (p.onAccent, p.accent),
         (p.hint, p.sheet),
+        for (final (ground, text) in [...p.methods.values, p.otherMethod]) (text, ground),
       ]) {
         expect(contrast(text, on), greaterThanOrEqualTo(4.5), reason: '$text on $on');
       }

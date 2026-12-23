@@ -15,6 +15,7 @@ import 'app_icon.dart';
 import 'commands.dart';
 import 'context_menu.dart';
 import 'memo.dart';
+import 'method_tag.dart';
 import 'palette.dart';
 
 const _rowHeight = Sizes.row;
@@ -238,7 +239,7 @@ class _RecordListState extends State<RecordList> {
           : Stack(
               fit: StackFit.expand,
               children: [
-                LayoutBuilder(builder: (_, box) => _rows(box.maxWidth >= _broad)),
+                LayoutBuilder(builder: (_, box) => _rows(_columnsFor(box.maxWidth))),
                 if (!_follow && s.filter.sort.isEmpty)
                   Positioned(
                     bottom: 10,
@@ -258,7 +259,7 @@ class _RecordListState extends State<RecordList> {
     );
   }
 
-  Widget _rows(bool broad) => ContextMenu(
+  Widget _rows(_Columns columns) => ContextMenu(
     key: _menu,
     byClick: false,
     onClose: () => setState(() => _clicked = null),
@@ -284,10 +285,10 @@ class _RecordListState extends State<RecordList> {
                 ? const SizedBox()
                 : Memo(
                     key: ValueKey(r.id),
-                    on: [i, r, s.picked.contains(r.id), r.id == _clicked, s.pathOf(r.app), broad],
+                    on: [i, r, s.picked.contains(r.id), r.id == _clicked, s.pathOf(r.app), columns],
                     builder: () => _Row(
                       record: r,
-                      broad: broad,
+                      columns: columns,
                       appPath: s.pathOf(r.app),
                       selected: s.picked.contains(r.id),
                       clicked: r.id == _clicked,
@@ -302,13 +303,20 @@ class _RecordListState extends State<RecordList> {
   );
 }
 
-/// From this width on, a row has columns for the program and the type.
-const _broad = 760.0;
+/// How much a row shows beside the path and the time: nothing, also the host,
+/// the program and the size, or the type as well.
+enum _Columns { few, more, all }
+
+_Columns _columnsFor(double width) => width < 760
+    ? _Columns.few
+    : width < 980
+    ? _Columns.more
+    : _Columns.all;
 
 class _Row extends StatefulWidget {
   const _Row({
     required this.record,
-    required this.broad,
+    required this.columns,
     required this.appPath,
     required this.selected,
     required this.clicked,
@@ -317,7 +325,7 @@ class _Row extends StatefulWidget {
   });
 
   final Summary record;
-  final bool broad;
+  final _Columns columns;
   final String appPath;
   final bool selected;
 
@@ -350,12 +358,11 @@ class _RowState extends State<_Row> {
               ? signalColor(p, status: r.status, failed: failed)
               : p.faint,
         );
-    final event = r.kind == 'event';
+    final event = r.kind == 'event', broad = widget.columns != _Columns.few;
     final time = r.done ? formatTime(r.duration) : t.receiving;
     final timeStyle = r.done ? faint.merge(Type.figures) : faint.copyWith(color: selected ? p.onSelection : p.accent);
     Widget column(double width, String text, {bool figure = false, TextStyle? style}) => Container(
       width: width,
-      height: 36,
       padding: const EdgeInsets.only(left: 16),
       alignment: figure ? Alignment.centerRight : Alignment.centerLeft,
       child: Text(
@@ -380,7 +387,7 @@ class _RowState extends State<_Row> {
           onTapDown: (_) => widget.onTap(),
           onSecondaryTapDown: (d) => widget.onMenu(d.globalPosition),
           child: Container(
-            padding: const EdgeInsets.fromLTRB(9, 4, 10, 4),
+            padding: const EdgeInsets.fromLTRB(9, 0, 10, 0),
             decoration: BoxDecoration(
               color: selected
                   ? p.selection
@@ -396,11 +403,21 @@ class _RowState extends State<_Row> {
                   )
                 : null,
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                r.method.isEmpty ? const SizedBox(width: MethodTag.width) : MethodTag(r.method),
+                const SizedBox(width: 10),
+                // Requests of other devices have no program.
+                SizedBox(
+                  width: 24,
+                  child: r.app.isEmpty
+                      ? null
+                      : Align(
+                          alignment: Alignment.centerLeft,
+                          child: Tooltip(message: r.app, child: AppIcon(widget.appPath, size: 14)),
+                        ),
+                ),
                 SizedBox(
                   width: 35,
-                  height: 18,
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: r.status == 0 && failed && r.done
@@ -414,77 +431,42 @@ class _RowState extends State<_Row> {
                   ),
                 ),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text.rich(
-                              TextSpan(
-                                children: [
-                                  TextSpan(
-                                    text: path.isEmpty
-                                        ? host
-                                        : query < 0
-                                        ? path
-                                        : path.substring(0, query),
-                                    style: TextStyle(color: selected ? p.onSelection : p.ink),
-                                  ),
-                                  if (query >= 0)
-                                    TextSpan(
-                                      text: path.substring(query),
-                                      style: TextStyle(color: faint.color),
-                                    ),
-                                ],
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: path.isEmpty
+                              ? host
+                              : query < 0
+                              ? path
+                              : path.substring(0, query),
+                          style: TextStyle(color: selected ? p.onSelection : p.ink),
+                        ),
+                        if (query >= 0)
+                          TextSpan(
+                            text: path.substring(query),
+                            style: TextStyle(color: faint.color),
                           ),
-                          if (r.held) sign(CupertinoIcons.pause_circle_fill),
-                          if (r.changed) sign(CupertinoIcons.slider_horizontal_3, t.stateChanged),
-                          if (r.marked) sign(CupertinoIcons.bookmark_fill, t.markedOnes),
-                        ],
-                      ),
-                      Row(
-                        children: [
-                          // Requests of other devices have no program.
-                          if (r.app.isNotEmpty) ...[
-                            Tooltip(message: r.app, child: AppIcon(widget.appPath, size: 13)),
-                            const SizedBox(width: 6),
-                          ],
-                          if (r.method.isNotEmpty) ...[Text(r.method, style: faint), const SizedBox(width: 6)],
-                          Expanded(
-                            child: Text(
-                              path.isEmpty ? '' : host,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: faint,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                        // Without a column of its own, the host takes what a short path leaves.
+                        if (!broad && path.isNotEmpty) TextSpan(text: '   $host', style: faint),
+                      ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                if (widget.broad) ...[
-                  column(130, r.app),
-                  column(170, r.type),
+                if (r.held) sign(CupertinoIcons.pause_circle_fill),
+                if (r.changed) sign(CupertinoIcons.slider_horizontal_3, t.stateChanged),
+                if (r.marked) sign(CupertinoIcons.bookmark_fill, t.markedOnes),
+                if (broad) ...[
+                  column(190, path.isEmpty ? '' : host),
+                  column(120, r.app),
+                  if (widget.columns == _Columns.all) column(170, r.type),
                   column(80, event ? '' : formatSize(r.size), figure: true),
                   column(80, event ? '' : time, figure: true, style: timeStyle),
                 ] else if (!event) ...[
                   const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      SizedBox(
-                        height: 18,
-                        child: Center(child: Text(time, style: timeStyle)),
-                      ),
-                      Text(formatSize(r.size), style: faint.merge(Type.figures)),
-                    ],
-                  ),
+                  Text(time, style: timeStyle),
                 ],
               ],
             ),
