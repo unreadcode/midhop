@@ -729,5 +729,13 @@
       }
     }
   },
-  "cookieSize": "Browsers may refuse it: longer than 4096 bytes"
+  "cookieSize": "Browsers may refuse it: longer than 4096 bytes",
+  "copyValue": "Copy value",
+  "copyPath": "Copy path",
+  "onlyThis": "Show only this",
+  "choosePath": "Show part of it by path",
+  "notAPath": "Not a path",
+  "showAll": "Show all",
+  "valueCount": "{n, plural, =1{1 value} other{{n} values}}",
+  "@valueCount": {"placeholders": {"n": {"type": "int"}}}
 }

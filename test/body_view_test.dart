@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -93,6 +94,53 @@ void main() {
     await tester.tap(find.text('Text'));
     await tester.pumpAndSettle();
     expect(line(page), findsOneWidget);
+  });
+
+  testWidgets('a path shows a part of the JSON', (tester) async {
+    final copied = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied.add((call.arguments as Map)['text'] as String);
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final body = utf8.encode('{"a":[{"n":"x"},{"n":"y","m":{"k":"v"}}],"z":0}');
+    await showBytes(tester, body, url: 'https://a.test/list?page=1');
+    await tester.tap(find.byTooltip('Show part of it by path'));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'a[*].n');
+    await tester.pump();
+    expect(line('"x"'), findsOneWidget);
+    expect(line('"z"'), findsNothing);
+    expect(find.text('2 values'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'a[');
+    await tester.pump();
+    expect(find.text('Not a path'), findsOneWidget);
+    expect(line('"z"'), findsOneWidget, reason: 'all of it stays in sight');
+
+    // The next answer of that address shows the same part.
+    await tester.enterText(find.byType(TextField), 'a[1]');
+    await tester.pumpWidget(const SizedBox());
+    await showBytes(tester, body, url: 'https://a.test/list?page=2');
+    expect(line('"x"'), findsNothing);
+    expect(line('"y"'), findsOneWidget);
+
+    Future<void> choose(String text, String item) async {
+      await tester.tap(line(text), buttons: kSecondaryButton, kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(item));
+      await tester.pumpAndSettle();
+    }
+
+    await choose('"k"', 'Copy value');
+    await choose('"k"', 'Copy path');
+    expect(copied, ['v', 'a[1].m.k']);
+    await choose('"m"', 'Show only this');
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'a[1].m');
+    expect(line('"y"'), findsNothing);
+    await tester.tap(find.byTooltip('Show all'));
+    await tester.pumpAndSettle();
+    expect(line('"z"'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
   });
 
   testWidgets('messages of gRPC show their fields, and the bytes stay at hand', (tester) async {

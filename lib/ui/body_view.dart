@@ -3,12 +3,14 @@ import 'dart:math';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../engine/client.dart';
 import '../engine/format.dart';
 import '../engine/graphql.dart';
+import '../engine/json_path.dart';
 import '../engine/models.dart';
 import '../engine/proto_schema.dart';
 import '../engine/protobuf.dart';
@@ -16,6 +18,7 @@ import '../engine/protos.dart';
 import '../l10n/app_localizations.dart';
 import 'choice.dart';
 import 'commands.dart';
+import 'context_menu.dart';
 import 'copy_button.dart';
 import 'palette.dart';
 import 'segments.dart';
@@ -101,6 +104,17 @@ class _BodyViewState extends State<BodyView> {
   /// The lines on screen, or null while nothing is folded.
   List<int>? _visible;
 
+  /// The part of the JSON that the user asked for, how many values it has, and
+  /// whether what was typed is a path.
+  bool _choosing = false, _pathOk = true;
+  Lines? _part;
+  int _values = 0;
+  final _path = TextEditingController();
+  final _pathFocus = FocusNode();
+
+  /// Answers of one address look alike, so the path stays for the next one.
+  static final _paths = <String, String>{};
+
   bool _finding = false;
   final _query = TextEditingController();
   final _queryFocus = FocusNode();
@@ -113,6 +127,8 @@ class _BodyViewState extends State<BodyView> {
     HardwareKeyboard.instance.addHandler(_key);
     widget.wrap.addListener(_wrapped);
     widget.protos?.addListener(_reread);
+    _path.text = _paths[_address] ?? '';
+    _choosing = _path.text.isNotEmpty;
     _read();
   }
 
@@ -124,6 +140,8 @@ class _BodyViewState extends State<BodyView> {
     _side.dispose();
     _scroll.dispose();
     _query.dispose();
+    _path.dispose();
+    _pathFocus.dispose();
     _queryFocus.dispose();
     super.dispose();
   }
@@ -221,14 +239,84 @@ class _BodyViewState extends State<BodyView> {
 
   void _show(TextBody body) {
     _body = body;
+    _narrow();
+  }
+
+  String get _address => '${widget.response} ${widget.url.split('?').first}';
+
+  /// The whole JSON, if it is what the formatted view shows.
+  Lines? get _json => _mode == _Mode.formatted && _form == null && _body?.code == null ? _body?.pretty : null;
+
+  void _narrow() {
+    final json = _body?.code == null ? _body?.pretty : null, text = _path.text.trim();
+    final path = JsonPath.parse(text);
+    _pathOk = path != null;
+    _part = null;
+    _values = 0;
+    if (_choosing && text.isNotEmpty && json != null && path != null) {
+      final (found, count) = path.select(json) ?? ('', 0);
+      _part = Lines(found, json: true);
+      _values = count;
+    }
     _folded.clear();
     _visible = null;
     _search();
   }
 
+  void _choosePath(bool on, [String? path]) {
+    setState(() {
+      _choosing = on;
+      if (!on) _path.clear();
+      if (path != null) _path.text = path;
+      _setPath();
+    });
+    if (on) _pathFocus.requestFocus();
+  }
+
+  void _setPath() {
+    if (widget.url.isNotEmpty) {
+      _path.text.trim().isEmpty ? _paths.remove(_address) : _paths[_address] = _path.text;
+    }
+    _anchor = 0;
+    _picked = null;
+    _narrow();
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  final _menu = GlobalKey<ContextMenuState>();
+  String _selected = '';
+
+  /// What can be done with the selected text, and with the value in the line
+  /// that was clicked.
+  List<Widget> _menuItems() {
+    final t = AppLocalizations.of(context), lines = _lines, line = _picked;
+    void copy(String text) => unawaited(Clipboard.setData(ClipboardData(text: text)));
+    Widget item(String label, VoidCallback run) => MenuItemButton(onPressed: run, child: Text(label));
+    final selection = item(t.copy, () {
+      final whole = lines != null && line != null && line < lines.length ? lines[line].trim() : '';
+      if (_selected.isNotEmpty || whole.isNotEmpty) copy(_selected.isEmpty ? whole : _selected);
+    });
+    if (_json == null || lines == null || line == null || line >= lines.length) return [selection];
+    final start = valueStart(lines, line);
+    // In a list of what was found, the place in the whole is not known.
+    final around = _part == null ? '' : _path.text.trim();
+    final known = _part == null || JsonPath.parse(around)!.single;
+    String path() {
+      final here = pathOfLine(lines, start);
+      if (around.isEmpty || around == r'$') return here;
+      return here == r'$' ? around : '$around${here.startsWith('[') ? '' : '.'}${here.replaceFirst(r'$.', '')}';
+    }
+
+    return [
+      selection,
+      item(t.copyValue, () => copy(plainValue(valueAt(lines, start)))),
+      if (known) ...[item(t.copyPath, () => copy(path())), item(t.onlyThis, () => _choosePath(true, path()))],
+    ];
+  }
+
   Lines? get _lines => switch (_mode) {
     _Mode.query => _body?.query,
-    _Mode.formatted => _body?.pretty,
+    _Mode.formatted => _part ?? _body?.pretty,
     _ => _body?.plain,
   };
 
@@ -330,7 +418,7 @@ class _BodyViewState extends State<BodyView> {
     return switch (_mode) {
       _Mode.formatted when _form != null => [for (final f in _form!) '${f.name}: ${f.file ?? f.value}'].join('\n'),
       _Mode.query => _body?.query?.text ?? '',
-      _Mode.formatted => _body?.pretty?.text ?? '',
+      _Mode.formatted => _lines?.text ?? '',
       _Mode.text => _body?.plain.text ?? '',
       _Mode.hex => [for (var i = 0; i * 16 < _hexBytes.length; i++) hexLine(_hexBytes, i)].join('\n'),
     };
@@ -353,7 +441,12 @@ class _BodyViewState extends State<BodyView> {
               TextSpan(
                 children: [
                   ..._marked(p, i, [
-                    for (final (part, text) in mode == _Mode.query ? graphqlParts(text) : _body!.parts(i))
+                    for (final (part, text)
+                        in mode == _Mode.query
+                            ? graphqlParts(text)
+                            : _part != null
+                            ? jsonParts(text)
+                            : _body!.parts(i))
                       (part == null ? null : _codeColor(p, part), text),
                   ]),
                   if (folded)
@@ -579,6 +672,42 @@ class _BodyViewState extends State<BodyView> {
     ),
   );
 
+  Widget _chooser(AppLocalizations t, Palette p) => Padding(
+    padding: const EdgeInsets.fromLTRB(8, 6, 5, 0),
+    child: Row(
+      children: [
+        Expanded(
+          child: CallbackShortcuts(
+            bindings: {const SingleActivator(LogicalKeyboardKey.escape): () => _choosePath(false)},
+            child: TextField(
+              controller: _path,
+              focusNode: _pathFocus,
+              style: Type.mono,
+              decoration: fieldDecoration(p, hint: 'data.items[*].name'),
+              onChanged: (_) => setState(_setPath),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Text(
+          !_pathOk
+              ? t.notAPath
+              : _part == null
+              ? ''
+              : _values == 0
+              ? t.noMatch
+              : t.valueCount(_values),
+          style: Type.small.merge(Type.figures).copyWith(color: _pathOk ? p.faint : p.warning),
+        ),
+        IconButton(
+          tooltip: t.showAll,
+          icon: const Icon(CupertinoIcons.xmark, size: 13),
+          onPressed: () => _choosePath(false),
+        ),
+      ],
+    ),
+  );
+
   /// As many bytes in a line as there is room for.
   Widget _hex() => LayoutBuilder(
     builder: (context, box) {
@@ -652,29 +781,42 @@ class _BodyViewState extends State<BodyView> {
     return CustomPaint(
       // Goes on below the last line.
       painter: _Edge(gutter, p.line),
-      child: SelectionArea(
-        child: Scrollbar(
-          controller: _scroll,
-          notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
-          child: !sideways
-              ? view
-              : Scrollbar(
-                  controller: _side,
-                  notificationPredicate: (n) => n.metrics.axis == Axis.horizontal,
-                  child: ScrollConfiguration(
-                    behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-                    child: LayoutBuilder(
-                      builder: (context, box) => SingleChildScrollView(
-                        controller: _side,
-                        scrollDirection: Axis.horizontal,
-                        child: SizedBox(
-                          width: max(box.maxWidth, gutter + 8 + (lines!.columns + 4) * _Guides.char + 16),
-                          child: view,
+      child: ContextMenu(
+        key: _menu,
+        byClick: false,
+        items: _menuItems,
+        child: Listener(
+          onPointerDown: (e) {
+            if (e.buttons == kSecondaryButton) _menu.currentState?.open(e.localPosition);
+          },
+          child: SelectionArea(
+            // The menu around it has more.
+            contextMenuBuilder: (_, _) => const SizedBox.shrink(),
+            onSelectionChanged: (now) => _selected = now?.plainText ?? '',
+            child: Scrollbar(
+              controller: _scroll,
+              notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
+              child: !sideways
+                  ? view
+                  : Scrollbar(
+                      controller: _side,
+                      notificationPredicate: (n) => n.metrics.axis == Axis.horizontal,
+                      child: ScrollConfiguration(
+                        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+                        child: LayoutBuilder(
+                          builder: (context, box) => SingleChildScrollView(
+                            controller: _side,
+                            scrollDirection: Axis.horizontal,
+                            child: SizedBox(
+                              width: max(box.maxWidth, gutter + 8 + (lines!.columns + 4) * _Guides.char + 16),
+                              child: view,
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ),
+            ),
+          ),
         ),
       ),
     );
@@ -765,6 +907,13 @@ class _BodyViewState extends State<BodyView> {
               icon: const Icon(CupertinoIcons.tag, size: 15),
               onPressed: widget.onProtos,
             ),
+        if (_json != null)
+          IconButton(
+            tooltip: t.choosePath,
+            style: _choosing ? IconButton.styleFrom(backgroundColor: p.raised) : null,
+            icon: const Icon(CupertinoIcons.line_horizontal_3_decrease, size: 16),
+            onPressed: () => _choosePath(!_choosing),
+          ),
         // An image has no text to copy.
         if (_lines != null && (mode == _Mode.text || _form == null) && mode != _Mode.hex)
           IconButton(
@@ -789,6 +938,7 @@ class _BodyViewState extends State<BodyView> {
           ),
       ],
       [
+        if (_choosing && _json != null) _chooser(t, p),
         if (_finding && _lines != null && mode != _Mode.hex) _finder(t, p),
         for (final n in notes)
           Padding(
