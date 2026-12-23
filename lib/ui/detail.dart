@@ -340,15 +340,15 @@ class _DetailPaneState extends State<DetailPane> {
       (_Tab.overview, t.overview),
       if (!event) ...[
         (_Tab.raw, t.raw),
-        (_Tab.headers, '${t.requestPart} ${asked.length}'),
+        (_Tab.headers, '${t.requestHeaders} ${asked.length}'),
         if (query.isNotEmpty) (_Tab.query, '${t.query} ${query.length}'),
-        if (!empty) (_Tab.body, t.bodyTab),
+        if (!empty) (_Tab.body, t.fieldRequestBody),
       ],
     ];
     final responseTabs = [
       (_Tab.raw, t.raw),
-      (_Tab.headers, '${t.responsePart} ${answered.length}'),
-      (_Tab.body, t.bodyTab),
+      (_Tab.headers, '${t.responseHeaders} ${answered.length}'),
+      (_Tab.body, t.fieldResponseBody),
       if (streams) (_Tab.messages, socket ? t.messages : t.events),
     ];
     _tabs = [

@@ -239,7 +239,21 @@ class _RecordListState extends State<RecordList> {
           : Stack(
               fit: StackFit.expand,
               children: [
-                LayoutBuilder(builder: (_, box) => _rows(_columnsFor(box.maxWidth))),
+                LayoutBuilder(
+                  builder: (_, box) {
+                    final columns = _columnsFor(box.maxWidth);
+                    return Column(
+                      children: [
+                        _Titles(
+                          columns: columns,
+                          sort: s.filter.sort,
+                          onSort: (by) => s.setFilter(s.filter.copyWith(sort: by)),
+                        ),
+                        Expanded(child: _rows(columns)),
+                      ],
+                    );
+                  },
+                ),
                 if (!_follow && s.filter.sort.isEmpty)
                   Positioned(
                     bottom: 10,
@@ -303,17 +317,141 @@ class _RecordListState extends State<RecordList> {
   );
 }
 
-/// How much a row shows beside the path and the time: nothing, the size, also
-/// the host and the program, or the type as well.
-enum _Columns { few, size, more, all }
+/// How much a row shows beside the address and the time, each with all before it:
+/// the icon of the program, the number and the size, the program's name, the address of the server, the type.
+enum _Columns {
+  few(0),
+  size(460),
+  app(680),
+  server(880),
+  type(1100);
 
-_Columns _columnsFor(double width) => width < 460
-    ? _Columns.few
-    : width < 760
-    ? _Columns.size
-    : width < 980
-    ? _Columns.more
-    : _Columns.all;
+  const _Columns(this.from);
+
+  /// The least width of the list.
+  final double from;
+
+  bool has(_Columns other) => index >= other.index;
+}
+
+_Columns _columnsFor(double width) => _Columns.values.lastWhere((c) => width >= c.from);
+
+/// The widths that the titles share with the rows. Those at the end include
+/// the space before them.
+abstract final class _Width {
+  static const start = 9.0, end = 10.0, gap = 16.0;
+  static const id = 46.0, method = MethodTag.width + 10, icon = 24.0, status = 44.0;
+  static const app = 130.0, appIcon = 30.0, server = 130.0, type = 160.0, size = 76.0, time = 80.0;
+}
+
+/// Names the columns. A click sorts by one, the next turns the order round,
+/// and the third goes back to the order of arrival.
+class _Titles extends StatelessWidget {
+  const _Titles({required this.columns, required this.sort, required this.onSort});
+
+  final _Columns columns;
+  final String sort;
+  final ValueChanged<String> onSort;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context), p = Palette.of(context);
+    Widget title(String name, String column, {double? width, bool end = false, bool figure = false}) {
+      final on = sort == column || sort == '-$column';
+      // The largest and the newest are what one looks for.
+      final first = figure || column == 'id' ? '-$column' : column;
+      final second = first == column ? '-$column' : column;
+      final cell = Semantics(
+        button: true,
+        child: InkWell(
+          onTap: () => onSort(
+            sort == first
+                ? column == 'id'
+                      ? ''
+                      : second
+                : sort == second
+                ? ''
+                : first,
+          ),
+          hoverColor: p.hover,
+          mouseCursor: SystemMouseCursors.basic,
+          child: Padding(
+            padding: EdgeInsets.only(left: end ? _Width.gap : 0),
+            child: Row(
+              mainAxisAlignment: figure ? MainAxisAlignment.end : MainAxisAlignment.start,
+              children: [
+                Flexible(
+                  child: Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Type.small.copyWith(color: on ? p.ink : p.faint),
+                  ),
+                ),
+                if (on)
+                  Icon(sort == column ? CupertinoIcons.arrow_up : CupertinoIcons.arrow_down, size: 9, color: p.ink),
+              ],
+            ),
+          ),
+        ),
+      );
+      return width == null ? Expanded(child: cell) : SizedBox(width: width, child: cell);
+    }
+
+    return Container(
+      height: 24,
+      padding: const EdgeInsets.only(left: _margin + _Width.start, right: _margin + _Width.end),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: p.line)),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (columns.has(_Columns.size)) title('#', 'id', width: _Width.id),
+            title(t.method, 'method', width: _Width.method),
+            const SizedBox(width: _Width.icon),
+            title(t.status, 'status', width: _Width.status),
+            title('URL', 'url'),
+            if (columns.has(_Columns.app)) ...[
+              title(t.fieldApp, 'app', width: _Width.app, end: true),
+            ] else
+              // Only the icon has room.
+              const SizedBox(width: _Width.appIcon),
+            if (columns.has(_Columns.server)) title(t.serverIp, 'server', width: _Width.server, end: true),
+            if (columns.has(_Columns.type)) title(t.type, 'type', width: _Width.type, end: true),
+            if (columns.has(_Columns.size)) title(t.size, 'size', width: _Width.size, end: true, figure: true),
+            title(t.time, 'time', width: _Width.time, end: true, figure: true),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// What came back: the format, or the kind of stream. Null if there is nothing
+/// to tell.
+Widget? _format(Summary r, Color color) {
+  Widget icon(IconData i) => Icon(i, size: 14, color: color);
+  Widget word(String text) => Text(text, style: Type.tag.copyWith(color: color));
+  if (r.kind == 'websocket') return icon(CupertinoIcons.arrow_right_arrow_left);
+  if (r.type.isEmpty) return null;
+  return switch (formatOf(r.type)) {
+    'json' => word('{ }'),
+    'html' => icon(CupertinoIcons.chevron_left_slash_chevron_right),
+    'xml' => icon(CupertinoIcons.list_bullet_indent),
+    'js' => word('JS'),
+    'image' => icon(CupertinoIcons.photo),
+    'media' => icon(CupertinoIcons.play_rectangle),
+    'text' => icon(CupertinoIcons.doc_text),
+    'binary' => icon(CupertinoIcons.archivebox),
+    _ => icon(CupertinoIcons.dot_radiowaves_left_right),
+  };
+}
+
+/// The address without its port.
+String _address(String server) => hostWithoutPort(server).replaceAll(RegExp(r'[\[\]]'), '');
 
 class _Row extends StatefulWidget {
   const _Row({
@@ -360,12 +498,13 @@ class _RowState extends State<_Row> {
               ? signalColor(p, status: r.status, failed: failed)
               : p.faint,
         );
-    final event = r.kind == 'event', broad = widget.columns.index >= _Columns.more.index;
+    final format = _format(r, faint.color!);
+    final event = r.kind == 'event', broad = widget.columns.has(_Columns.app);
     final time = r.done ? formatTime(r.duration) : t.receiving;
     final timeStyle = r.done ? faint.merge(Type.figures) : faint.copyWith(color: selected ? p.onSelection : p.accent);
     Widget column(double width, String text, {bool figure = false, TextStyle? style}) => Container(
       width: width,
-      padding: const EdgeInsets.only(left: 16),
+      padding: const EdgeInsets.only(left: _Width.gap),
       alignment: figure ? Alignment.centerRight : Alignment.centerLeft,
       child: Text(
         text,
@@ -389,7 +528,7 @@ class _RowState extends State<_Row> {
           onTapDown: (_) => widget.onTap(),
           onSecondaryTapDown: (d) => widget.onMenu(d.globalPosition),
           child: Container(
-            padding: const EdgeInsets.fromLTRB(9, 0, 10, 0),
+            padding: const EdgeInsets.fromLTRB(_Width.start, 0, _Width.end, 0),
             decoration: BoxDecoration(
               color: selected
                   ? p.selection
@@ -406,20 +545,24 @@ class _RowState extends State<_Row> {
                 : null,
             child: Row(
               children: [
+                if (widget.columns.has(_Columns.size))
+                  SizedBox(
+                    width: _Width.id,
+                    child: Text('${r.id}', maxLines: 1, style: faint.merge(Type.figures)),
+                  ),
                 r.method.isEmpty ? const SizedBox(width: MethodTag.width) : MethodTag(r.method),
                 const SizedBox(width: 10),
-                // Requests of other devices have no program.
                 SizedBox(
-                  width: 24,
-                  child: r.app.isEmpty
+                  width: _Width.icon,
+                  child: format == null
                       ? null
                       : Align(
                           alignment: Alignment.centerLeft,
-                          child: Tooltip(message: r.app, child: AppIcon(widget.appPath, size: 14)),
+                          child: Tooltip(message: r.type.isEmpty ? 'WebSocket' : r.type, child: format),
                         ),
                 ),
                 SizedBox(
-                  width: 35,
+                  width: _Width.status,
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: r.status == 0 && failed && r.done
@@ -435,22 +578,18 @@ class _RowState extends State<_Row> {
                 Expanded(
                   child: Text.rich(
                     TextSpan(
+                      style: TextStyle(color: selected ? p.onSelection : p.ink),
                       children: [
                         TextSpan(
-                          text: path.isEmpty
-                              ? host
-                              : query < 0
-                              ? path
-                              : path.substring(0, query),
-                          style: TextStyle(color: selected ? p.onSelection : p.ink),
+                          text: r.url.substring(0, r.url.indexOf('://') + (r.url.contains('://') ? 3 : 1)),
+                          style: TextStyle(color: faint.color),
                         ),
+                        TextSpan(text: host + (query < 0 ? path : path.substring(0, query))),
                         if (query >= 0)
                           TextSpan(
                             text: path.substring(query),
                             style: TextStyle(color: faint.color),
                           ),
-                        // Without a column of its own, the host takes what a short path leaves.
-                        if (!broad && path.isNotEmpty) TextSpan(text: '   $host', style: faint),
                       ],
                     ),
                     maxLines: 1,
@@ -460,21 +599,30 @@ class _RowState extends State<_Row> {
                 if (r.held) sign(CupertinoIcons.pause_circle_fill),
                 if (r.changed) sign(CupertinoIcons.slider_horizontal_3, t.stateChanged),
                 if (r.marked) sign(CupertinoIcons.bookmark_fill, t.markedOnes),
-                if (broad) ...[
-                  column(190, path.isEmpty ? '' : host),
-                  column(120, r.app),
-                  if (widget.columns == _Columns.all) column(170, r.type),
-                  column(80, event ? '' : formatSize(r.size), figure: true),
-                  column(80, event ? '' : time, figure: true, style: timeStyle),
-                ] else if (!event) ...[
-                  if (widget.columns == _Columns.size) column(70, formatSize(r.size), figure: true),
-                  if (widget.columns == _Columns.size)
-                    column(80, time, figure: true, style: timeStyle)
-                  else ...[
-                    const SizedBox(width: 10),
-                    Text(time, style: timeStyle),
-                  ],
-                ],
+                // Requests of other devices have no program.
+                Container(
+                  width: broad ? _Width.app : _Width.appIcon,
+                  padding: const EdgeInsets.only(left: _Width.gap),
+                  child: r.app.isEmpty
+                      ? null
+                      : Row(
+                          children: [
+                            Tooltip(message: r.app, child: AppIcon(widget.appPath, size: 14)),
+                            if (broad) ...[
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(r.app, maxLines: 1, overflow: TextOverflow.ellipsis, style: faint),
+                              ),
+                            ],
+                          ],
+                        ),
+                ),
+                if (widget.columns.has(_Columns.server))
+                  column(_Width.server, r.via ? t.viaUpstream : _address(r.server), style: faint.merge(Type.figures)),
+                if (widget.columns.has(_Columns.type)) column(_Width.type, r.type),
+                if (widget.columns.has(_Columns.size))
+                  column(_Width.size, event ? '' : formatSize(r.size), figure: true),
+                column(_Width.time, event ? '' : time, figure: true, style: timeStyle),
               ],
             ),
           ),

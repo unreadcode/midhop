@@ -294,19 +294,36 @@ void main() {
     expect(tester.widget<TextField>(filterField).focusNode!.hasFocus, isTrue);
   });
 
-  Future<void> sort(WidgetTester tester, String by) async {
-    await tester.tap(tip('Sort'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(MenuItemButton, by));
-    await tester.pumpAndSettle();
-  }
-
-  testWidgets('the menu sorts, and choosing the same again turns the order round', (tester) async {
+  testWidgets('a title sorts, then turns the order round, then gives it up', (tester) async {
     final s = await list(tester, 10);
-    for (final (by, want) in [('Time', '-time'), ('Time', 'time'), ('Status', 'status'), ('Order of arrival', '')]) {
-      await sort(tester, by);
-      expect(s.filter.sort, want);
+    final titles = {
+      'Time': ['-time', 'time', ''],
+      'Status': ['status', '-status', ''],
+      '#': ['-id', ''],
+    };
+    for (final MapEntry(key: title, value: orders) in titles.entries) {
+      for (final want in orders) {
+        await tester.tap(find.text(title));
+        await tester.pumpAndSettle();
+        expect(s.filter.sort, want);
+      }
     }
+  });
+
+  testWidgets('kinds add up, and all of them can be given up at once', (tester) async {
+    final s = await list(tester, 3);
+    Future<void> tap(String kind, String want) async {
+      await tester.ensureVisible(find.text(kind));
+      await tester.tap(find.text(kind));
+      await tester.pumpAndSettle();
+      expect(s.filter.only, want);
+    }
+
+    await tap('4xx', '4xx');
+    await tap('JSON', 'json,4xx');
+    await tap('XML', 'json,xml,4xx');
+    await tap('JSON', 'xml,4xx');
+    await tap('All', '');
   });
 
   testWidgets('the icons at the edge choose the marked requests', (tester) async {
@@ -486,7 +503,8 @@ void main() {
         .state<ScrollableState>(find.descendant(of: find.byType(RecordList), matching: find.byType(Scrollable)).first)
         .position;
     expect(at().pixels, at().maxScrollExtent);
-    await sort(tester, 'Size');
+    await tester.tap(find.text('Size'));
+    await tester.pumpAndSettle();
     expect(at().pixels, 0);
     s.setFilter(const Filter());
     await tester.pumpAndSettle();

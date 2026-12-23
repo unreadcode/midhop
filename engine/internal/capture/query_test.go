@@ -397,6 +397,46 @@ func BenchmarkFilter(b *testing.B) {
 	})
 }
 
+func TestKinds(t *testing.T) {
+	s, err := Open(t.TempDir(), DefaultLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for _, r := range []struct {
+		kind, url, proto, typ string
+		status                int
+	}{
+		{"http", "http://a.test/", "HTTP/1.1", "text/html; charset=utf-8", 200},
+		{"http", "https://a.test/", "HTTP/2.0", "application/problem+json", 404},
+		{"http", "https://a.test/", "HTTP/2.0", "image/svg+xml", 200},
+		{"http", "https://a.test/", "HTTP/1.1", "text/event-stream", 200},
+		{"websocket", "https://a.test/", "HTTP/1.1", "", 101},
+		{"http", "https://a.test/", "HTTP/2.0", "text/javascript", 304},
+		{"http", "https://a.test/", "HTTP/2.0", "application/zip", 500},
+		{"http", "https://a.test/", "HTTP/2.0", "", 0}, // failed
+	} {
+		tx := s.Begin(r.kind, "c", "GET", r.url)
+		tx.Edit(func(rec *Record) {
+			rec.Status, rec.Proto, rec.RespHeader = r.status, r.proto, "Content-Type: "+r.typ+"\r\n"
+			if r.status == 0 {
+				rec.Error = "refused"
+			}
+		})
+		tx.End(nil)
+	}
+	for only, want := range map[string]string{
+		"": "1 2 3 4 5 6 7 8", "http": "1", "ws": "5", "sse": "4", "ws,sse": "4 5", "h1": "1 4 5",
+		"json": "2", "html": "1", "xml": "", "image": "3", "js": "6", "binary": "7", "text": "",
+		"1xx": "5", "3xx,5xx": "6 7", "error": "2 7 8", "json,js,4xx": "2", "h2,2xx": "3", "nonsense": "", "json,nonsense": "",
+	} {
+		page, _ := s.List(Filter{Only: only}, 0, 10)
+		if got := ids(page); got != want {
+			t.Errorf("%q: got %q, want %q", only, got, want)
+		}
+	}
+}
+
 // A finished record reaches the index even if the last thing in the queue is a
 // piece of another one, which may go on for long.
 func TestFinishedBeforeAnotherBody(t *testing.T) {

@@ -45,6 +45,22 @@ String hostWithoutPort(String host) => host.replaceFirst(RegExp(r':\d+$'), '');
 String contentType(String header) =>
     parseHeaders(header).where((h) => h.$1.toLowerCase() == 'content-type').firstOrNull?.$2 ?? '';
 
+/// The class of a media type, as the engine's filter names it. Empty for
+/// streams and for none.
+String formatOf(String type) {
+  final [major, ...rest] = type.split('/');
+  final minor = rest.join('/');
+  if (type.isEmpty || minor == 'event-stream' || minor.startsWith('grpc')) return '';
+  if (major == 'image') return 'image';
+  if (major == 'audio' || major == 'video' || minor.endsWith('mpegurl') || minor == 'dash+xml') return 'media';
+  if (minor == 'json' || minor.endsWith('+json')) return 'json';
+  if (minor == 'html' || minor == 'xhtml+xml') return 'html';
+  if (minor == 'xml' || minor.endsWith('+xml')) return 'xml';
+  if (minor.endsWith('javascript') || minor.endsWith('ecmascript')) return 'js';
+  if (major == 'text' || minor == 'x-www-form-urlencoded') return 'text';
+  return 'binary';
+}
+
 /// The time of day, to the millisecond.
 String formatClock(DateTime t) {
   String two(int n) => n.toString().padLeft(2, '0');

@@ -59,6 +59,23 @@ void main() {
     expect(formatTime(const Duration(seconds: 125)), '2 min 5 s');
   });
 
+  test('formats have the names that the engine filters by', () {
+    for (final (type, want) in [
+      ('application/problem+json', 'json'),
+      ('text/html', 'html'),
+      ('image/svg+xml', 'image'),
+      ('application/rss+xml', 'xml'),
+      ('text/javascript', 'js'),
+      ('application/vnd.apple.mpegurl', 'media'),
+      ('text/css', 'text'),
+      ('application/zip', 'binary'),
+      ('text/event-stream', ''),
+      ('', ''),
+    ]) {
+      expect(formatOf(type), want, reason: type);
+    }
+  });
+
   test('headers of both protocols', () {
     expect(parseHeaders('GET /a:b HTTP/1.1\r\nHost: x:1\r\n\r\n'), [('', 'GET /a:b HTTP/1.1'), ('Host', 'x:1')]);
     expect(parseHeaders(':status: 200\r\nA: 1\r\n'), [(':status', '200'), ('A', '1')]);

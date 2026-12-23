@@ -21,7 +21,9 @@ class Summary {
       done = j['done'] as bool,
       error = j['error'] as String? ?? '',
       app = j['app'] as String? ?? '',
-      held = j['held'] as bool? ?? false;
+      held = j['held'] as bool? ?? false,
+      server = j['server'] as String? ?? '',
+      via = j['via'] as bool? ?? false;
 
   final int id;
   final String kind;
@@ -47,9 +49,13 @@ class Summary {
   /// Waits at a breakpoint.
   final bool held;
 
+  /// The address that was connected to. Unknown behind an upstream proxy.
+  final String server;
+  final bool via;
+
   late final _all = (
     (id, kind, method, url, status, type, size, firstByte, duration, done),
-    (error, app, changed, marked, held),
+    (error, app, changed, marked, held, server, via),
   );
 
   @override
@@ -442,6 +448,15 @@ class Groups {
   int get hashCode => Object.hash(total, marked, hosts.length, apps.length);
 }
 
+/// What [Filter.only] can name. A request has to be one of the chosen kinds in
+/// each group that has any.
+const kinds = [
+  ['http', 'https', 'ws', 'sse'],
+  ['h1', 'h2'],
+  ['json', 'xml', 'text', 'html', 'js', 'image', 'media', 'binary'],
+  ['1xx', '2xx', '3xx', '4xx', '5xx', 'error'],
+];
+
 class Filter {
   const Filter({
     this.where = const [],
@@ -456,7 +471,7 @@ class Filter {
   /// Conditions that all must hold. Only ones that count.
   final List<Condition> where;
 
-  /// "json", "stream", "error" or empty.
+  /// Kinds of requests with commas between them, see [kinds]. Empty for all.
   final String only;
 
   /// With the port, or empty.

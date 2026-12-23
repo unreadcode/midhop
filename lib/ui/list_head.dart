@@ -1,16 +1,15 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
+import '../engine/models.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
 import 'commands.dart';
 import 'filter_form.dart';
 import 'palette.dart';
 import 'panel.dart';
-import 'segments.dart';
 
-/// The top of the list: the kinds of requests, their order, and the filter form
-/// if it is open.
+/// The top of the list: the kinds of requests, and the filter form if it is open.
 class ListHead extends StatelessWidget {
   const ListHead({
     super.key,
@@ -35,13 +34,11 @@ class ListHead extends StatelessWidget {
     return Column(
       children: [
         PanelHead(
-          start: Segments(
-            options: [('', t.all), ('json', t.json), ('stream', t.streams), ('error', t.errors)],
-            selected: s.filter.only,
-            onSelect: (only) => s.setFilter(s.filter.copyWith(only: only)),
+          start: _Kinds(
+            chosen: s.filter.only,
+            onChoose: (only) => s.setFilter(s.filter.copyWith(only: only)),
           ),
           tools: [
-            _Order(session: s),
             // Coloured while conditions apply, so that a closed form does not
             // make requests look lost.
             Semantics(
@@ -75,50 +72,62 @@ class ListHead extends StatelessWidget {
   }
 }
 
-/// Chooses what the list is sorted by. Choosing the same again turns it round.
-class _Order extends StatelessWidget {
-  const _Order({required this.session});
+/// Every click adds a kind or takes it away; the first one takes all away.
+class _Kinds extends StatelessWidget {
+  const _Kinds({required this.chosen, required this.onChoose});
 
-  final EngineSession session;
+  final String chosen;
+  final ValueChanged<String> onChoose;
 
   @override
   Widget build(BuildContext context) {
-    final t = AppLocalizations.of(context), p = Palette.of(context), f = session.filter;
-    void sort(String by) => session.setFilter(f.copyWith(sort: by));
-    Widget item(String name, String column, {bool down = false}) {
-      final usual = down ? '-$column' : column, other = down ? column : '-$column';
-      final on = f.sort == usual || f.sort == other;
-      return MenuItemButton(
-        onPressed: () => sort(f.sort == usual ? other : usual),
-        trailingIcon: on
-            ? Icon(f.sort == column ? CupertinoIcons.arrow_up : CupertinoIcons.arrow_down, size: 12, color: p.accent)
-            : null,
-        child: Text(name),
-      );
-    }
-
-    return MenuAnchor(
-      consumeOutsideTap: true,
-      alignmentOffset: const Offset(0, 4),
-      menuChildren: [
-        MenuItemButton(
-          onPressed: () => sort(''),
-          trailingIcon: f.sort.isEmpty ? Icon(CupertinoIcons.checkmark, size: 12, color: p.accent) : null,
-          child: Text(t.byArrival),
+    final t = AppLocalizations.of(context), p = Palette.of(context), on = chosen.split(',');
+    String name(String kind) => switch (kind) {
+      'http' || 'https' || 'json' || 'xml' || 'html' || 'js' || 'sse' => kind.toUpperCase(),
+      'ws' => 'WebSocket',
+      'h1' => 'HTTP/1',
+      'h2' => 'HTTP/2',
+      'text' => t.text,
+      'image' => t.images,
+      'media' => t.media,
+      'binary' => t.binary,
+      'error' => t.errors,
+      _ => kind,
+    };
+    void toggle(String kind) => onChoose(
+      [
+        for (final k in kinds.expand((group) => group))
+          if (on.contains(k) != (k == kind)) k,
+      ].join(','),
+    );
+    Widget chip(String label, bool active, VoidCallback onTap) => Semantics(
+      selected: active,
+      button: true,
+      child: Material(
+        color: active ? p.raised : Colors.transparent,
+        borderRadius: Sizes.innerRadius,
+        child: InkWell(
+          onTap: onTap,
+          hoverColor: p.hover,
+          borderRadius: Sizes.innerRadius,
+          mouseCursor: SystemMouseCursors.basic,
+          child: Container(
+            height: Sizes.tab,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            alignment: Alignment.center,
+            child: Text(label, maxLines: 1, style: Type.small.copyWith(color: active ? p.ink : p.faint)),
+          ),
         ),
-        const Divider(height: 9),
-        item(t.time, 'time', down: true),
-        item(t.size, 'size', down: true),
-        item(t.status, 'status'),
-        item(t.method, 'method'),
-        item(t.address, 'url'),
-        item(t.type, 'type'),
-      ],
-      builder: (_, menu, _) => IconButton(
-        tooltip: t.sortBy,
-        icon: Icon(CupertinoIcons.arrow_up_arrow_down, size: 14, color: f.sort.isEmpty ? null : p.accent),
-        onPressed: () => menu.isOpen ? menu.close() : menu.open(),
       ),
+    );
+    return Row(
+      children: [
+        chip(t.all, chosen.isEmpty, () => onChoose('')),
+        for (final group in kinds) ...[
+          Container(width: 1, height: 12, margin: const EdgeInsets.symmetric(horizontal: 4), color: p.edge),
+          for (final k in group) chip(name(k), on.contains(k), () => toggle(k)),
+        ],
+      ],
     );
   }
 }

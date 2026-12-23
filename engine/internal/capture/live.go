@@ -35,6 +35,8 @@ type Summary struct {
 	Changed   bool   `json:"changed,omitempty"` // by a rule
 	Marked    bool   `json:"marked,omitempty"`  // by the user
 	Held      bool   `json:"held,omitempty"`    // waits at a breakpoint
+	Server    string `json:"server,omitempty"`
+	Via       bool   `json:"via,omitempty"` // an upstream proxy, so that the server is not known
 	appPath   string
 }
 
@@ -94,13 +96,14 @@ func (r *Record) summary(done bool) Summary {
 		Status: r.Status, Type: strings.ToLower(strings.TrimSpace(typ)), ReqSize: r.Req.Size, RespSize: r.Resp.Size,
 		FirstByte: r.FirstByte, Duration: r.Duration, Done: done, Error: r.Error,
 		App: r.App, appPath: r.AppPath, Changed: len(r.Rules) > 0, Held: r.Held != "",
+		Server: r.Server, Via: r.Via != "",
 	}
 }
 
 // pack makes the summary independent of the record, whose strings may be parts
 // of a whole header, and shares what many summaries have in common.
 func (s Summary) pack() Summary {
-	for _, p := range []*string{&s.Kind, &s.Method, &s.Proto, &s.Type, &s.App, &s.appPath} {
+	for _, p := range []*string{&s.Kind, &s.Method, &s.Proto, &s.Type, &s.App, &s.appPath, &s.Server} {
 		*p = unique.Make(*p).Value()
 	}
 	s.URL, s.Error = strings.Clone(s.URL), strings.Clone(s.Error)
@@ -121,7 +124,7 @@ func HeaderValue(block, name string) string {
 type Filter struct {
 	After int64  // only records with a higher ID
 	Terms []Term // all must hold, see Compile
-	Only  string // "json", "stream", "error" or empty
+	Only  string // names of kinds with commas between them, or empty
 	Host  string // with the port, as Groups returns it, or empty
 	App   string // the name of a program, or empty
 
@@ -133,23 +136,90 @@ type Filter struct {
 	Sort string
 }
 
-// only looks at the kind of request.
-func (f Filter) only(s *Summary) bool {
-	switch f.Only {
-	case "json":
-		if s.Type != "application/json" && !strings.HasSuffix(s.Type, "+json") {
-			return false
+// kinds groups what Filter.Only can name. A record has to be one of the named
+// kinds in each group that has any, so "json,xml,4xx" is JSON or XML with a
+// status of 4xx. An unknown name matches nothing.
+var kinds = []map[string]func(*Summary) bool{
+	{
+		"http":  func(s *Summary) bool { return strings.HasPrefix(s.URL, "http:") },
+		"https": func(s *Summary) bool { return strings.HasPrefix(s.URL, "https:") },
+		"ws":    func(s *Summary) bool { return s.Kind == "websocket" },
+		"sse":   func(s *Summary) bool { return s.Type == "text/event-stream" },
+		"stream": func(s *Summary) bool {
+			return s.Kind == "websocket" || s.Type == "text/event-stream" || strings.HasPrefix(s.Type, "application/grpc")
+		},
+	},
+	{
+		"h1": func(s *Summary) bool { return strings.HasPrefix(s.Proto, "HTTP/1") },
+		"h2": func(s *Summary) bool { return strings.HasPrefix(s.Proto, "HTTP/2") },
+	},
+	{
+		"json": ofClass("json"), "xml": ofClass("xml"), "text": ofClass("text"), "html": ofClass("html"),
+		"js": ofClass("js"), "image": ofClass("image"), "media": ofClass("media"), "binary": ofClass("binary"),
+	},
+	{
+		"1xx": ofStatus(1), "2xx": ofStatus(2), "3xx": ofStatus(3), "4xx": ofStatus(4), "5xx": ofStatus(5),
+		"error": func(s *Summary) bool { return s.Error != "" || s.Status >= 400 },
+	},
+}
+
+func ofClass(class string) func(*Summary) bool {
+	return func(s *Summary) bool { return classOf(s.Type) == class }
+}
+
+func ofStatus(hundreds int) func(*Summary) bool {
+	return func(s *Summary) bool { return s.Status/100 == hundreds }
+}
+
+// classOf sorts media types into a few classes. Streams belong to none.
+func classOf(typ string) string {
+	major, minor, _ := strings.Cut(typ, "/")
+	switch {
+	case typ == "" || minor == "event-stream" || strings.HasPrefix(minor, "grpc"):
+		return ""
+	case major == "image":
+		return "image"
+	case major == "audio" || major == "video" || strings.HasSuffix(minor, "mpegurl") || minor == "dash+xml":
+		return "media"
+	case minor == "json" || strings.HasSuffix(minor, "+json"):
+		return "json"
+	case minor == "html" || minor == "xhtml+xml":
+		return "html"
+	case minor == "xml" || strings.HasSuffix(minor, "+xml"):
+		return "xml"
+	case strings.HasSuffix(minor, "javascript") || strings.HasSuffix(minor, "ecmascript"):
+		return "js"
+	case major == "text" || minor == "x-www-form-urlencoded":
+		return "text"
+	}
+	return "binary"
+}
+
+// only returns the test for a list of kinds.
+func only(names string) func(*Summary) bool {
+	groups := make([][]func(*Summary) bool, len(kinds))
+	for name := range strings.SplitSeq(names, ",") {
+		if name == "" {
+			continue
 		}
-	case "stream":
-		if s.Kind != "websocket" && s.Type != "text/event-stream" && !strings.HasPrefix(s.Type, "application/grpc") {
-			return false
+		known := false
+		for i, group := range kinds {
+			if is := group[name]; is != nil {
+				groups[i], known = append(groups[i], is), true
+			}
 		}
-	case "error":
-		if s.Error == "" && s.Status < 400 {
-			return false
+		if !known {
+			return func(*Summary) bool { return false }
 		}
 	}
-	return true
+	return func(s *Summary) bool {
+		for _, any := range groups {
+			if len(any) > 0 && !slices.ContainsFunc(any, func(is func(*Summary) bool) bool { return is(s) }) {
+				return false
+			}
+		}
+		return true
+	}
 }
 
 // hostOf cuts the host, and the port unless it is the usual one, out of a URL.
@@ -278,6 +348,7 @@ func (s *Store) each(f Filter, visit func(sum *Summary, marked bool)) (searching
 	}
 	m := s.matcher(f.Terms, after)
 	defer func() { searching = m.close() }()
+	kind := only(f.Only)
 	for _, sl := range ss[after:] {
 		mark := sl.marked.Load()
 		if f.Marked && !mark {
@@ -291,7 +362,7 @@ func (s *Store) each(f Filter, visit func(sum *Summary, marked bool)) (searching
 		} else if st.gone {
 			continue
 		}
-		if f.only(sum) && m.match(sum, mark) {
+		if kind(sum) && m.match(sum, mark) {
 			visit(sum, mark)
 		}
 	}
@@ -373,6 +444,10 @@ func order(column string) (compare func(a, b *Summary) int) {
 		compare = func(a, b *Summary) int { return strings.Compare(a.Method, b.Method) }
 	case "url":
 		compare = func(a, b *Summary) int { return strings.Compare(a.URL, b.URL) }
+	case "app":
+		compare = func(a, b *Summary) int { return strings.Compare(a.App, b.App) }
+	case "server":
+		compare = func(a, b *Summary) int { return strings.Compare(a.Server, b.Server) }
 	case "type":
 		compare = func(a, b *Summary) int { return strings.Compare(a.Type, b.Type) }
 	case "size":

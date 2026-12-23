@@ -157,7 +157,8 @@ void main() {
       findsOneWidget,
       reason: 'the chosen one is formatted',
     );
-    await tester.tap(find.text('Body').last);
+    await tester.ensureVisible(find.text('Response body'));
+    await tester.tap(find.text('Response body'));
     s.select(4);
     await tester.pumpAndSettle();
     expect(find.textContaining('message 0'), findsNothing, reason: 'the choice of the raw response is kept');
@@ -243,7 +244,7 @@ void main() {
     s.select(1);
     await tester.pumpAndSettle();
     expect(find.text('this body was removed'), findsOneWidget);
-    await tester.tap(find.textContaining(RegExp(r'^Headers \d+$')).last);
+    await tester.tap(find.textContaining(RegExp(r'^Response headers \d+$')).last);
     await tester.pumpAndSettle();
     expect(find.textContaining('application/json'), findsWidgets);
   });

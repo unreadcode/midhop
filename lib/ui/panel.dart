@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import 'palette.dart';
@@ -50,8 +51,7 @@ class PanelHead extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
+            child: _Sideways(
               child: Row(
                 children: [
                   if (title.isNotEmpty) Text(title, style: Type.strong),
@@ -66,6 +66,36 @@ class PanelHead extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Scrolls to the side, with the wheel of a mouse as well.
+class _Sideways extends StatefulWidget {
+  const _Sideways({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_Sideways> createState() => _SidewaysState();
+}
+
+class _SidewaysState extends State<_Sideways> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerSignal: (e) {
+      if (e is! PointerScrollEvent || e.scrollDelta.dx != 0 || !_scroll.hasClients) return;
+      final pos = _scroll.position;
+      _scroll.jumpTo((pos.pixels + e.scrollDelta.dy).clamp(0, pos.maxScrollExtent));
+    },
+    child: SingleChildScrollView(controller: _scroll, scrollDirection: Axis.horizontal, child: widget.child),
+  );
 }
 
 /// The space between two panels, which can be dragged.

@@ -39,7 +39,7 @@ class _OverviewState extends State<Overview> {
     final groups = [
       (
         _Group.app,
-        t.appGroup,
+        t.fieldApp,
         [
           if (d.app.isNotEmpty) (t.ruleName, d.app, null),
           if (d.appPath.isNotEmpty) (t.location, d.appPath, null),

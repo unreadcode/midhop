@@ -23,7 +23,6 @@
   "allRequests": "All requests",
   "all": "All",
   "json": "JSON",
-  "streams": "Streams",
   "errors": "Errors",
   "clear": "Clear list",
   "status": "Status",
@@ -456,8 +455,6 @@
   "requests": "Requests",
   "sources": "Sources",
   "showSources": "Show or hide sources",
-  "sortBy": "Sort",
-  "byArrival": "Order of arrival",
   "sideBySide": "Side by side",
   "oneAboveOther": "One above the other",
   "shownOf": "{shown} of {total} requests",
@@ -482,11 +479,8 @@
   "clearConditions": "Remove all",
   "resendShort": "Resend",
   "editShort": "Edit",
-  "requestPart": "Headers",
-  "responsePart": "Headers",
   "query": "Query",
   "showAs": "Show as",
-  "bodyTab": "Body",
   "aboutLocal": "Return a file from this computer instead",
   "aboutRemote": "For example from production to localhost",
   "aboutBlock": "Answer with an error or drop the connection",
@@ -499,7 +493,6 @@
   "raw": "Raw",
   "completed": "Completed",
   "serverAddress": "Server address",
-  "appGroup": "App",
   "location": "Path",
   "processId": "Process ID",
   "clientAddress": "Client address",
@@ -514,5 +507,10 @@
         "type": "String"
       }
     }
-  }
+  },
+  "images": "Image",
+  "media": "Media",
+  "binary": "Binary",
+  "serverIp": "Server IP",
+  "viaUpstream": "Via upstream"
 }
