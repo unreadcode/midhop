@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../engine/client.dart';
+import '../engine/code.dart';
 import '../engine/condition.dart';
 import '../engine/curl.dart';
 import '../engine/format.dart';
@@ -19,16 +20,18 @@ import 'rules.dart';
 import 'window.dart';
 
 /// A captured request as a command.
-String curlOf(Detail d, BodyData? body) => toCurl(
-  method: d.method,
-  url: d.url,
-  headers: [
-    for (final h in fieldsToSend(d, parseHeaders(d.requestHeader)))
-      // The body below is what it held before it was compressed.
-      if (h.$1.toLowerCase() != 'content-encoding' || (body?.encoding ?? '').isNotEmpty) h,
-  ],
-  body: editableBody(d.request, body),
-);
+String curlOf(Detail d, BodyData? body) =>
+    toCurl(method: d.method, url: d.url, headers: _fieldsOf(d, body), body: editableBody(d.request, body));
+
+/// A captured request as a program.
+String codeOf(Language language, Detail d, BodyData? body) =>
+    toCode(language, method: d.method, url: d.url, headers: _fieldsOf(d, body), body: editableBody(d.request, body));
+
+List<(String, String)> _fieldsOf(Detail d, BodyData? body) => [
+  for (final h in fieldsToSend(d, parseHeaders(d.requestHeader)))
+    // The body is given as it was before it was compressed.
+    if (h.$1.toLowerCase() != 'content-encoding' || (body?.encoding ?? '').isNotEmpty) h,
+];
 
 /// What can be done with captured requests. The keys, the context menu and
 /// the buttons of the detail all end here.
@@ -117,6 +120,11 @@ class RequestActions {
   Future<void> copyCurl(int id) => _try((client) async {
     final d = await client.record(id);
     if (d.kind == 'http') await _copy(curlOf(d, await _requestBody(client, d)));
+  });
+
+  Future<void> copyCode(int id, Language language) => _try((client) async {
+    final d = await client.record(id);
+    if (d.kind == 'http') await _copy(codeOf(language, d, await _requestBody(client, d)));
   });
 
   Future<void> copyResponse(int id) => _try((client) async {
@@ -256,6 +264,7 @@ List<Widget> requestMenu(BuildContext context, EngineSession session, Summary r,
     sub(t.copy, [
       item(t.copyUrl, () => go(a.copyUrls([id])), Command.copyUrl),
       if (http) item(t.copyCurl, () => go(a.copyCurl(id)), Command.copyCurl),
+      if (http) sub(t.copyCode, [for (final l in Language.values) item(l.title, () => go(a.copyCode(id, l)))]),
       if (http) item(t.copyResponse, () => go(a.copyResponse(id))),
     ]),
     if (hasFileDialogs && http)

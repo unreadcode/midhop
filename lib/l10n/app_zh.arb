@@ -396,5 +396,6 @@
   "imported": "已导入 {count} 个请求",
   "importedPartly": "已导入 {count} 个请求，之后的内容有问题：{reason}",
   "importFailed": "无法打开文件：{reason}",
-  "notInFile": "文件里没有保存这段内容。"
+  "notInFile": "文件里没有保存这段内容。",
+  "copyCode": "复制为代码"
 }

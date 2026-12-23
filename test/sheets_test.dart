@@ -113,6 +113,30 @@ void main() {
     expect((r.url, r.method, r.file, r.on), ('https://api.example.com/v1/items/1', 'GET', '/tmp/a.json', true));
   });
 
+  testWidgets('a request is copied as code, from the list and from the detail', (tester) async {
+    final copied = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (c) async {
+      if (c.method == 'Clipboard.setData') copied.add((c.arguments as Map)['text'] as String);
+      return null;
+    });
+    await open(tester, 1);
+    await tester.tap(find.textContaining('/v1/items/1?').first, buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    for (final item in ['Copy', 'Copy as code', 'Python (requests)']) {
+      await tester.tap(find.text(item).last);
+      await tester.pumpAndSettle();
+    }
+    expect(copied.single, allOf(startsWith('import requests'), contains("'authorization': 'Bearer abc'")));
+
+    await tester.tap(tip('More'));
+    await tester.pumpAndSettle();
+    for (final item in ['Copy as code', 'Go']) {
+      await tester.tap(find.text(item).last);
+      await tester.pumpAndSettle();
+    }
+    expect(copied.last, startsWith('package main'));
+  });
+
   testWidgets('without rules the window offers every kind, in even columns', (tester) async {
     await open(tester, 1);
     await tester.tap(tip('Rules'));

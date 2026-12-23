@@ -692,5 +692,6 @@
       "reason": {"type": "String"}
     }
   },
-  "notInFile": "The file does not hold this content."
+  "notInFile": "The file does not hold this content.",
+  "copyCode": "Copy as code"
 }

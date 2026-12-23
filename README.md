@@ -11,7 +11,7 @@ What it does:
 - Keeps requests in `.http` files, as VS Code and JetBrains editors do
 - Leads a phone through proxy and certificate, with a QR code
 - Shows JSON (fold and search), Protobuf and gRPC (field names from your `.proto` files), forms, images, events and messages; opens and exports HAR files
-- Edits and sends requests again; reads and writes curl commands
+- Edits and sends requests again; reads and writes curl commands; writes JavaScript, Python, Go, PHP and Swift
 - Filters with a form: pick a field, a comparison (contains, equals, wildcard, regular expression…) and a value, also for headers and content
 - Marks, sorts and compares requests
 - Shows a client certificate to servers that ask for one (mTLS)

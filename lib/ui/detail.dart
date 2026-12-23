@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../engine/client.dart';
+import '../engine/code.dart';
 import '../engine/format.dart';
 import '../engine/models.dart';
 import '../engine/session.dart';
@@ -223,6 +224,11 @@ class _DetailPaneState extends State<DetailPane> {
               t.copyCurl,
               () => unawaited(Clipboard.setData(ClipboardData(text: curlOf(d, _request)))),
               Command.copyCurl,
+            ),
+          if (d.kind == 'http')
+            SubmenuButton(
+              menuChildren: [for (final l in Language.values) item(l.title, () => unawaited(a.copyCode(d.id, l)))],
+              child: Text(t.copyCode),
             ),
           item(marked ? t.unmark : t.mark, () => unawaited(a.mark([d.id], !marked)), Command.mark),
           if (d.kind != 'event')

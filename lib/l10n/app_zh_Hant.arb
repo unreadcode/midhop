@@ -396,5 +396,6 @@
   "imported": "已匯入 {count} 個請求",
   "importedPartly": "已匯入 {count} 個請求，之後的內容有問題：{reason}",
   "importFailed": "無法開啟檔案：{reason}",
-  "notInFile": "檔案裡沒有儲存這段內容。"
+  "notInFile": "檔案裡沒有儲存這段內容。",
+  "copyCode": "複製為程式碼"
 }
