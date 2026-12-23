@@ -261,7 +261,6 @@
   "resendShort": "重放",
   "editShort": "编辑",
   "query": "参数",
-  "showAs": "显示方式",
   "aboutLocal": "不访问服务器，直接返回电脑上的文件",
   "aboutRemote": "例如把线上接口转到本机服务",
   "aboutBlock": "返回错误状态码，或直接断开连接",
@@ -311,5 +310,7 @@
   "certFrom": "生效时间",
   "certUntil": "过期时间",
   "certSerial": "序列号",
-  "certAlgorithm": "签名算法"
+  "certAlgorithm": "签名算法",
+  "wrapLines": "自动换行",
+  "saveAs": "保存到文件…"
 }

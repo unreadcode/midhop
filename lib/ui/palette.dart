@@ -184,6 +184,9 @@ Color signalColor(Palette p, {required int status, required bool failed}) {
   return status >= 400 ? p.warning : p.success;
 }
 
+/// The ground of a tag with a text in [color].
+Color tinted(Palette p, Color color) => Color.alphaBlend(color.withValues(alpha: .14), p.sheet);
+
 /// All sizes that more than one place uses, in logical pixels.
 abstract final class Sizes {
   /// The bar at the top. MainFlutterWindow.swift places the traffic lights in it.

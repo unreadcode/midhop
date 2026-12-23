@@ -76,6 +76,11 @@ void main() {
     expect(headerParts(status).map((p) => p.$2).join(), status);
   });
 
+  test('a message has an empty line before its body', () {
+    expect(utf8.decode(wireBytes('A: b\r\n', utf8.encode('x'))), 'A: b\r\n\r\nx');
+    expect(wireBytes('', utf8.encode('x')), [0x78]);
+  });
+
   test('bytes are grouped by four', () {
     final b = Uint8List.fromList([0x41, 0, 0xe9, 0x7f, 0x5a, 0xad]);
     expect(hexGroups(b, 0, 8), ('41 00 E9 7F  5A AD', 'A.é.Z.'));

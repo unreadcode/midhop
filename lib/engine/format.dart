@@ -233,6 +233,13 @@ List<(HeaderPart, String)> headerParts(String line) {
   ];
 }
 
+/// A message as it went over the wire, but with its body decoded.
+Uint8List wireBytes(String header, Uint8List body) =>
+    (BytesBuilder(copy: false)
+          ..add(utf8.encode(header.trim().isEmpty ? '' : '${header.trimRight()}\r\n\r\n'))
+          ..add(body))
+        .takeBytes();
+
 /// Whether the bytes are something other than text.
 bool looksBinary(Uint8List b) {
   final head = Uint8List.sublistView(b, 0, min(b.length, 4096));
@@ -268,12 +275,13 @@ String hexLine(Uint8List b, int line) {
 /// Text cut into lines short enough to lay out one at a time. It holds offsets
 /// only, so that a body of many megabytes stays cheap.
 class Lines {
-  Lines._(this.text, this._starts, this._ends, this.folds);
+  Lines._(this.text, this._starts, this._ends, this.folds, this.columns);
 
   /// [json] must come from [indentJson]; its lines can be folded.
   factory Lines(String text, {bool json = false}) {
     const longest = 1000;
     final starts = <int>[], ends = <int>[], folds = <int, int>{}, open = <int>[];
+    var columns = 0;
     for (var at = 0; at < text.length;) {
       var end = text.indexOf('\n', at);
       final next = end < 0 ? text.length : end + 1;
@@ -285,6 +293,11 @@ class Lines {
         var stop = min(at + longest, end);
         if (stop < end && text.codeUnitAt(stop - 1) & 0xfc00 == 0xd800) stop++; // keep both halves of a character
         ends.add(stop);
+        var width = stop - at;
+        for (var i = at; i < stop; i++) {
+          if (text.codeUnitAt(i) >= 0x1100) width++;
+        }
+        columns = max(columns, width);
         at = stop;
       } while (at < end);
       if (json) {
@@ -298,7 +311,7 @@ class Lines {
       }
       at = next;
     }
-    return Lines._(text, Int32List.fromList(starts), Int32List.fromList(ends), folds);
+    return Lines._(text, Int32List.fromList(starts), Int32List.fromList(ends), folds, columns);
   }
 
   final String text;
@@ -306,6 +319,9 @@ class Lines {
 
   /// The line of the closing bracket for each line with an opening one.
   final Map<int, int> folds;
+
+  /// The width of the longest line in characters. Those of East Asia count as two.
+  final int columns;
 
   int get length => _starts.length;
   String operator [](int i) => text.substring(_starts[i], _ends[i]);

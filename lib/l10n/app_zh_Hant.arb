@@ -261,7 +261,6 @@
   "resendShort": "重送",
   "editShort": "編輯",
   "query": "參數",
-  "showAs": "顯示方式",
   "aboutLocal": "不存取伺服器，直接回傳電腦上的檔案",
   "aboutRemote": "例如把線上介面轉到本機服務",
   "aboutBlock": "回傳錯誤狀態碼，或直接中斷連線",
@@ -311,5 +310,7 @@
   "certFrom": "生效時間",
   "certUntil": "到期時間",
   "certSerial": "序號",
-  "certAlgorithm": "簽章演算法"
+  "certAlgorithm": "簽章演算法",
+  "wrapLines": "自動換行",
+  "saveAs": "儲存到檔案…"
 }

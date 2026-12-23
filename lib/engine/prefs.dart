@@ -15,6 +15,7 @@ class Prefs {
       request = (j['request'] as num?)?.toDouble() ?? request;
       sources = j['sources'] as bool? ?? sources;
       beside = j['beside'] as bool? ?? beside;
+      wrap.value = j['wrap'] as bool? ?? true;
       if (j['appearance'] case final String a when appearances.contains(a)) appearance.value = a;
       folded = (j['folded'] as List? ?? const []).cast<String>().toSet();
       recent = (j['values'] as List? ?? const []).cast<String>().take(_mostRecent).toList();
@@ -44,6 +45,9 @@ class Prefs {
 
   /// Whether the response is beside its request instead of below.
   bool beside = false;
+
+  /// Whether long lines of a body go on below.
+  final wrap = ValueNotifier(true);
 
   /// The programs whose hosts are not shown.
   Set<String> folded = {};
@@ -77,6 +81,7 @@ class Prefs {
           'request': request,
           'sources': sources,
           'beside': beside,
+          'wrap': wrap.value,
           'folded': folded.toList(),
           'values': recent,
         }),

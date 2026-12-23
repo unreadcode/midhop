@@ -479,7 +479,6 @@
   "resendShort": "Resend",
   "editShort": "Edit",
   "query": "Query",
-  "showAs": "Show as",
   "aboutLocal": "Return a file from this computer instead",
   "aboutRemote": "For example from production to localhost",
   "aboutBlock": "Answer with an error or drop the connection",
@@ -543,5 +542,7 @@
   "certFrom": "Not before",
   "certUntil": "Not after",
   "certSerial": "Serial number",
-  "certAlgorithm": "Signature algorithm"
+  "certAlgorithm": "Signature algorithm",
+  "wrapLines": "Wrap long lines",
+  "saveAs": "Save to a file…"
 }

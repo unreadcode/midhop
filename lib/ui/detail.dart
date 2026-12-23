@@ -25,6 +25,7 @@ import 'overview.dart';
 import 'palette.dart';
 import 'panel.dart';
 import 'segments.dart';
+import 'window.dart';
 
 enum _Tab { overview, raw, headers, query, body, messages }
 
@@ -374,6 +375,9 @@ class _DetailPaneState extends State<DetailPane> {
     Widget content({required bool response}) {
       final header = response ? d.responseHeader : d.requestHeader;
       final info = response ? d.response : d.request;
+      VoidCallback? save({required bool raw}) => !hasFileDialogs
+          ? null
+          : () => unawaited(RequestActions(context, widget.session).saveBody(d.id, response: response, raw: raw));
       return switch (response ? responseTab : requestTab) {
         _Tab.overview => Overview(d),
         _Tab.raw => BodyView(
@@ -382,7 +386,10 @@ class _DetailPaneState extends State<DetailPane> {
           data: _raw(t, d, response: response),
           header: header,
           running: !d.done,
+          wrap: widget.session.prefs.wrap,
           raw: true,
+          wire: () => wireBytes(header, (response ? _response! : _request!).bytes),
+          onSave: save(raw: true),
         ),
         _Tab.body => BodyView(
           key: ValueKey((response, d.id)),
@@ -390,6 +397,8 @@ class _DetailPaneState extends State<DetailPane> {
           data: response ? _response! : _request!,
           header: header,
           running: !d.done,
+          wrap: widget.session.prefs.wrap,
+          onSave: save(raw: false),
         ),
         _Tab.headers =>
           (response ? answered : asked).isEmpty
@@ -441,7 +450,7 @@ class _DetailPaneState extends State<DetailPane> {
               head: head(
                 response: true,
                 tools: [
-                  if (d.proto.isNotEmpty) FactTag(d.proto),
+                  if (d.proto.isNotEmpty) FactTag(d.proto, color: p.success),
                   if (d.status > 0)
                     FactTag(
                       '${d.status}',

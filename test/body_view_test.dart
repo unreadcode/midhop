@@ -10,6 +10,8 @@ import 'package:shunt/l10n/app_localizations.dart';
 import 'package:shunt/ui/body_view.dart';
 import 'package:shunt/ui/palette.dart';
 
+final wrap = ValueNotifier(true);
+
 Future<void> show(WidgetTester tester, String text) async {
   final bytes = utf8.encode(text);
   await tester.pumpWidget(
@@ -23,6 +25,7 @@ Future<void> show(WidgetTester tester, String text) async {
           data: BodyData(bytes, ''),
           header: '',
           running: false,
+          wrap: wrap,
         ),
       ),
     ),
@@ -34,7 +37,7 @@ void main() {
 
   testWidgets('objects fold and unfold', (tester) async {
     await show(tester, '{"a":{"inner":1},"b":2}');
-    await tester.tap(find.byIcon(CupertinoIcons.chevron_down).at(2));
+    await tester.tap(find.byIcon(CupertinoIcons.chevron_down).at(1));
     await tester.pump();
     expect(line('inner'), findsNothing);
     expect(line('"a": { … },'), findsOneWidget);
@@ -57,6 +60,24 @@ void main() {
     }
   });
 
+  testWidgets('long lines go on to the right without wrapping, and their number stays', (tester) async {
+    addTearDown(() => wrap.value = true);
+    await show(tester, '${'x' * 300} end\nshort');
+    final tall = tester.getSize(line(' end')).height;
+    await tester.tap(find.byTooltip('Wrap long lines'));
+    await tester.pumpAndSettle();
+    expect(wrap.value, isFalse);
+    expect(tester.getSize(line(' end')).height, lessThan(tall));
+    final number = tester.getTopLeft(find.text('1')), text = tester.getTopLeft(line(' end'));
+    await tester.tap(find.byTooltip('Find in content'));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'end');
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('1')).dx, moreOrLessEquals(number.dx, epsilon: .5));
+    expect(tester.getTopLeft(line(' end')).dx, lessThan(text.dx));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a search goes to matches far away and into folded parts', (tester) async {
     await show(
       tester,
@@ -66,7 +87,7 @@ void main() {
         ],
       }),
     );
-    await tester.tap(find.byIcon(CupertinoIcons.chevron_down).at(2));
+    await tester.tap(find.byIcon(CupertinoIcons.chevron_down).at(1));
     await tester.pump();
     expect(line('"id": 0,'), findsNothing);
     await tester.tap(find.byTooltip('Find in content'));
@@ -95,7 +116,7 @@ void main() {
 
   testWidgets('a match in the last line of a folded part is shown', (tester) async {
     await show(tester, '{"a":[${List.filled(300, 1).join(',')}],"b":2}');
-    await tester.tap(find.byIcon(CupertinoIcons.chevron_down).at(2));
+    await tester.tap(find.byIcon(CupertinoIcons.chevron_down).at(1));
     await tester.pump();
     await tester.tap(find.byTooltip('Find in content'));
     await tester.pump();

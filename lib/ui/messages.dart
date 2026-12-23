@@ -143,6 +143,7 @@ class _MessagesViewState extends State<MessagesView> {
                       data: BodyData(open.data, ''),
                       header: '',
                       running: false,
+                      wrap: widget.session.prefs.wrap,
                     ),
                   ),
                 ],

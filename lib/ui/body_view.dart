@@ -10,10 +10,10 @@ import '../engine/client.dart';
 import '../engine/format.dart';
 import '../engine/models.dart';
 import '../l10n/app_localizations.dart';
-import 'choice.dart';
 import 'commands.dart';
 import 'copy_button.dart';
 import 'palette.dart';
+import 'segments.dart';
 import 'sheet.dart';
 
 enum _Mode { formatted, text, hex }
@@ -25,7 +25,10 @@ class BodyView extends StatefulWidget {
     required this.data,
     required this.header,
     required this.running,
+    required this.wrap,
     this.raw = false,
+    this.wire,
+    this.onSave,
   });
 
   final BodyInfo info;
@@ -35,6 +38,15 @@ class BodyView extends StatefulWidget {
 
   /// Whether the data starts with the header, and is shown as it is.
   final bool raw;
+
+  /// Whether long lines go on below, for all views at once.
+  final ValueNotifier<bool> wrap;
+
+  /// The bytes to show as such, if they are not those of [data].
+  final Uint8List Function()? wire;
+
+  /// Saves all of it to a file.
+  final VoidCallback? onSave;
 
   @override
   State<BodyView> createState() => _BodyViewState();
@@ -47,7 +59,11 @@ class _BodyViewState extends State<BodyView> {
   List<FormPart>? _form;
   Uint8List? _reading;
 
-  final _scroll = ScrollController();
+  final _scroll = ScrollController(), _side = ScrollController();
+
+  /// The line that was clicked last.
+  int? _picked;
+  Uint8List? _wire;
 
   /// The line at the top of the list when its offset is zero. Lines differ in
   /// height, so this is how to go to one far away.
@@ -67,12 +83,15 @@ class _BodyViewState extends State<BodyView> {
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_key);
+    widget.wrap.addListener(_wrapped);
     _read();
   }
 
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_key);
+    widget.wrap.removeListener(_wrapped);
+    _side.dispose();
     _scroll.dispose();
     _query.dispose();
     _queryFocus.dispose();
@@ -85,8 +104,13 @@ class _BodyViewState extends State<BodyView> {
     if (old.data != widget.data) _read();
   }
 
+  void _wrapped() => setState(() {});
+
+  Uint8List get _hexBytes => _wire ??= widget.wire?.call() ?? widget.data.bytes;
+
   void _read() {
     final bytes = widget.data.bytes;
+    _wire = null;
     _binary = !widget.raw && (widget.data.encoding.isNotEmpty || looksBinary(bytes));
     _form = widget.raw || widget.data.encoding.isNotEmpty || bytes.isEmpty ? null : parseForm(_contentType, bytes);
     _reading = null;
@@ -144,7 +168,14 @@ class _BodyViewState extends State<BodyView> {
   void _step(int by) {
     if (_found.isEmpty) return;
     setState(() => _current = (_current + by) % _found.length);
-    _goTo(_lines!.at(_found[_current]));
+    final lines = _lines!, line = lines.at(_found[_current]);
+    final column = _found[_current] - lines.start(line);
+    _goTo(line);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_side.hasClients) return;
+      final at = _side.position;
+      _side.jumpTo((column * _Guides.char - at.viewportDimension / 2).clamp(0, at.maxScrollExtent));
+    });
   }
 
   void _goTo(int line) {
@@ -195,7 +226,7 @@ class _BodyViewState extends State<BodyView> {
   }
 
   List<_Mode> get _options => widget.raw
-      ? const [_Mode.text]
+      ? const [_Mode.text, _Mode.hex]
       : [
           if (_body?.json != null || _form != null || (_image && widget.data.encoding.isEmpty)) _Mode.formatted,
           if (!_binary) _Mode.text,
@@ -203,12 +234,11 @@ class _BodyViewState extends State<BodyView> {
         ];
 
   String _shown() {
-    final bytes = widget.data.bytes;
     return switch (_mode) {
       _Mode.formatted when _form != null => [for (final f in _form!) '${f.name}: ${f.file ?? f.value}'].join('\n'),
       _Mode.formatted => _body?.json?.text ?? '',
       _Mode.text => _body?.plain.text ?? '',
-      _Mode.hex => [for (var i = 0; i * 16 < bytes.length; i++) hexLine(bytes, i)].join('\n'),
+      _Mode.hex => [for (var i = 0; i * 16 < _hexBytes.length; i++) hexLine(_hexBytes, i)].join('\n'),
     };
   }
 
@@ -219,6 +249,7 @@ class _BodyViewState extends State<BodyView> {
         ? Text.rich(
             TextSpan(children: _marked(p, i, widget.raw ? _rawParts(p, lines, i) : [(null, text)])),
             style: Type.mono,
+            softWrap: widget.wrap.value,
           )
         : CustomPaint(
             painter: _Guides((text.length - text.trimLeft().length) ~/ 2, p.line),
@@ -234,48 +265,89 @@ class _BodyViewState extends State<BodyView> {
                 ],
               ),
               style: Type.mono,
+              softWrap: widget.wrap.value,
             ),
           );
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Numbers are not copied along with the text.
-        SelectionContainer.disabled(
-          child: SizedBox(
-            width: max(3, '${lines.length}'.length) * _Guides.char + 4,
-            child: Text(
-              '${i + 1}',
-              textAlign: TextAlign.right,
-              maxLines: 1,
-              style: Type.mono.copyWith(color: p.hint),
-            ),
-          ),
+    final wrap = widget.wrap.value, picked = _picked == i, gutter = _gutter;
+    final ground = picked ? Color.alphaBlend(p.hover, p.sheet) : p.sheet;
+    // Numbers are not copied along with the text.
+    final number = SelectionContainer.disabled(
+      child: Container(
+        decoration: BoxDecoration(
+          color: wrap ? null : ground, // the text goes by below it
+          border: Border(right: BorderSide(color: p.line)),
         ),
-        SizedBox(
-          width: 20,
-          child: close == null
-              ? null
-              : Semantics(
-                  button: true,
-                  label: folded ? AppLocalizations.of(context).unfold : AppLocalizations.of(context).fold,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => _fold(i),
-                    child: SizedBox(
-                      height: Type.mono.fontSize! * Type.mono.height!,
-                      child: Icon(
-                        folded ? CupertinoIcons.chevron_right : CupertinoIcons.chevron_down,
-                        size: 9,
-                        color: p.faint,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Text(
+                '${i + 1}',
+                textAlign: TextAlign.right,
+                maxLines: 1,
+                style: Type.mono.copyWith(color: picked ? p.ink : p.hint),
+              ),
+            ),
+            SizedBox(
+              width: json ? 20 : 10,
+              child: close == null
+                  ? null
+                  : Semantics(
+                      button: true,
+                      label: folded ? AppLocalizations.of(context).unfold : AppLocalizations.of(context).fold,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _fold(i),
+                        child: SizedBox(
+                          height: Type.mono.fontSize! * Type.mono.height!,
+                          child: Icon(
+                            folded ? CupertinoIcons.chevron_right : CupertinoIcons.chevron_down,
+                            size: 9,
+                            color: p.faint,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
+            ),
+          ],
         ),
-        Expanded(child: content),
-      ],
+      ),
+    );
+    return Listener(
+      onPointerDown: (_) {
+        if (!picked) setState(() => _picked = i);
+      },
+      child: ColoredBox(
+        color: picked ? p.hover : Colors.transparent,
+        child: Stack(
+          children: [
+            Padding(
+              padding: EdgeInsets.only(left: gutter + 8, right: 16),
+              child: SizedBox(width: double.infinity, child: content),
+            ),
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: gutter,
+              child: wrap
+                  ? number
+                  : ListenableBuilder(
+                      listenable: _side,
+                      builder: (_, child) =>
+                          Transform.translate(offset: Offset(_side.hasClients ? _side.offset : 0, 0), child: child),
+                      child: number,
+                    ),
+            ),
+          ],
+        ),
+      ),
     );
   }
+
+  /// The width of the line numbers, up to the line beside them.
+  double get _gutter =>
+      (max(3, '${_lines!.length}'.length) * _Guides.char + (_mode == _Mode.formatted ? 24 : 16)).roundToDouble();
 
   /// Colours the header, and a body in JSON.
   List<(Color?, String)> _rawParts(Palette p, Lines lines, int i) {
@@ -409,14 +481,16 @@ class _BodyViewState extends State<BodyView> {
   /// As many bytes in a line as there is room for.
   Widget _hex() => LayoutBuilder(
     builder: (context, box) {
-      final p = Palette.of(context), bytes = widget.data.bytes, char = _Guides.char;
+      final p = Palette.of(context), bytes = _hexBytes, char = _Guides.char;
       final digits = max(4, (bytes.length - 1).toRadixString(16).length);
       // Each group has eleven characters and two between it and the next, and
       // its text takes four.
-      final room = (box.maxWidth - 14 - 16) / char - digits - 2;
+      final gutter = (14 + digits * char + 10).roundToDouble();
+      final room = (box.maxWidth - gutter - 10 - 16) / char;
       final each = ((room - 1) ~/ 17).clamp(1, 8) * 4;
       return _list(
         _Mode.hex,
+        gutter: gutter,
         count: (bytes.length + each - 1) ~/ each,
         line: (i) {
           final (hex, text) = hexGroups(bytes, i * each, each);
@@ -424,11 +498,14 @@ class _BodyViewState extends State<BodyView> {
             children: [
               SelectionContainer.disabled(
                 child: SizedBox(
-                  width: (digits + 2) * char,
-                  child: Text(
-                    (i * each).toRadixString(16).toUpperCase().padLeft(digits, '0'),
-                    maxLines: 1,
-                    style: Type.mono.copyWith(color: p.hint),
+                  width: gutter + 10,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 14),
+                    child: Text(
+                      (i * each).toRadixString(16).toUpperCase().padLeft(digits, '0'),
+                      maxLines: 1,
+                      style: Type.mono.copyWith(color: p.hint),
+                    ),
                   ),
                 ),
               ),
@@ -449,30 +526,54 @@ class _BodyViewState extends State<BodyView> {
     },
   );
 
-  Widget _list(_Mode mode, {int? count, Widget Function(int)? line}) {
+  Widget _list(_Mode mode, {required double gutter, int? count, Widget Function(int)? line}) {
+    final p = Palette.of(context), lines = _lines, sideways = line == null && !widget.wrap.value;
     count ??= _visible?.length ?? _lines!.length;
     line ??= (i) => _line(context, _visible?[i] ?? i, mode);
     final anchor = min(_anchor, max(0, count - 1));
-    final left = mode == _Mode.hex ? 14.0 : 0.0;
     const center = ValueKey('anchor');
-    return SelectionArea(
-      child: Scrollbar(
-        controller: _scroll,
-        child: CustomScrollView(
-          key: ValueKey(mode),
+    final view = CustomScrollView(
+      key: ValueKey(mode),
+      controller: _scroll,
+      center: center,
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.only(top: 8),
+          sliver: SliverList.builder(itemCount: anchor, itemBuilder: (_, i) => line!(anchor - 1 - i)),
+        ),
+        SliverPadding(
+          key: center,
+          padding: EdgeInsets.only(top: anchor == 0 ? 8 : 0, bottom: 12),
+          sliver: SliverList.builder(itemCount: count - anchor, itemBuilder: (_, i) => line!(anchor + i)),
+        ),
+      ],
+    );
+    return CustomPaint(
+      // Goes on below the last line.
+      painter: _Edge(gutter, p.line),
+      child: SelectionArea(
+        child: Scrollbar(
           controller: _scroll,
-          center: center,
-          slivers: [
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(left, 8, 16, 0),
-              sliver: SliverList.builder(itemCount: anchor, itemBuilder: (_, i) => line!(anchor - 1 - i)),
-            ),
-            SliverPadding(
-              key: center,
-              padding: EdgeInsets.fromLTRB(left, anchor == 0 ? 8 : 0, 16, 12),
-              sliver: SliverList.builder(itemCount: count - anchor, itemBuilder: (_, i) => line!(anchor + i)),
-            ),
-          ],
+          notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
+          child: !sideways
+              ? view
+              : Scrollbar(
+                  controller: _side,
+                  notificationPredicate: (n) => n.metrics.axis == Axis.horizontal,
+                  child: ScrollConfiguration(
+                    behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+                    child: LayoutBuilder(
+                      builder: (context, box) => SingleChildScrollView(
+                        controller: _side,
+                        scrollDirection: Axis.horizontal,
+                        child: SizedBox(
+                          width: max(box.maxWidth, gutter + 8 + (lines!.columns + 4) * _Guides.char + 16),
+                          child: view,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
         ),
       ),
     );
@@ -487,9 +588,10 @@ class _BodyViewState extends State<BodyView> {
       children: [
         if (tools.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 3, 5, 0),
+            padding: const EdgeInsets.fromLTRB(6, 3, 5, 3),
             child: Row(children: tools),
           ),
+        if (tools.isNotEmpty) Divider(height: 1, thickness: 1, color: p.line),
         ...body,
       ],
     );
@@ -519,10 +621,9 @@ class _BodyViewState extends State<BodyView> {
     final options = _options;
     return framed(
       [
-        if (options.length > 1)
-          Choice(
-            tooltip: t.showAs,
-            value: mode,
+        Expanded(
+          child: Segments(
+            selected: mode,
             options: [
               for (final m in options)
                 (
@@ -534,15 +635,16 @@ class _BodyViewState extends State<BodyView> {
                   },
                 ),
             ],
-            onChoose: (m) => setState(() {
+            onSelect: (m) => setState(() {
               _chosen = m;
               _anchor = 0;
+              _picked = null;
               _folded.clear();
               _visible = null;
               _search();
             }),
           ),
-        const Spacer(),
+        ),
         // An image has no text to copy.
         if (_lines != null && (mode == _Mode.text || _form == null) && mode != _Mode.hex)
           IconButton(
@@ -551,7 +653,20 @@ class _BodyViewState extends State<BodyView> {
             icon: const Icon(CupertinoIcons.search),
             onPressed: () => _find(!_finding),
           ),
+        if (_lines != null && (mode == _Mode.text || _form == null) && mode != _Mode.hex)
+          IconButton(
+            tooltip: t.wrapLines,
+            isSelected: widget.wrap.value,
+            icon: Icon(CupertinoIcons.arrow_turn_down_left, size: 15, color: widget.wrap.value ? p.accent : p.faint),
+            onPressed: () => widget.wrap.value = !widget.wrap.value,
+          ),
         if (mode != _Mode.formatted || _body?.json != null || _form != null) CopyButton(_shown),
+        if (widget.onSave != null)
+          IconButton(
+            tooltip: t.saveAs,
+            icon: const Icon(CupertinoIcons.arrow_down_to_line, size: 15),
+            onPressed: widget.onSave,
+          ),
       ],
       [
         if (_finding && _lines != null && mode != _Mode.hex) _finder(t, p),
@@ -581,11 +696,26 @@ class _BodyViewState extends State<BodyView> {
                 )
               : mode == _Mode.hex
               ? _hex()
-              : _list(mode),
+              : _list(mode, gutter: _gutter),
         ),
       ],
     );
   }
+}
+
+/// The line between the numbers and the text.
+class _Edge extends CustomPainter {
+  const _Edge(this.at, this.color);
+
+  final double at;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) =>
+      canvas.drawRect(Rect.fromLTWH(at - 1, 0, 1, size.height), Paint()..color = color);
+
+  @override
+  bool shouldRepaint(_Edge old) => old.at != at || old.color != color;
 }
 
 /// Lines between the groups of bytes.

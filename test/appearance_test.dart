@@ -103,6 +103,7 @@ void main() {
         (p.onAccent, p.accent),
         (p.hint, p.sheet),
         for (final (ground, text) in [...p.methods.values, p.otherMethod]) (text, ground),
+        for (final c in [p.success, p.warning, p.danger]) (c, tinted(p, c)),
         // Methods and versions in the raw text.
         for (final (_, text) in [...p.methods.values, p.otherMethod]) (text, p.sheet),
       ]) {

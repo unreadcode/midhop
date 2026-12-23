@@ -165,23 +165,26 @@ class RequestActions {
     say(_t.exported(path));
   });
 
-  Future<(String, Detail)?> _saveResponse(EngineClient client, int id) async {
-    final d = await client.record(id);
-    final path = await pickSave(fileName(d.url, contentType(d.responseHeader)));
+  Future<(String, Detail)?> _saveBody(EngineClient client, int id, {bool response = true, bool raw = false}) async {
+    final d = await client.record(id), header = response ? d.responseHeader : d.requestHeader;
+    final path = await pickSave(
+      raw ? '${response ? 'response' : 'request'} $id.txt' : fileName(d.url, contentType(header)),
+    );
     if (path == null) return null;
-    final b = await client.body(id, response: true, limit: _all);
-    await File(path).writeAsBytes(b.bytes);
+    final b = await client.body(id, response: response, limit: _all);
+    await File(path).writeAsBytes(raw ? wireBytes(header, b.bytes) : b.bytes);
     return (path, d);
   }
 
-  Future<void> saveResponse(int id) => _try((client) async {
-    final saved = await _saveResponse(client, id);
+  /// Saves a body, or all of a message if [raw].
+  Future<void> saveBody(int id, {bool response = true, bool raw = false}) => _try((client) async {
+    final saved = await _saveBody(client, id, response: response, raw: raw);
     if (saved != null) say(_t.exported(saved.$1));
   });
 
   /// Keeps an answer as a file to edit, and gives that from now on.
   Future<void> answerFromCopy(int id) => _try((client) async {
-    final saved = await _saveResponse(client, id);
+    final saved = await _saveBody(client, id);
     if (saved == null) return;
     final (path, d) = saved;
     await addRule(
@@ -235,7 +238,7 @@ List<Widget> requestMenu(BuildContext context, EngineSession session, Summary r,
     ]),
     if (hasFileDialogs && http)
       sub(t.save, [
-        item(t.saveResponse, () => go(a.saveResponse(id))),
+        item(t.saveResponse, () => go(a.saveBody(id))),
         item(t.exportHar, () => go(a.export([id]))),
       ]),
     line,

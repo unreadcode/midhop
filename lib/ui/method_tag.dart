@@ -43,7 +43,7 @@ class FactTag extends StatelessWidget {
       margin: const EdgeInsets.only(left: 5),
       padding: const EdgeInsets.symmetric(horizontal: 6),
       alignment: Alignment.center,
-      decoration: BoxDecoration(color: p.sheet, borderRadius: Sizes.tagRadius),
+      decoration: BoxDecoration(color: color == null ? p.sheet : tinted(p, color!), borderRadius: Sizes.tagRadius),
       child: Text(text, maxLines: 1, style: Type.tag.copyWith(color: color ?? p.faint)),
     );
   }
