@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"shunt/internal/content"
+	"tapira/internal/content"
 )
 
 // needle is a test for what is only on disk.

@@ -7,7 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 
-	"shunt/internal/ca"
+	"tapira/internal/ca"
 )
 
 func security(args ...string) error {

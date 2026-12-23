@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"shunt/internal/capture"
+	"tapira/internal/capture"
 )
 
 const maxCertNames = 100 // some certificates are for thousands of hosts

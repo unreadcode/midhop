@@ -6,15 +6,15 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shunt/engine/client.dart';
-import 'package:shunt/engine/condition.dart';
-import 'package:shunt/engine/launcher.dart';
-import 'package:shunt/engine/models.dart';
-import 'package:shunt/engine/session.dart';
+import 'package:tapira/engine/client.dart';
+import 'package:tapira/engine/condition.dart';
+import 'package:tapira/engine/launcher.dart';
+import 'package:tapira/engine/models.dart';
+import 'package:tapira/engine/session.dart';
 
 /// Runs against the real engine; build it first (see CLAUDE.md).
 void main() {
-  final engine = File('bin/shunt');
+  final engine = File('bin/tapira');
 
   Future<void> until(bool Function() ok) async {
     for (var i = 0; i < 500 && !ok(); i++) {
@@ -26,12 +26,12 @@ void main() {
   test(
     'list, filter, live response, refusal without trust, and a lost engine',
     () async {
-      final home = Directory('/tmp').createTempSync('shunt-ui-');
+      final home = Directory('/tmp').createTempSync('tapira-ui-');
       addTearDown(() => home.deleteSync(recursive: true));
       final process = await Process.start(
         engine.absolute.path,
         ['serve', '--listen', '127.0.0.1:0', '--upstream', 'direct'],
-        environment: {'SHUNT_HOME': home.path},
+        environment: {'TAPIRA_HOME': home.path},
       );
       addTearDown(process.kill);
       await until(() => File('${home.path}/control.sock').existsSync());
@@ -205,13 +205,13 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 300));
       expect(session.phase, isNot(Phase.stopped));
     },
-    skip: engine.existsSync() ? false : 'bin/shunt is not built',
+    skip: engine.existsSync() ? false : 'bin/tapira is not built',
     timeout: const Timeout(Duration(seconds: 40)),
   );
 }
 
 class _Launcher extends EngineLauncher {
-  _Launcher(String home, String engine) : super(environment: {'SHUNT_HOME': home, 'SHUNT_ENGINE': engine});
+  _Launcher(String home, String engine) : super(environment: {'TAPIRA_HOME': home, 'TAPIRA_ENGINE': engine});
 
   /// The processes it started.
   final started = <int>[];

@@ -1,4 +1,4 @@
-name: shunt
+name: tapira
 description: HTTP/HTTPS debugging proxy
 publish_to: 'none'
 version: 0.1.0+1

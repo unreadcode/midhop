@@ -5,10 +5,10 @@
 // 'flutter create' template.
 
 // The application's name. By default this is also the title of the Flutter window.
-PRODUCT_NAME = shunt
+PRODUCT_NAME = Tapira
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = dev.shunt.shunt
+PRODUCT_BUNDLE_IDENTIFIER = app.tapira.tapira
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 the shunt contributors. GPL-3.0.
+PRODUCT_COPYRIGHT = Copyright © 2026 the Tapira contributors. GPL-3.0.

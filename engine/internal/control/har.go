@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"shunt/internal/capture"
+	"tapira/internal/capture"
 )
 
 type harPair struct {
@@ -83,7 +83,7 @@ func (e *Engine) har(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_, _ = io.WriteString(w, `{"log":{"version":"1.2","creator":{"name":"shunt","version":"0.1"},"entries":[`)
+	_, _ = io.WriteString(w, `{"log":{"version":"1.2","creator":{"name":"Tapira","version":"0.1"},"entries":[`)
 	sep := "\n"
 	for _, id := range ids {
 		rec, _, err := e.Store.Get(id)

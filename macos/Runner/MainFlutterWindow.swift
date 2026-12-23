@@ -21,7 +21,7 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     let channel = FlutterMethodChannel(
-      name: "shunt/window", binaryMessenger: flutterViewController.engine.binaryMessenger)
+      name: "tapira/window", binaryMessenger: flutterViewController.engine.binaryMessenger)
     channel.setMethodCallHandler { [weak self] call, result in
       switch call.method {
       case "drag":

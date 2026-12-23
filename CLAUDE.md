@@ -1,4 +1,6 @@
-# shunt
+# Tapira
+
+命令、包名和路径用小写 `tapira`，给人看的地方写 Tapira。仓库文件夹仍叫 `shunt`。
 
 开源（GPL-3.0）跨平台 HTTP/HTTPS 抓包调试与接口重放工具，替代 Reqable / Charles / Proxyman。**通用工具，不是 AI 专用工具。**
 
@@ -10,16 +12,16 @@
 ```bash
 go -C engine test ./...
 go -C engine test -race ./internal/...
-SHUNT_BIG=1 go -C engine test -run LargeDownload -v ./internal/engine   # 2 GB
+TAPIRA_BIG=1 go -C engine test -run LargeDownload -v ./internal/engine   # 2 GB
 go -C engine vet ./...
 GOOS=windows GOARCH=amd64 go -C engine vet ./...
 GOOS=darwin GOARCH=arm64 go -C engine vet ./...
-go -C engine build -o ../bin/shunt ./cmd/shunt
+go -C engine build -o ../bin/tapira ./cmd/tapira
 
 flutter analyze
-flutter test            # 联调测试需要先构建 bin/shunt，否则跳过
+flutter test            # 联调测试需要先构建 bin/tapira，否则跳过
 flutter build macos --debug
-open build/macos/Build/Products/Debug/shunt.app
+open build/macos/Build/Products/Debug/Tapira.app
 FLUTTER_XCODE_ARCHS=arm64 flutter build macos --release   # 不指定单一架构会失败
 ```
 
@@ -29,14 +31,14 @@ FLUTTER_XCODE_ARCHS=arm64 flutter build macos --release   # 不指定单一架�
 
 | 路径 | 职责 |
 |---|---|
-| `engine/cmd/shunt` | CLI：run / serve / guardian / ls / show / ca / status / recover / login / version |
+| `engine/cmd/tapira` | CLI：run / serve / guardian / ls / show / ca / status / recover / login / version |
 | `engine/internal/engine` | 代理核：CONNECT、HTTP/1.1（h1.go）、HTTP/2（h2.go）、WebSocket 分帧、内容改写与断点（revise.go）、防环（loop.go） |
 | `engine/internal/dial` | 唯一的对外出口：直连、HTTP / SOCKS5 上游 |
 | `engine/internal/capture` | 有界队列、分段 blob、索引、查询与正文查找（query.go、search.go）、标记、会话的保留与清除 |
 | `engine/internal/content` | 解压 Body，只用于查看和查找 |
 | `engine/internal/ca` | 根证书与叶子证书，Windows 用 DPAPI 保护私钥 |
 | `engine/internal/sysproxy` | 系统代理接管、日志、回滚；各平台 backend |
-| `engine/internal/runenv` | `shunt run` 的环境变量与证书合并 |
+| `engine/internal/runenv` | `tapira run` 的环境变量与证书合并 |
 | `engine/internal/rules` | 改包规则：Map Local、Map Remote、拦截、限速、禁用缓存、Header Rewrite、内容改写、断点 |
 | `engine/internal/proc` | 按连接端口反查来源程序，不用 cgo |
 | `engine/internal/control` | 给 UI 的本地接口（Unix socket 上的 HTTP），见架构 §3.9 |
@@ -45,7 +47,7 @@ FLUTTER_XCODE_ARCHS=arm64 flutter build macos --release   # 不指定单一架�
 | `.github/workflows` | `check.yml` 检查，`release.yml` 从标签构建并生成来源证明 |
 | `lib/l10n` | 三语文案（ARB），`app_localizations*.dart` 由工具生成，不提交 |
 
-仓库根目录是 UI 层（Flutter Desktop 工程），通过本地 IPC 连接引擎。Go 代码只放在 `engine/`，以上命令都在根目录运行。UI 依次从 `SHUNT_ENGINE`、应用包的 `Resources/`、上级目录的 `bin/` 查找引擎；设 `SHUNT_HOME` 可用独立数据目录试运行。
+仓库根目录是 UI 层（Flutter Desktop 工程），通过本地 IPC 连接引擎。Go 代码只放在 `engine/`，以上命令都在根目录运行。UI 依次从 `TAPIRA_ENGINE`、应用包的 `Resources/`、上级目录的 `bin/` 查找引擎；设 `TAPIRA_HOME` 可用独立数据目录试运行。
 
 ## 不可违反
 
@@ -65,7 +67,7 @@ FLUTTER_XCODE_ARCHS=arm64 flutter build macos --release   # 不指定单一架�
 - 代码注释、日志、CLI 文案用英文；UI 三语 en / zh-Hans / zh-Hant，以 en 为基准。
 - 一次性操作给逐条命令，不写脚本。
 - 修 bug 先写能复现的测试。`engine/internal/engine/engine_test.go` 里的 `clash` 是上游替身，会先应答 CONNECT 再连接，与 mihomo 一致。
-- 不要自行运行 `serve --system-proxy`、`ca install`、`login install`：它们会改动用户的系统设置，交给用户执行。也不要在真实系统上点 UI 的“抓取所有应用”。Linux 上可用 `SHUNT_FAKE_SYSPROXY=<json 文件>` 测试接管与回滚。
+- 不要自行运行 `serve --system-proxy`、`ca install`、`login install`：它们会改动用户的系统设置，交给用户执行。也不要在真实系统上点 UI 的“抓取所有应用”。Linux 上可用 `TAPIRA_FAKE_SYSPROXY=<json 文件>` 测试接管与回滚。
 
 ## 不做
 

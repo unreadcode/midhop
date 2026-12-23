@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"shunt/internal/capture"
+	"tapira/internal/capture"
 )
 
 func newAPI(t *testing.T) (*capture.Store, *httptest.Server) {

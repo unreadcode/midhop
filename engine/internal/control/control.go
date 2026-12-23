@@ -15,10 +15,10 @@ import (
 	"strconv"
 	"time"
 
-	"shunt/internal/capture"
-	"shunt/internal/content"
-	"shunt/internal/engine"
-	"shunt/internal/rules"
+	"tapira/internal/capture"
+	"tapira/internal/content"
+	"tapira/internal/engine"
+	"tapira/internal/rules"
 )
 
 // Protocol is raised when a change would confuse an older UI.

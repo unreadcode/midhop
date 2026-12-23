@@ -14,8 +14,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"shunt/internal/capture"
-	"shunt/internal/dial"
+	"tapira/internal/capture"
+	"tapira/internal/dial"
 )
 
 // Replay is a request to send again, perhaps changed.

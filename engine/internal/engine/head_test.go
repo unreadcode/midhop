@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"shunt/internal/ca"
-	"shunt/internal/capture"
-	"shunt/internal/dial"
+	"tapira/internal/ca"
+	"tapira/internal/capture"
+	"tapira/internal/dial"
 )
 
 // The answer to HEAD has no body, whatever its header says, so the connection

@@ -1,4 +1,4 @@
-# shunt
+# Tapira
 
 An open-source HTTP/HTTPS debugging proxy for macOS and Windows. No login, no telemetry, no Electron.
 
@@ -15,24 +15,24 @@ What it does:
 - Changes traffic by rule: answers from a local file, sends elsewhere, blocks, slows down, edits headers and content, or stops at a breakpoint
 
 ```bash
-go -C engine build -o ../bin/shunt ./cmd/shunt
-bin/shunt run -- curl https://example.com
-bin/shunt ls
-bin/shunt show 1
+go -C engine build -o ../bin/tapira ./cmd/tapira
+bin/tapira run -- curl https://example.com
+bin/tapira ls
+bin/tapira show 1
 ```
 
-`shunt run` captures a single program. It does not change system settings and does not need its certificate in your trust store.
+`tapira run` captures a single program. It does not change system settings and does not need its certificate in your trust store.
 
 To run the app on macOS (needs Flutter and Xcode), build the engine as above, then:
 
 ```bash
 flutter build macos --debug
-open build/macos/Build/Products/Debug/shunt.app
+open build/macos/Build/Products/Debug/Tapira.app
 ```
 
-The app captures all apps as soon as it is open: it sets the system proxy, and gives it back when you quit. There is no switch for it: pause recording, or quit. On the first start it asks to trust its certificate, without which HTTPS cannot be read. With `SHUNT_HOME` set to another directory, the app leaves the system proxy alone until you click “Start capturing”.
+The app captures all apps as soon as it is open: it sets the system proxy, and gives it back when you quit. There is no switch for it: pause recording, or quit. On the first start it asks to trust its certificate, without which HTTPS cannot be read. With `TAPIRA_HOME` set to another directory, the app leaves the system proxy alone until you click “Start capturing”.
 
-Native Go and Swift programs on macOS ignore `SSL_CERT_FILE`, so they need `bin/shunt ca install` first.
+Native Go and Swift programs on macOS ignore `SSL_CERT_FILE`, so they need `bin/tapira ca install` first.
 
 Captured sessions contain cookies and tokens. They stay on your machine, readable only by you. The app deletes its session when you quit; export a HAR file to keep it. The last sessions of the command line are kept, up to 2 GB.
 

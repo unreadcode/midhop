@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"shunt/internal/home"
+	"tapira/internal/home"
 )
 
 func (s *Store) marksPath() string { return filepath.Join(s.Dir, "marks.json") }

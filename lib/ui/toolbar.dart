@@ -13,7 +13,7 @@ import 'panel.dart';
 import 'status_strip.dart';
 import 'window.dart';
 
-/// The top of the window: whether and where shunt captures, and what does not
+/// The top of the window: whether and where Tapira captures, and what does not
 /// need a request.
 class Toolbar extends StatelessWidget {
   const Toolbar({super.key, required this.session});

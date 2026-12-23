@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-const _channel = MethodChannel('shunt/window');
+const _channel = MethodChannel('tapira/window');
 
 /// On macOS the app draws its own title bar, see MainFlutterWindow.swift.
 bool get drawsTitleBar => defaultTargetPlatform == TargetPlatform.macOS;

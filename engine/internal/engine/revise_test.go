@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"shunt/internal/capture"
-	"shunt/internal/rules"
+	"tapira/internal/capture"
+	"tapira/internal/rules"
 )
 
 func zip(s string) []byte {

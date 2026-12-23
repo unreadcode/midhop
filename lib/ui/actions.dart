@@ -159,7 +159,7 @@ class RequestActions {
 
   /// Saves the requests that the filter lets through, or only some.
   Future<void> export([Iterable<int>? ids]) => _try((client) async {
-    final path = await pickSave('shunt ${_now()}.har');
+    final path = await pickSave('Tapira ${_now()}.har');
     if (path == null) return;
     await client.export(session.filter, File(path), ids: ids);
     say(_t.exported(path));

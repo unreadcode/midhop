@@ -16,9 +16,9 @@ import (
 	"sync"
 	"time"
 
-	"shunt/internal/capture"
-	"shunt/internal/proc"
-	"shunt/internal/rules"
+	"tapira/internal/capture"
+	"tapira/internal/proc"
+	"tapira/internal/rules"
 )
 
 // HTTP/2 framing, flow control and HPACK come entirely from net/http, which
@@ -249,7 +249,7 @@ func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.Header.Get("Content-Type"), "application/grpc") {
 			panic(http.ErrAbortHandler) // a reset, which gRPC reports as such
 		}
-		w.Header().Set("X-Proxy-Error", "shunt")
+		w.Header().Set("X-Proxy-Error", "tapira")
 		http.Error(w, err.Error(), dialCode(err))
 		return
 	}

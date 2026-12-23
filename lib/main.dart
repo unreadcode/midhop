@@ -13,19 +13,19 @@ import 'ui/window.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final launcher = EngineLauncher();
-  runApp(ShuntApp(session: EngineSession(launcher)..capturing = !launcher.trial));
+  runApp(TapiraApp(session: EngineSession(launcher)..capturing = !launcher.trial));
 }
 
-class ShuntApp extends StatefulWidget {
-  const ShuntApp({super.key, required this.session});
+class TapiraApp extends StatefulWidget {
+  const TapiraApp({super.key, required this.session});
 
   final EngineSession session;
 
   @override
-  State<ShuntApp> createState() => _ShuntAppState();
+  State<TapiraApp> createState() => _TapiraAppState();
 }
 
-class _ShuntAppState extends State<ShuntApp> {
+class _TapiraAppState extends State<TapiraApp> {
   late final AppLifecycleListener _lifecycle;
 
   @override
@@ -60,7 +60,7 @@ class _ShuntAppState extends State<ShuntApp> {
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: widget.session.prefs.appearance,
     builder: (_, look, home) => MaterialApp(
-      title: 'shunt',
+      title: 'Tapira',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),

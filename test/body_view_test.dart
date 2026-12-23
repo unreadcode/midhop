@@ -4,11 +4,11 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shunt/engine/client.dart';
-import 'package:shunt/engine/models.dart';
-import 'package:shunt/l10n/app_localizations.dart';
-import 'package:shunt/ui/body_view.dart';
-import 'package:shunt/ui/palette.dart';
+import 'package:tapira/engine/client.dart';
+import 'package:tapira/engine/models.dart';
+import 'package:tapira/l10n/app_localizations.dart';
+import 'package:tapira/ui/body_view.dart';
+import 'package:tapira/ui/palette.dart';
 
 final wrap = ValueNotifier(true);
 

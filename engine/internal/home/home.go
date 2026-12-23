@@ -8,13 +8,13 @@ import (
 
 // Dir returns the data directory, creating it with owner-only access.
 func Dir() (string, error) {
-	d := os.Getenv("SHUNT_HOME")
+	d := os.Getenv("TAPIRA_HOME")
 	if d == "" {
 		base, err := os.UserConfigDir()
 		if err != nil {
 			return "", err
 		}
-		d = filepath.Join(base, "shunt")
+		d = filepath.Join(base, "tapira")
 	}
 	return d, os.MkdirAll(d, 0o700)
 }

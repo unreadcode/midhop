@@ -18,7 +18,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"shunt/internal/home"
+	"tapira/internal/home"
 )
 
 // Kinds of rules.

@@ -23,16 +23,16 @@ import (
 	"sync/atomic"
 	"time"
 
-	"shunt/internal/ca"
-	"shunt/internal/capture"
-	"shunt/internal/dial"
-	"shunt/internal/proc"
-	"shunt/internal/rules"
+	"tapira/internal/ca"
+	"tapira/internal/capture"
+	"tapira/internal/dial"
+	"tapira/internal/proc"
+	"tapira/internal/rules"
 )
 
 // PingPath answers with the instance ID, so other processes can tell whether
 // the engine that owns a port is still alive.
-const PingPath = "/__shunt/ping"
+const PingPath = "/__tapira/ping"
 
 const maxHeader = 64 << 10
 
@@ -327,7 +327,7 @@ func (e *Engine) CheckLoop(ctx context.Context) error {
 	if e.Dialer.Current() == nil {
 		return nil
 	}
-	name, hit := "shunt-loop-"+NewID()+".invalid", make(chan struct{})
+	name, hit := "tapira-loop-"+NewID()+".invalid", make(chan struct{})
 	e.probeMu.Lock()
 	e.probe, e.probed = name, hit
 	e.probeMu.Unlock()
@@ -390,7 +390,7 @@ func (e *Engine) serve(c net.Conn) {
 }
 
 func reply(w io.Writer, code int, msg string) {
-	fmt.Fprintf(w, "HTTP/1.1 %d %s\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: %d\r\nConnection: close\r\nX-Proxy-Error: shunt\r\n\r\n%s\n",
+	fmt.Fprintf(w, "HTTP/1.1 %d %s\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: %d\r\nConnection: close\r\nX-Proxy-Error: tapira\r\n\r\n%s\n",
 		code, http.StatusText(code), len(msg)+1, msg)
 }
 

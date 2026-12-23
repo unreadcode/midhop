@@ -77,7 +77,7 @@
     }
   },
   "cutQueue": "Part of this content was not kept because the disk was too slow",
-  "encoded": "Compressed with {encoding}, which shunt cannot unpack yet",
+  "encoded": "Compressed with {encoding}, which Tapira cannot unpack yet",
   "@encoded": {
     "placeholders": {
       "encoding": {
@@ -97,8 +97,8 @@
     }
   },
   "engineSilent": "It took too long to get ready.",
-  "engineOther": "Another version of shunt runs in a terminal. End it there, then try again.",
-  "trustTitle": "Trust the shunt certificate first?",
+  "engineOther": "Another version of Tapira runs in a terminal. End it there, then try again.",
+  "trustTitle": "Trust the Tapira certificate first?",
   "trustBody": "Until this computer trusts it, HTTPS fails in every app while capture is on. The certificate was made on this computer and is not shared.",
   "trust": "Trust certificate",
   "captureAnyway": "Capture without HTTPS",
@@ -166,12 +166,12 @@
   },
   "settings": "Settings",
   "upstream": "Upstream proxy",
-  "upstreamHelp": "Where shunt sends requests, for example to Clash.",
+  "upstreamHelp": "Where Tapira sends requests, for example to Clash.",
   "upstreamAuto": "Follow the system proxy",
   "upstreamDirect": "None",
   "upstreamCustom": "Address",
   "passthrough": "Hosts that are not decrypted",
-  "passthroughHelp": "For apps that refuse the shunt certificate. One per line; subdomains are included.",
+  "passthroughHelp": "For apps that refuse the Tapira certificate. One per line; subdomains are included.",
   "dontDecrypt": "Stop decrypting {host}",
   "@dontDecrypt": {
     "placeholders": {
@@ -363,7 +363,7 @@
   "replaceWith": "Replace with",
   "bodyRuleHelp": "Content up to 8 MB is read completely before it goes on. Event streams stay as they are.",
   "both": "Both",
-  "breakpointHelp": "Matching messages wait here until you let them go on. While shunt is closed, nothing waits.",
+  "breakpointHelp": "Matching messages wait here until you let them go on. While Tapira is closed, nothing waits.",
   "heldRequest": "Request at a breakpoint",
   "heldResponse": "Response at a breakpoint",
   "heldNow": "{count, plural, =1{1 message waits at a breakpoint.} other{{count} messages wait at breakpoints.}}",

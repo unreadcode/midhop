@@ -1,4 +1,4 @@
-module shunt
+module tapira
 
 go 1.27.5
 

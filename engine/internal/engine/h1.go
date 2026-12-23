@@ -15,9 +15,9 @@ import (
 	"sync"
 	"time"
 
-	"shunt/internal/capture"
-	"shunt/internal/proc"
-	"shunt/internal/rules"
+	"tapira/internal/capture"
+	"tapira/internal/proc"
+	"tapira/internal/rules"
 )
 
 // session is one client connection speaking HTTP/1. The standard library

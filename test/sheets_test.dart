@@ -3,7 +3,7 @@ import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shunt/engine/models.dart';
+import 'package:tapira/engine/models.dart';
 
 import 'fakes.dart';
 

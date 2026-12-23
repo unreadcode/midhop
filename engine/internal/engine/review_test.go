@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"shunt/internal/capture"
-	"shunt/internal/rules"
+	"tapira/internal/capture"
+	"tapira/internal/rules"
 )
 
 // Servers close connections on which nothing is asked for some time.

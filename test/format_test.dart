@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shunt/engine/format.dart';
+import 'package:tapira/engine/format.dart';
 
 void main() {
   test('indenting JSON keeps every value as it was sent', () {

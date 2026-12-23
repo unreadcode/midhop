@@ -4,9 +4,9 @@ import 'dart:math';
 import 'package:flutter/material.dart' hide Page;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shunt/main.dart';
-import 'package:shunt/ui/app_icon.dart';
-import 'package:shunt/ui/palette.dart';
+import 'package:tapira/main.dart';
+import 'package:tapira/ui/app_icon.dart';
+import 'package:tapira/ui/palette.dart';
 
 import 'fakes.dart';
 
@@ -23,7 +23,7 @@ class _Session extends FakeSession {
 }
 
 void main() {
-  const channel = MethodChannel('shunt/window');
+  const channel = MethodChannel('tapira/window');
   final calls = <MethodCall>[];
   setUp(() {
     calls.clear();
@@ -41,7 +41,7 @@ void main() {
       ..physicalSize = const Size(1280, 800);
     addTearDown(tester.view.reset);
     final s = _Session([record(1, 200)]);
-    await tester.pumpWidget(ShuntApp(session: s));
+    await tester.pumpWidget(TapiraApp(session: s));
     await tester.pumpAndSettle();
     Brightness now() => Theme.of(tester.element(find.byType(Scaffold))).brightness;
     expect(now(), Brightness.dark);

@@ -11,9 +11,9 @@ import (
 	"strings"
 	"sync"
 
-	"shunt/internal/control"
-	"shunt/internal/engine"
-	"shunt/internal/home"
+	"tapira/internal/control"
+	"tapira/internal/engine"
+	"tapira/internal/home"
 )
 
 // settings keeps what the user chose in the app. "serve" uses it wherever no

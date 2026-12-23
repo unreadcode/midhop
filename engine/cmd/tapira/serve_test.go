@@ -14,12 +14,12 @@ import (
 	"testing"
 	"time"
 
-	"shunt/internal/control"
+	"tapira/internal/control"
 )
 
 // The tests below run this program as the engine.
 func TestMain(m *testing.M) {
-	if os.Getenv("SHUNT_TEST_MAIN") == "1" {
+	if os.Getenv("TAPIRA_TEST_MAIN") == "1" {
 		main()
 		return
 	}
@@ -33,7 +33,7 @@ type served struct {
 }
 
 func newServed(t *testing.T) *served {
-	dir, err := os.MkdirTemp("/tmp", "shunt-serve-") // socket paths must be short
+	dir, err := os.MkdirTemp("/tmp", "tapira-serve-") // socket paths must be short
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func newServed(t *testing.T) *served {
 func (s *served) start(listen string) <-chan struct{} {
 	s.t.Helper()
 	c := exec.Command(os.Args[0], "serve", "--managed", "--upstream", "direct", "--listen", listen)
-	c.Env = append(os.Environ(), "SHUNT_TEST_MAIN=1", "SHUNT_HOME="+s.dir)
+	c.Env = append(os.Environ(), "TAPIRA_TEST_MAIN=1", "TAPIRA_HOME="+s.dir)
 	if err := c.Start(); err != nil {
 		s.t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestOneEnginePerDirectory(t *testing.T) {
 // The guardian runs under its own name where there is one that works.
 func TestGuardianName(t *testing.T) {
 	script := func(path, who string) {
-		body := "#!/bin/sh\necho " + who + " > \"$SHUNT_HOME/who\"\necho ready\ncat > /dev/null\n"
+		body := "#!/bin/sh\necho " + who + " > \"$TAPIRA_HOME/who\"\necho ready\ncat > /dev/null\n"
 		if who == "" {
 			body = "#!/bin/sh\nexit 1\n"
 		}
@@ -181,9 +181,9 @@ func TestGuardianName(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()
-			exe := filepath.Join(dir, "shunt-engine")
+			exe := filepath.Join(dir, "tapira-engine")
 			script(exe, "engine")
-			c.add(filepath.Join(dir, "shunt-guardian"))
+			c.add(filepath.Join(dir, "tapira-guardian"))
 			g, err := startGuardianBeside(exe, dir, "id")
 			if err != nil {
 				t.Fatal(err)

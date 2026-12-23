@@ -4,9 +4,9 @@ import (
 	"net"
 	"testing"
 
-	"shunt/internal/control"
-	"shunt/internal/dial"
-	"shunt/internal/sysproxy"
+	"tapira/internal/control"
+	"tapira/internal/dial"
+	"tapira/internal/sysproxy"
 )
 
 func TestSettings(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"shunt/internal/capture"
+	"tapira/internal/capture"
 )
 
 func TestReplay(t *testing.T) {

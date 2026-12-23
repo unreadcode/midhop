@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"shunt/internal/capture"
-	"shunt/internal/rules"
+	"tapira/internal/capture"
+	"tapira/internal/rules"
 )
 
 func TestEditHeader(t *testing.T) {

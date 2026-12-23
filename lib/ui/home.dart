@@ -363,7 +363,7 @@ class _Stopped extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final why = switch (session.reason) {
-      StopReason.missing => t.engineMissing('go -C engine build -o ../bin/shunt ./cmd/shunt'),
+      StopReason.missing => t.engineMissing('go -C engine build -o ../bin/tapira ./cmd/tapira'),
       StopReason.otherVersion => t.engineOther,
       StopReason.crashed => t.engineCrashed,
       StopReason.silent when session.message.isEmpty => t.engineSilent,

@@ -1,7 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shunt/engine/diff.dart';
+import 'package:tapira/engine/diff.dart';
 
 void main() {
   List<String> show(String a, String b, {int effort = 1500}) => [

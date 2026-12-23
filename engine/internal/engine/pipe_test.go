@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"shunt/internal/rules"
+	"tapira/internal/rules"
 )
 
 func TestLocalPipeDoesNotHang(t *testing.T) {

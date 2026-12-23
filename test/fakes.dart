@@ -5,13 +5,13 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart' hide Page;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shunt/engine/client.dart';
-import 'package:shunt/engine/launcher.dart';
-import 'package:shunt/engine/models.dart';
-import 'package:shunt/engine/session.dart';
-import 'package:shunt/l10n/app_localizations.dart';
-import 'package:shunt/ui/home.dart';
-import 'package:shunt/ui/palette.dart';
+import 'package:tapira/engine/client.dart';
+import 'package:tapira/engine/launcher.dart';
+import 'package:tapira/engine/models.dart';
+import 'package:tapira/engine/session.dart';
+import 'package:tapira/l10n/app_localizations.dart';
+import 'package:tapira/ui/home.dart';
+import 'package:tapira/ui/palette.dart';
 
 /// Answers like an engine that holds one request of every sort: 1 is JSON, 2 a
 /// form, 3 an event stream, 4 a WebSocket and 5 an app that pins certificates.
@@ -179,7 +179,7 @@ class FakeClient extends EngineClient {
 
   @override
   Future<Certificate> certificate() async => Certificate.fromJson({
-    'path': '/Users/me/Library/Application Support/shunt/ca.pem',
+    'path': '/Users/me/Library/Application Support/tapira/ca.pem',
     'fingerprint': '67:93:41:68:7E:06:B5:BD:C3:B5:2E:B8:35:11:A0:F3:3D:92:B5:F7:7D:6C:98:9A:AC:BA:7D:8F:9C:88:B7:0D',
     'expires': '2036-12-22T14:05:56Z',
     'trusted': trusted,

@@ -6,11 +6,11 @@ import (
 	"sync"
 	"testing"
 
-	"shunt/internal/ca"
-	"shunt/internal/capture"
-	"shunt/internal/dial"
-	"shunt/internal/engine"
-	"shunt/internal/sysproxy"
+	"tapira/internal/ca"
+	"tapira/internal/capture"
+	"tapira/internal/dial"
+	"tapira/internal/engine"
+	"tapira/internal/sysproxy"
 )
 
 type fakeSystem struct {

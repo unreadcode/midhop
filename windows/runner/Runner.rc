@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "dev.shunt" "\0"
-            VALUE "FileDescription", "shunt" "\0"
+            VALUE "CompanyName", "app.tapira" "\0"
+            VALUE "FileDescription", "Tapira" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "shunt" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 the shunt contributors. GPL-3.0." "\0"
-            VALUE "OriginalFilename", "shunt.exe" "\0"
-            VALUE "ProductName", "shunt" "\0"
+            VALUE "InternalName", "tapira" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 the Tapira contributors. GPL-3.0." "\0"
+            VALUE "OriginalFilename", "tapira.exe" "\0"
+            VALUE "ProductName", "Tapira" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

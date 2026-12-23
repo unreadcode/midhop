@@ -5,7 +5,7 @@ package main
 import (
 	"errors"
 
-	"shunt/internal/ca"
+	"tapira/internal/ca"
 )
 
 func trust(c *ca.CA) error {

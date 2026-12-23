@@ -5,7 +5,7 @@ import (
 	"os"
 	"os/exec"
 
-	"shunt/internal/ca"
+	"tapira/internal/ca"
 )
 
 func certutil(args ...string) error {

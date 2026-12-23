@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"strings"
 
-	"shunt/internal/capture"
-	"shunt/internal/content"
+	"tapira/internal/capture"
+	"tapira/internal/content"
 )
 
 const (

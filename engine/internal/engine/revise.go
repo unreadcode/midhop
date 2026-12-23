@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"shunt/internal/capture"
-	"shunt/internal/rules"
+	"tapira/internal/capture"
+	"tapira/internal/rules"
 )
 
 // Rules for bodies and breakpoints need a message as a whole, so only those

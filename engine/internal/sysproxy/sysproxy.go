@@ -17,9 +17,9 @@ import (
 	"strings"
 	"time"
 
-	"shunt/internal/dial"
-	"shunt/internal/engine"
-	"shunt/internal/home"
+	"tapira/internal/dial"
+	"tapira/internal/engine"
+	"tapira/internal/home"
 )
 
 // Entry is one proxy setting, for example "web proxy of Wi-Fi".
