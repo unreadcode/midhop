@@ -54,15 +54,15 @@ class RequestActions {
       ..showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 3)));
   }
 
-  Future<void> _try(Future<void> Function(EngineClient client) work) async {
+  Future<void> _try(Future<void> Function(EngineClient client) work, {String Function(String)? failed}) async {
     final client = session.client;
     if (client == null) return;
     try {
       await work(client);
     } on EngineError catch (e) {
-      say(e.message);
+      say(failed == null ? e.message : failed(e.message));
     } on FileSystemException catch (e) {
-      say(_t.exportFailed(e.message));
+      say((failed ?? _t.exportFailed)(e.message));
     } on IOException {
       // The session reports a lost engine.
     }
@@ -176,6 +176,15 @@ class RequestActions {
     await client.export(session.filter, File(path), ids: ids);
     say(_t.exported(path));
   });
+
+  /// Adds the requests of a HAR file to the list.
+  Future<void> import() => _try((client) async {
+    final path = await pickFile();
+    if (path == null) return;
+    final (count, first, problem) = await client.import(File(path));
+    session.select(first);
+    say(problem.isEmpty ? _t.imported(count) : _t.importedPartly(count, problem));
+  }, failed: _t.importFailed);
 
   Future<(String, Detail)?> _saveBody(EngineClient client, int id, {bool response = true, bool raw = false}) async {
     final d = await client.record(id), header = response ? d.responseHeader : d.requestHeader;

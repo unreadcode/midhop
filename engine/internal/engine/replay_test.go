@@ -93,3 +93,25 @@ func TestReplayToUndecryptedHost(t *testing.T) {
 		t.Error("claims to have sent a request that cannot be read", err)
 	}
 }
+
+// An imported body has lost its encoding, so it must not be announced.
+func TestReplayImported(t *testing.T) {
+	s, err := capture.Open(t.TempDir(), capture.DefaultLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	id, err := s.Import(t.Context(), capture.Record{Kind: "http"}, []byte("text"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+		if r, done, _ := s.Get(id); done && r.Req.Stored == 4 {
+			break
+		}
+	}
+	req, err := Replay{Method: "POST", URL: "https://a.test/", BodyFrom: id, Header: "Content-Encoding: gzip\nX-A: 1\n"}.request(t.Context(), s)
+	if err != nil || req.Header.Get("Content-Encoding") != "" || req.Header.Get("X-A") != "1" || req.ContentLength != 4 {
+		t.Errorf("%v %+v", err, req)
+	}
+}

@@ -42,7 +42,8 @@ type Extent struct {
 type Body struct {
 	Size      int64    `json:"size"` // bytes that passed through
 	Stored    int64    `json:"stored"`
-	Truncated string   `json:"truncated,omitempty"` // "limit" or "queue"
+	Truncated string   `json:"truncated,omitempty"` // "limit" or "queue", or "import" if a file did not hold it
+	Plain     bool     `json:"plain,omitempty"`     // stored without the encoding that the header names
 	Extents   []Extent `json:"extents,omitempty"`
 }
 

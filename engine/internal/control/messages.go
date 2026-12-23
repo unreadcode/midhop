@@ -37,12 +37,15 @@ func (m *Message) set(data []byte) {
 // page counts all messages and keeps those asked for.
 type page struct {
 	from, limit, total int64
+	whole              bool // keep long messages completely
 	list               []Message
 }
 
 func (p *page) add(m Message, data []byte) {
 	if p.total >= p.from && int64(len(p.list)) < p.limit {
-		m.set(data)
+		if m.set(data); p.whole {
+			m.Data = bytes.Clone(data)
+		}
 		p.list = append(p.list, m)
 	}
 	p.total++
@@ -87,7 +90,7 @@ func (e *Engine) eventStream(rec *capture.Record, p *page) error {
 		return err
 	}
 	at := arrival(rec.Resp.Extents)
-	if enc := strings.ToLower(capture.HeaderValue(rec.RespHeader, "Content-Encoding")); enc != "" && enc != "identity" {
+	if enc := rec.Resp.Encoding(rec.RespHeader); enc != "" {
 		d := content.Decoder(enc, bytes.NewReader(data))
 		if d == nil {
 			return nil

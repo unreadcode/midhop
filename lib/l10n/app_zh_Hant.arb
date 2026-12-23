@@ -391,5 +391,10 @@
   "addScript": "指令碼",
   "aboutScript": "用 JavaScript 修改請求或回應",
   "scriptHelp": "request 有 method、url、headers 和 body；response 有 status、headers 和 body。用不到的函式可以刪掉。指令碼出錯或超過 3 秒時，內容原樣放行。錯誤和 console.log 的輸出顯示在請求詳情裡。",
-  "scriptLog": "指令碼輸出"
+  "scriptLog": "指令碼輸出",
+  "importHar": "開啟 HAR 檔案",
+  "imported": "已匯入 {count} 個請求",
+  "importedPartly": "已匯入 {count} 個請求，之後的內容有問題：{reason}",
+  "importFailed": "無法開啟檔案：{reason}",
+  "notInFile": "檔案裡沒有儲存這段內容。"
 }

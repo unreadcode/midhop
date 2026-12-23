@@ -108,6 +108,8 @@ class _HomeState extends State<Home> {
         });
       case Command.compose:
         unawaited(compose(context, s));
+      case Command.import:
+        if (hasFileDialogs) unawaited(a.import());
       case Command.resend:
         unawaited(a.resendAll(ids));
       case Command.editResend:

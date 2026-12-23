@@ -697,6 +697,7 @@ class _BodyViewState extends State<BodyView> {
       if (widget.data.encoding.isNotEmpty) t.encoded(widget.data.encoding),
       if (info.truncated == 'limit') t.cutLimit(formatSize(info.stored), formatSize(info.size)),
       if (info.truncated == 'queue') t.cutQueue,
+      if (info.truncated == 'import') t.notInFile,
       if (bytes.length >= (widget.running ? liveLimit : shownLimit)) t.partShown(formatSize(bytes.length)),
     ];
     final mode = _mode;

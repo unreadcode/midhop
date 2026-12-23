@@ -43,7 +43,7 @@ func (r Replay) request(ctx context.Context, s *capture.Store) (*http.Request, e
 		return nil, errors.New("the address must start with http:// or https://")
 	}
 	var body io.Reader = strings.NewReader(r.Body)
-	size := int64(len(r.Body))
+	size, plain := int64(len(r.Body)), false
 	if r.BodyFrom > 0 {
 		rec, done, err := s.Get(r.BodyFrom)
 		if err != nil {
@@ -52,7 +52,7 @@ func (r Replay) request(ctx context.Context, s *capture.Store) (*http.Request, e
 		if !done || rec.Req.Truncated != "" || rec.Req.Stored != rec.Req.Size {
 			return nil, errors.New("the original body was not kept completely, so it cannot be sent again")
 		}
-		body, size = rec.Req.Open(s.Dir), rec.Req.Size
+		body, size, plain = rec.Req.Open(s.Dir), rec.Req.Size, rec.Req.Plain
 	}
 	if size == 0 {
 		body = http.NoBody
@@ -76,7 +76,7 @@ func (r Replay) request(ctx context.Context, s *capture.Store) (*http.Request, e
 		switch {
 		case name == "Host":
 			req.Host = value
-		case skipped[name]:
+		case skipped[name] || plain && name == "Content-Encoding":
 		case name == "User-Agent":
 			req.Header.Set(name, value)
 		default:

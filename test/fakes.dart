@@ -33,6 +33,14 @@ class FakeClient extends EngineClient {
     released.add((id, abort, edit));
   }
 
+  final imported = <String>[];
+
+  @override
+  Future<(int, int, String)> import(File from) async {
+    imported.add(from.path);
+    return from.path.contains('bad') ? throw EngineError(400, 'this is not a HAR file') : (2, 1, '');
+  }
+
   bool? recording;
 
   @override

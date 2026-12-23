@@ -22,7 +22,7 @@ import (
 )
 
 // Protocol is raised when a change would confuse an older UI.
-const Protocol = 13
+const Protocol = 14
 
 // Path returns the socket file.
 func Path(dir string) string { return filepath.Join(dir, "control.sock") }
@@ -103,6 +103,7 @@ func (e *Engine) Handler() http.Handler {
 	m.HandleFunc("GET /records/{id}/response", func(w http.ResponseWriter, r *http.Request) { e.body(w, r, true) })
 	m.HandleFunc("GET /records/{id}/messages", e.messages)
 	m.HandleFunc("GET /har", e.har)
+	m.HandleFunc("POST /har", e.importHAR)
 	m.HandleFunc("PUT /marks", e.marks)
 	m.HandleFunc("PUT /recording", e.recording)
 	m.HandleFunc("GET /held", func(w http.ResponseWriter, r *http.Request) {

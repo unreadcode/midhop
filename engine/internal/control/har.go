@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -55,8 +56,18 @@ type harEntry struct {
 		Wait    float64 `json:"wait"`
 		Receive float64 `json:"receive"`
 	} `json:"timings"`
-	App   string `json:"_app,omitempty"`
-	Error string `json:"_error,omitempty"`
+	App      string     `json:"_app,omitempty"`
+	Error    string     `json:"_error,omitempty"`
+	Messages []harFrame `json:"_webSocketMessages,omitempty"`
+	Resource string     `json:"_resourceType,omitempty"`
+}
+
+// harFrame is a WebSocket message as Chrome writes it.
+type harFrame struct {
+	Type   string  `json:"type"` // "send" or "receive"
+	Time   float64 `json:"time"` // Unix time in seconds
+	Opcode byte    `json:"opcode"`
+	Data   string  `json:"data"` // in base64 unless it is text
 }
 
 // har exports the matching requests as an HTTP Archive 1.2, which browsers
@@ -146,8 +157,28 @@ func (e *Engine) harEntry(rec *capture.Record) (h harEntry) {
 	}
 	h.Response = harMessage{Status: &rec.Status, StatusText: &text, HTTPVersion: rec.Proto, Cookies: []harPair{},
 		Headers: harHeaders(rec.RespHeader), RedirectURL: &empty, HeadersSize: -1, BodySize: rec.Resp.Size}
-	h.Response.Content = e.harBody(&rec.Resp, rec.RespHeader)
 	size := rec.Resp.Size
+	if rec.Kind == "websocket" {
+		size = 0
+		h.Resource, h.Request.PostData, h.Response.Content = "websocket", nil, &harBody{MimeType: "x-unknown"}
+		p := &page{limit: math.MaxInt64, whole: true}
+		if err := e.webSocket(rec, p); err != nil {
+			h.Response.Content.Comment = err.Error()
+		}
+		for _, m := range p.list {
+			f := harFrame{Type: "receive", Opcode: m.Op, Data: string(m.Data),
+				Time: float64(rec.Start.Add(time.Duration(m.At)*time.Microsecond).UnixMicro()) / 1e6}
+			if m.Client {
+				f.Type = "send"
+			}
+			if m.Op != 1 || !utf8.Valid(m.Data) {
+				f.Data = base64.StdEncoding.EncodeToString(m.Data)
+			}
+			h.Messages = append(h.Messages, f)
+		}
+	} else {
+		h.Response.Content = e.harBody(&rec.Resp, rec.RespHeader)
+	}
 	h.Response.Content.Size = &size
 	return h
 }

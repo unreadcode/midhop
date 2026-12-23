@@ -29,7 +29,7 @@ class EngineSession extends ChangeNotifier {
   /// The file with the requests that the user keeps.
   String get favorites => '${_launcher.directory}${Platform.pathSeparator}favorites.http';
 
-  static const protocol = 13;
+  static const protocol = 14;
   static const pageSize = 100;
   static const _maxPages = 40;
 

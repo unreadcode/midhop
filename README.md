@@ -10,7 +10,7 @@ What it does:
 - Works next to Clash and other proxies, and gives the system proxy back even after a crash
 - Keeps requests in `.http` files, as VS Code and JetBrains editors do
 - Leads a phone through proxy and certificate, with a QR code
-- Shows JSON (fold and search), Protobuf and gRPC (field names from your `.proto` files), forms, images, events and messages; exports HAR
+- Shows JSON (fold and search), Protobuf and gRPC (field names from your `.proto` files), forms, images, events and messages; opens and exports HAR files
 - Edits and sends requests again; reads and writes curl commands
 - Filters with a form: pick a field, a comparison (contains, equals, wildcard, regular expression…) and a value, also for headers and content
 - Marks, sorts and compares requests
@@ -37,7 +37,7 @@ The app captures all apps as soon as it is open: it sets the system proxy, and g
 
 Some programs need more than `tapira run`, which says so when it ends: native Mac apps ignore proxy variables and are captured only through the system proxy, and programs built with Go before 1.27 need `bin/tapira ca install` first.
 
-Captured sessions contain cookies and tokens. They stay on your machine, readable only by you. The app deletes its session when you quit; export a HAR file to keep it. The last sessions of the command line are kept, up to 2 GB.
+Captured sessions contain cookies and tokens. They stay on your machine, readable only by you. The app deletes its session when you quit; export a HAR file to keep it, which the app can open again. The last sessions of the command line are kept, up to 2 GB.
 
 Design: [docs/architecture.md](docs/architecture.md) · Progress: [docs/sprint0.md](docs/sprint0.md)
 

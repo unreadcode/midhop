@@ -257,6 +257,7 @@ Go 与 Dart 的标准库都不直接支持 Named Pipe，Windows 通道以 C0 的
 | `GET /records/{id}/request`、`…/response` | 以原始字节流返回 body，支持 `offset` / `limit`；`decode=1` 解开 gzip、deflate、br 与 zstd，解不开的编码写在 `X-Encoding` |
 | `GET /records/{id}/messages?offset=&limit=` | SSE 事件或 WebSocket 消息，含到达时间；合并分片并解开 permessage-deflate，单条最多返回 64 KB |
 | `GET /har?…` | 把符合过滤条件的请求，或 `ids=` 列出的请求，导出为 HAR 1.2 |
+| `POST /har?name=…` | 把 HAR 文件里的请求加入列表，请求体就是文件内容。返回条数、第一条的编号，文件中途损坏时附 `error`，损坏之前的保留 |
 | `PUT /marks` | 标记或取消标记若干请求 |
 | `PUT /recording` | 暂停或继续记录 |
 | `GET` / `PUT /rules` | 读取、整体替换改包规则 |
@@ -321,6 +322,10 @@ CLI 目前仍直接读取会话文件，后续改走同一接口；引擎未运�
   - 只改动那一条请求，文件里的注释、变量、脚本和换行方式原样保留。写之前重新读文件；那条请求已被别人改过就停下，不覆盖。
   - 支持文件内变量 `@name = value`、`{{$guid}}` 等动态变量和 `< 文件` 作为内容。地址和头信息里没有值的变量会报错，不发送；内容里的可能本来就是字面量，原样发送。脚本保留但不执行，环境文件（`http-client.env.json`）暂不支持。
   - 写成 `.http` 后会读出不同内容的请求拒绝保存，非文本内容也不能保存。实现见 `lib/engine/http_file.dart`、`lib/ui/favorites.dart`。
+- **打开 HAR 文件（⌘O）：** 加入当前列表，不替换已有记录；暂停抓取时也可以。来源程序显示为文件名，便于单独筛出来。
+  - 导入的内容等待磁盘，不像抓包那样队列满就丢；同时最多占用一半队列，把余量留给正在经过的流量。
+  - HAR 里的正文已解压，头信息仍写着原来的 `Content-Encoding`，所以存储时标记 `plain`，查看、查找和重放都不再解压。
+  - WebSocket 消息用 Chrome 的 `_webSocketMessages` 读写。`data:` 等不经过网络的地址跳过。实现见 `engine/internal/control/harimport.go`。
 - **对比两条请求：** 默认按含义比，可切换为按行。JSON、表单、参数和头信息按名字对应，字段顺序与排版不算差异；只有纯文本或二进制时只能按行。
   - 数字按原文的值比较，不转成浮点数，免得超长 ID 的差别丢失。同一对象里有重名字段时含义不确定，退回按行。
   - 数组元素优先按 `id`、`key`、`name` 等在两边都不重复的字段对应，找不到再按最长公共序列对应；只有顺序不同时报一处。
@@ -387,6 +392,7 @@ gh attestation verify <下载的文件> -R <用户>/<仓库>
 - gRPC / Protobuf 解析，可导入 `.proto`（已完成）
 - 手机抓包向导（已完成，未在真机上走过）
 - 语义对比（已完成）
+- 打开 HAR 文件（已完成）
 - 可选：只读 MCP（默认关闭、敏感 Header 默认脱敏）；各家大模型的专用解析视图
 
 ## 6. Sprint 0

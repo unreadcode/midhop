@@ -671,5 +671,26 @@
   "addScript": "Script",
   "aboutScript": "Change a request or response with JavaScript",
   "scriptHelp": "A request has method, url, headers and body; a response has status, headers and body. Delete the function you do not need. If the script fails or takes longer than 3 seconds, the message goes on unchanged. Errors and console.log appear in the details of the request.",
-  "scriptLog": "Script log"
+  "scriptLog": "Script log",
+  "importHar": "Open a HAR file",
+  "imported": "{count, plural, =1{1 request added} other{{count} requests added}}",
+  "@imported": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "importedPartly": "{count, plural, =1{1 request added} other{{count} requests added}}, then a problem: {reason}",
+  "@importedPartly": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "reason": {"type": "String"}
+    }
+  },
+  "importFailed": "The file cannot be opened: {reason}",
+  "@importFailed": {
+    "placeholders": {
+      "reason": {"type": "String"}
+    }
+  },
+  "notInFile": "The file does not hold this content."
 }

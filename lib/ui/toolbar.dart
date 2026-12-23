@@ -57,6 +57,12 @@ class Toolbar extends StatelessWidget {
               if (hasFileDialogs) ...[
                 const SizedBox(width: 8),
                 BarButton(
+                  tooltip: '${t.importHar}  ${Command.import.keys}',
+                  icon: CupertinoIcons.square_arrow_down,
+                  onTap: () => unawaited(RequestActions(context, s).import()),
+                ),
+                const SizedBox(width: 8),
+                BarButton(
                   tooltip: t.exportHar,
                   icon: CupertinoIcons.square_arrow_up,
                   onTap: s.total == 0 ? null : () => unawaited(RequestActions(context, s).export()),

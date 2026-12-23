@@ -54,7 +54,9 @@ class EngineClient {
     } on StateError {
       throw const SocketException('the engine is gone'); // closed by the session
     }
-    if (body != null) {
+    if (body is Stream<List<int>>) {
+      await request.addStream(body);
+    } else if (body != null) {
       final bytes = utf8.encode(jsonEncode(body));
       request
         ..contentLength = bytes.length
@@ -205,6 +207,15 @@ class EngineClient {
   Future<void> export(Filter filter, File to, {Iterable<int>? ids}) async {
     final r = await _send('GET', _uri('/har', ids == null ? _query(filter) : {'ids': ids.join(',')}));
     await r.pipe(to.openWrite());
+  }
+
+  /// Adds the requests in a HAR file to the list. Returns how many there were,
+  /// the first of them, and what was wrong with the file after them, if
+  /// anything.
+  Future<(int, int, String)> import(File from) async {
+    await from.length(); // a missing file is found before anything is sent
+    final j = await _json('POST', _uri('/har', {'name': from.uri.pathSegments.last}), from.openRead());
+    return (j['count'] as int, j['first'] as int, j['error'] as String? ?? '');
   }
 
   Future<BodyData> body(int id, {required bool response, required int limit}) async {

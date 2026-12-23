@@ -195,6 +195,13 @@ void main() {
       final har = File('${home.path}/out.har');
       await client.export(Filter(where: [Condition(value: 'mock')]), har);
       expect(((jsonDecode(har.readAsStringSync()) as Map)['log'] as Map)['entries'], hasLength(1));
+      final (added, first, problem) = await client.import(har);
+      expect((added, problem), (1, ''));
+      final imported = await client.record(first);
+      expect((imported.app, imported.method, imported.status), ('tapira (out.har)', 'POST', 201));
+      har.writeAsStringSync('nothing ' * (4 << 20)); // refused long before its end
+      await expectLater(client.import(har), throwsA(isA<EngineError>()));
+      await expectLater(client.import(File('${home.path}/missing.har')), throwsA(isA<FileSystemException>()));
 
       // A fresh certificate is never trusted, so this must change nothing.
       await expectLater(

@@ -567,7 +567,7 @@ func (s *Store) Get(id int64) (r Record, done bool, err error) {
 // Encoding names what was done to a body before it was sent, or returns "".
 func (b *Body) Encoding(header string) string {
 	enc := strings.ToLower(HeaderValue(header, "Content-Encoding"))
-	if enc == "identity" || b.Stored == 0 {
+	if enc == "identity" || b.Stored == 0 || b.Plain {
 		return ""
 	}
 	return enc
