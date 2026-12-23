@@ -19,6 +19,7 @@ import 'copy_button.dart';
 import 'palette.dart';
 import 'segments.dart';
 import 'sheet.dart';
+import 'windows.dart';
 
 enum _Mode { formatted, text, hex }
 
@@ -224,7 +225,7 @@ class _BodyViewState extends State<BodyView> {
 
   bool _key(KeyEvent e) {
     if (Command.of(e) != Command.findInBody) return false;
-    if (_lines == null || !(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    if (_lines == null || !hasKeyboard(context)) return false;
     _find(true);
     return true;
   }

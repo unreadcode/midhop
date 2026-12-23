@@ -3,13 +3,15 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import 'palette.dart';
+import 'windows.dart';
 
 /// Closes the dialog that [context] belongs to, unless it is closing already.
 void closeSheet(BuildContext context) {
   if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.pop(context);
 }
 
-/// A window within the window: title, content, and buttons at the bottom.
+/// The content of a window: a title, something to see, and buttons at the
+/// bottom. Without windows of its own, it is a dialog.
 class Sheet extends StatelessWidget {
   const Sheet({
     super.key,
@@ -22,6 +24,8 @@ class Sheet extends StatelessWidget {
     this.actions = const [],
   });
 
+  static const _bar = 40.0;
+
   final String title;
   final double width, height;
   final Widget child;
@@ -31,9 +35,43 @@ class Sheet extends StatelessWidget {
   final Widget? leading;
   final List<Widget> actions;
 
+  Widget _foot(Palette p) => Container(
+    decoration: BoxDecoration(
+      border: Border(top: BorderSide(color: p.line)),
+    ),
+    padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
+    child: Row(
+      children: [
+        ?leading,
+        if (leading != null) const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            error,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Type.small.copyWith(color: p.danger),
+          ),
+        ),
+        for (final a in actions) Padding(padding: const EdgeInsets.only(left: 8), child: a),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context), t = AppLocalizations.of(context);
+    final foot = leading != null || actions.isNotEmpty || error.isNotEmpty;
+    if (SheetWindow.of(context) case final window?) {
+      window.describe(title, p.band, Size(width, height - _bar));
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Divider(height: 1, thickness: 1, color: p.line),
+          Expanded(child: child),
+          if (foot) _foot(p),
+        ],
+      );
+    }
     return Dialog(
       insetPadding: const EdgeInsets.all(24),
       clipBehavior: Clip.antiAlias,
@@ -44,7 +82,7 @@ class Sheet extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Container(
-              height: 40,
+              height: _bar,
               padding: const EdgeInsets.only(left: 20, right: 8),
               decoration: BoxDecoration(
                 color: p.band,
@@ -62,28 +100,7 @@ class Sheet extends StatelessWidget {
               ),
             ),
             Expanded(child: child),
-            if (leading != null || actions.isNotEmpty || error.isNotEmpty)
-              Container(
-                decoration: BoxDecoration(
-                  border: Border(top: BorderSide(color: p.line)),
-                ),
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
-                child: Row(
-                  children: [
-                    ?leading,
-                    if (leading != null) const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        error,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Type.small.copyWith(color: p.danger),
-                      ),
-                    ),
-                    for (final a in actions) Padding(padding: const EdgeInsets.only(left: 8), child: a),
-                  ],
-                ),
-              ),
+            if (foot) _foot(p),
           ],
         ),
       ),

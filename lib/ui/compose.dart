@@ -15,6 +15,7 @@ import '../l10n/app_localizations.dart';
 import 'favorites.dart';
 import 'palette.dart';
 import 'sheet.dart';
+import 'windows.dart';
 
 /// Opens an empty request, or one to change and send again: [from] is captured,
 /// [saved] is in the file [source]. Returns whether it was sent.
@@ -26,9 +27,9 @@ Future<bool> compose(
   HttpSource? source,
   Saved? saved,
 }) async =>
-    await showDialog<bool>(
-      context: context,
-      barrierDismissible: false, // what was typed would be gone
+    await showSheet<bool>(
+      context,
+      dismissible: false, // what was typed would be gone
       builder: (_) => _Compose(session: session, from: from, body: body, source: source, saved: saved),
     ) ??
     false;

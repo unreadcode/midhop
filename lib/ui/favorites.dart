@@ -13,10 +13,12 @@ import 'method_tag.dart';
 import 'palette.dart';
 import 'sheet.dart';
 import 'window.dart';
+import 'windows.dart';
 
 /// The requests that the user keeps, in a file of the app and in others.
-Future<void> showFavorites(BuildContext context, EngineSession session) => showDialog<void>(
-  context: context,
+Future<void> showFavorites(BuildContext context, EngineSession session) => showSheet<void>(
+  context,
+  kind: 'favorites',
   builder: (_) => _Favorites(session: session),
 );
 

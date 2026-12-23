@@ -28,6 +28,7 @@ import 'panel.dart';
 import 'segments.dart';
 import 'settings.dart';
 import 'window.dart';
+import 'windows.dart';
 
 enum _Tab { overview, raw, headers, query, body, messages }
 
@@ -67,7 +68,7 @@ class _DetailPaneState extends State<DetailPane> {
 
   bool _key(KeyEvent e) {
     final i = tabOf(e);
-    if (i == null || i >= _tabs.length || !(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    if (i == null || i >= _tabs.length || !hasKeyboard(context)) return false;
     if (_tabs[i] case (final tab, final response)) _show(tab, response: response);
     return true;
   }

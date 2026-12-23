@@ -14,10 +14,12 @@ import 'choice.dart';
 import 'copy_button.dart';
 import 'palette.dart';
 import 'sheet.dart';
+import 'windows.dart';
 
 /// Leads a phone or tablet through its proxy and the certificate.
-Future<void> showPhone(BuildContext context, EngineSession session) => showDialog<void>(
-  context: context,
+Future<void> showPhone(BuildContext context, EngineSession session) => showSheet<void>(
+  context,
+  kind: 'phone',
   builder: (_) => _Phone(session: session),
 );
 

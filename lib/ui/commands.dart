@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../l10n/app_localizations.dart';
 import 'palette.dart';
 import 'sheet.dart';
+import 'windows.dart';
 
 /// Everything that has a key. The keys, the menus and the help all come from
 /// here, so that they agree.
@@ -87,8 +88,9 @@ String _name(AppLocalizations t, Command c) => switch (c) {
   Command.help => t.shortcuts,
 };
 
-Future<void> showShortcuts(BuildContext context) => showDialog<void>(
-  context: context,
+Future<void> showShortcuts(BuildContext context) => showSheet<void>(
+  context,
+  kind: 'shortcuts',
   builder: (context) {
     final t = AppLocalizations.of(context), p = Palette.of(context);
     final mac = Command._mac;

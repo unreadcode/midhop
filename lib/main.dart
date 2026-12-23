@@ -9,11 +9,14 @@ import 'l10n/app_localizations.dart';
 import 'ui/home.dart';
 import 'ui/palette.dart';
 import 'ui/window.dart';
+import 'ui/windows.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final launcher = EngineLauncher();
-  runApp(TapiraApp(session: EngineSession(launcher)..capturing = !launcher.trial));
+  final app = TapiraApp(session: EngineSession(launcher)..capturing = !launcher.trial);
+  await Windows.instance.start();
+  Windows.instance.available ? runWidget(app) : runApp(app);
 }
 
 class TapiraApp extends StatefulWidget {
@@ -57,7 +60,12 @@ class _TapiraAppState extends State<TapiraApp> {
   }
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
+  Widget build(BuildContext context) {
+    final home = Home(session: widget.session);
+    return Windows.instance.available ? WindowsView(home: home, app: _app) : _app(home);
+  }
+
+  Widget _app(Widget home) => ValueListenableBuilder(
     valueListenable: widget.session.prefs.appearance,
     builder: (_, look, home) => MaterialApp(
       title: 'Tapira',
@@ -74,6 +82,6 @@ class _TapiraAppState extends State<TapiraApp> {
       supportedLocales: AppLocalizations.supportedLocales,
       home: home,
     ),
-    child: Home(session: widget.session),
+    child: home,
   );
 }

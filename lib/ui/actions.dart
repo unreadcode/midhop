@@ -17,6 +17,7 @@ import 'compare.dart';
 import 'compose.dart';
 import 'favorites.dart';
 import 'rules.dart';
+import 'settings.dart';
 import 'window.dart';
 
 /// A captured request as a command.
@@ -168,6 +169,7 @@ class RequestActions {
   Future<void> dontDecrypt(String host) => _try((client) async {
     final s = await client.settings();
     await client.saveSettings(s.copyWith(passthrough: [...s.passthrough, if (!s.passthrough.contains(host)) host]));
+    passthroughAdded(host);
     say(_t.willNotDecrypt(host));
   });
 

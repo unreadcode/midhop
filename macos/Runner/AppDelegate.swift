@@ -9,8 +9,9 @@ class AppDelegate: FlutterAppDelegate {
   }
 
   override func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-    if !flag {
-      mainFlutterWindow?.makeKeyAndOrderFront(self)
+    // The flag counts the other windows, too.
+    if let main = mainFlutterWindow, !main.isVisible, !main.isMiniaturized {
+      main.makeKeyAndOrderFront(self)
     }
     return true
   }

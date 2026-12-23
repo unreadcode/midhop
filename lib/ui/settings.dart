@@ -16,6 +16,7 @@ import 'palette.dart';
 import 'segments.dart';
 import 'sheet.dart';
 import 'window.dart';
+import 'windows.dart';
 
 enum SettingsPart { protos, certificate }
 
@@ -32,9 +33,11 @@ Future<void> showSettings(
   try {
     final (settings, certificate) = await (client.settings(), client.certificate()).wait;
     if (!context.mounted) return;
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
+    _SettingsSheetState._shown?._goTo(at, clientCertFor);
+    await showSheet<void>(
+      context,
+      kind: 'settings',
+      dismissible: false,
       builder: (_) => SettingsSheet(
         session: session,
         settings: settings,
@@ -48,6 +51,10 @@ Future<void> showSettings(
     // The session reports a lost engine.
   }
 }
+
+/// Tells settings that are being edited what was changed elsewhere, so that
+/// saving them does not undo it.
+void passthroughAdded(String host) => _SettingsSheetState._shown?._addHost(host);
 
 class SettingsSheet extends StatefulWidget {
   const SettingsSheet({
@@ -109,12 +116,32 @@ class _SettingsSheetState extends State<SettingsSheet> {
   @override
   void initState() {
     super.initState();
-    if (widget.clientCertFor.isNotEmpty) {
-      _certs.add(_CertFields(ClientCert(host: widget.clientCertFor)));
+    _shown = this;
+    widget.session.addListener(_follow);
+    if (_protos.text.isNotEmpty) _checkProtos(); // they may have changed since
+    _goTo(widget.at, widget.clientCertFor);
+  }
+
+  /// The one on screen. There is at most one.
+  static _SettingsSheetState? _shown;
+
+  /// The certificate can be trusted from the main window, too.
+  void _follow() {
+    final now = widget.session.certificate;
+    if (now != null && !_busy && now.trusted != _certificate.trusted) setState(() => _certificate = now);
+  }
+
+  void _addHost(String host) {
+    final lines = const LineSplitter().convert(_hosts.text);
+    if (!lines.contains(host)) _hosts.text = [...lines, host].join('\n');
+  }
+
+  void _goTo(SettingsPart? at, String clientCertFor) {
+    if (clientCertFor.isNotEmpty) {
+      setState(() => _certs.add(_CertFields(ClientCert(host: clientCertFor))));
       WidgetsBinding.instance.addPostFrameCallback((_) => _showNew());
     }
-    if (_protos.text.isNotEmpty) _checkProtos(); // they may have changed since
-    switch (widget.at) {
+    switch (at) {
       case SettingsPart.certificate: // the last part
         WidgetsBinding.instance.addPostFrameCallback((_) => _scroll.jumpTo(_scroll.position.maxScrollExtent));
       case SettingsPart.protos:
@@ -127,6 +154,8 @@ class _SettingsSheetState extends State<SettingsSheet> {
 
   @override
   void dispose() {
+    if (_shown == this) _shown = null;
+    widget.session.removeListener(_follow);
     _scroll.dispose();
     _address.dispose();
     _hosts.dispose();
@@ -214,6 +243,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
     }
     final now = await widget.session.connected.certificate();
     if (mounted) setState(() => _certificate = now);
+    await widget.session.loadCertificate();
   });
 
   @override

@@ -12,12 +12,14 @@ import '../l10n/app_localizations.dart';
 import 'compose.dart';
 import 'palette.dart';
 import 'sheet.dart';
+import 'windows.dart';
 
 /// Shows the messages that wait at a breakpoint, one after the other, until
 /// none is left.
-Future<void> showHeld(BuildContext context, EngineSession session) => showDialog<void>(
-  context: context,
-  barrierDismissible: false,
+Future<void> showHeld(BuildContext context, EngineSession session) => showSheet<void>(
+  context,
+  kind: 'held',
+  dismissible: false,
   builder: (_) => _Breakpoint(session: session),
 );
 

@@ -6,9 +6,12 @@ import FlutterMacOS
 class MainFlutterWindow: NSWindow {
   private static let barHeight: CGFloat = 42  // Sizes.toolbar in lib/ui/palette.dart
   private static let lightsLeft: CGFloat = 15
+  private var others: SheetWindows?
 
   override func awakeFromNib() {
-    let flutterViewController = FlutterViewController()
+    let engine = SheetWindows.makeEngine()
+    let flutterViewController =
+      engine.map { FlutterViewController(engine: $0, nibName: nil, bundle: nil) } ?? FlutterViewController()
     self.styleMask.insert(.fullSizeContentView)
     self.titlebarAppearsTransparent = true
     self.titleVisibility = .hidden
@@ -20,6 +23,7 @@ class MainFlutterWindow: NSWindow {
     self.setFrameAutosaveName("Main")
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    if engine != nil { others = SheetWindows(main: self, controller: flutterViewController) }
     let channel = FlutterMethodChannel(
       name: "tapira/window", binaryMessenger: flutterViewController.engine.binaryMessenger)
     channel.setMethodCallHandler { [weak self] call, result in
@@ -82,7 +86,8 @@ class MainFlutterWindow: NSWindow {
   }
 
   private func ask(_ panel: NSSavePanel, _ result: @escaping FlutterResult) {
-    panel.beginSheetModal(for: self) { answer in
+    // In front of the window that asks.
+    panel.beginSheetModal(for: NSApp.keyWindow ?? self) { answer in
       result(answer == .OK ? panel.url?.path : nil)
     }
   }

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tapira/engine/models.dart';
+import 'package:tapira/ui/settings.dart';
 import 'package:tapira/ui/sheet.dart';
 
 import 'fakes.dart';
@@ -274,6 +275,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(s.fake.settingsNow.passthrough, contains('pinned.example.com'));
     expect(s.fake.settingsNow.keepSession, isTrue);
+  });
+
+  testWidgets('saving settings keeps a host that was added meanwhile', (tester) async {
+    final s = await open(tester, 1);
+    await tester.tap(tip('Settings'));
+    await tester.pumpAndSettle();
+    passthroughAdded('late.example.com');
+    passthroughAdded('bank.example.com');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(s.fake.settingsNow.passthrough, ['bank.example.com', 'late.example.com']);
+    passthroughAdded('after.example.com'); // nobody is there to be told
   });
 
   testWidgets('a host that asks for a client certificate can be given one', (tester) async {

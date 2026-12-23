@@ -25,6 +25,7 @@ import 'settings.dart';
 import 'sidebar.dart';
 import 'toolbar.dart';
 import 'window.dart';
+import 'windows.dart';
 
 class Home extends StatefulWidget {
   const Home({super.key, required this.session});
@@ -45,6 +46,7 @@ class _HomeState extends State<Home> {
     HardwareKeyboard.instance.addHandler(_key);
     widget.session.addListener(_openHeld);
     FocusManager.instance.addListener(_keepFocus);
+    Windows.instance.key.addListener(_switched);
   }
 
   @override
@@ -52,6 +54,7 @@ class _HomeState extends State<Home> {
     HardwareKeyboard.instance.removeHandler(_key);
     widget.session.removeListener(_openHeld);
     FocusManager.instance.removeListener(_keepFocus);
+    Windows.instance.key.removeListener(_switched);
     _query.dispose();
     _focus.dispose();
     widget.session.prefs.saveNow();
@@ -60,10 +63,8 @@ class _HomeState extends State<Home> {
 
   /// A click that leaves nothing with the focus gives it to the list, so that
   /// the arrow keys always work.
-  void _keepFocus() {
-    if (!mounted || FocusManager.instance.primaryFocus is! FocusScopeNode) return;
-    if ((ModalRoute.of(context)?.isCurrent ?? true) && _focus.context != null) _focus.requestFocus();
-  }
+  void _keepFocus() => keepFocus(_focus);
+  void _switched() => keepFocus(_focus, switched: true);
 
   void _toggleFilter() {
     final open = !widget.session.filtering;
@@ -90,13 +91,13 @@ class _HomeState extends State<Home> {
     if (widget.session.phase != Phase.ready) _seenHeld = 0; // IDs start over
     if (last <= _seenHeld || !mounted) return;
     _seenHeld = last;
-    if (ModalRoute.of(context)?.isCurrent ?? true) unawaited(showHeld(context, widget.session));
+    if (hasKeyboard(context)) unawaited(showHeld(context, widget.session));
   }
 
   bool _key(KeyEvent e) {
     final s = widget.session, command = Command.of(e);
     // A dialog on top has the keyboard to itself.
-    if (command == null || s.phase != Phase.ready || !(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    if (command == null || s.phase != Phase.ready || !hasKeyboard(context)) return false;
     final ids = s.picked, id = s.selected, a = RequestActions(context, s);
     switch (command) {
       case Command.filter:

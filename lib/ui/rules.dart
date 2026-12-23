@@ -12,6 +12,7 @@ import '../l10n/app_localizations.dart';
 import 'palette.dart';
 import 'segments.dart';
 import 'sheet.dart';
+import 'windows.dart';
 import 'window.dart';
 
 String ruleName(AppLocalizations t, RuleKind k) => switch (k) {
@@ -57,9 +58,11 @@ Future<void> showRules(BuildContext context, EngineSession session, {Rule? add})
   try {
     final rules = await client.rules();
     if (!context.mounted) return;
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
+    if (add != null) _RulesSheetState._shown?._add(add); // joins those being edited
+    await showSheet<void>(
+      context,
+      kind: 'rules',
+      dismissible: false,
       builder: (_) => RulesSheet(
         rules: [...rules, ?add],
         start: add == null ? 0 : rules.length,
@@ -88,6 +91,21 @@ class _RulesSheetState extends State<RulesSheet> {
   String _error = '';
 
   bool _busy = false;
+
+  /// The one on screen. There is at most one.
+  static _RulesSheetState? _shown;
+
+  @override
+  void initState() {
+    super.initState();
+    _shown = this;
+  }
+
+  @override
+  void dispose() {
+    if (_shown == this) _shown = null;
+    super.dispose();
+  }
 
   Future<void> _save() async {
     final gone = AppLocalizations.of(context).goneNow;

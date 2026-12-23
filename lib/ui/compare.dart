@@ -15,6 +15,7 @@ import '../l10n/app_localizations.dart';
 import 'palette.dart';
 import 'segments.dart';
 import 'sheet.dart';
+import 'windows.dart';
 
 /// One of two requests to compare, as lines of text.
 class Side {
@@ -161,8 +162,8 @@ List<_Part> _compare((_Input, _Input) sides) {
 Future<void> showCompare(BuildContext context, Prefs prefs, Side a, Side b) async {
   final parts = await compute(_compare, (_Input(a), _Input(b)));
   if (!context.mounted) return;
-  await showDialog<void>(
-    context: context,
+  await showSheet<void>(
+    context,
     builder: (_) => _Compare(prefs: prefs, a: a.detail, b: b.detail, parts: parts, cut: a.cut || b.cut),
   );
 }
