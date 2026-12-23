@@ -294,10 +294,12 @@ class _Notice extends StatelessWidget {
     final p = Palette.of(context);
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-      padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+      padding: const EdgeInsets.fromLTRB(14, 4, 8, 4),
       constraints: const BoxConstraints(minHeight: 36),
-      decoration: BoxDecoration(color: p.warning.withValues(alpha: .12), borderRadius: Sizes.radius),
+      decoration: BoxDecoration(
+        color: p.warning.withValues(alpha: .14),
+        border: Border(bottom: BorderSide(color: p.line)),
+      ),
       child: Row(
         children: [
           Icon(CupertinoIcons.exclamationmark_triangle, size: 14, color: p.warning),

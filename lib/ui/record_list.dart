@@ -346,6 +346,10 @@ class _Footer extends StatelessWidget {
     return Container(
       height: Sizes.footer,
       padding: const EdgeInsets.only(left: 14, right: 6),
+      decoration: BoxDecoration(
+        color: p.chrome,
+        border: Border(top: BorderSide(color: p.line)),
+      ),
       child: Row(
         children: [
           Expanded(
@@ -470,7 +474,11 @@ class _Header extends StatelessWidget {
 
     return Container(
       height: Sizes.header,
-      margin: const EdgeInsets.symmetric(horizontal: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(
+        color: p.band,
+        border: Border(bottom: BorderSide(color: p.line)),
+      ),
       child: _Cells(
         columns: columns,
         status: label(t.status, 'status'),

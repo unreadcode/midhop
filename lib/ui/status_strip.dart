@@ -130,7 +130,7 @@ class _StatusStripState extends State<StatusStrip> {
     return Container(
       height: _height,
       padding: const EdgeInsets.symmetric(horizontal: 4),
-      decoration: BoxDecoration(color: p.chrome, borderRadius: Sizes.radius),
+      decoration: BoxDecoration(color: p.sheet, borderRadius: Sizes.radius),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

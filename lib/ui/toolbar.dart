@@ -83,7 +83,7 @@ class Toolbar extends StatelessWidget {
                     tooltip:
                         '${t.filterKey}${s.filter.where.isEmpty ? '' : ' (${s.filter.where.length})'}'
                         '  ${Command.filter.keys}',
-                    style: s.filtering ? IconButton.styleFrom(backgroundColor: p.chrome) : null,
+                    style: s.filtering ? IconButton.styleFrom(backgroundColor: p.sheet) : null,
                     icon: Icon(
                       CupertinoIcons.search,
                       size: 16,
@@ -117,38 +117,44 @@ class Toolbar extends StatelessWidget {
         ),
       ),
     );
-    return Column(
-      children: [
-        actions,
-        Padding(
-          padding: const EdgeInsets.fromLTRB(Sizes.gap, 0, Sizes.gap, 8),
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final kinds = Segments(
-                quiet: true,
-                options: [('', t.all), ('json', t.json), ('stream', t.streams), ('error', t.errors)],
-                selected: s.filter.only,
-                onSelect: (only) => s.setFilter(s.filter.copyWith(only: only)),
-              );
-              if (!s.filtering) return Align(alignment: Alignment.centerLeft, child: kinds);
-              final form = FilterForm(session: s, focus: query, onDone: onQueryDone);
-              return box.maxWidth < _roomForText
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [kinds, const SizedBox(height: 4), form],
-                    )
-                  : Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        kinds,
-                        const SizedBox(width: Sizes.gap),
-                        Expanded(child: form),
-                      ],
-                    );
-            },
+    return Container(
+      decoration: BoxDecoration(
+        color: p.chrome,
+        border: Border(bottom: BorderSide(color: p.line)),
+      ),
+      child: Column(
+        children: [
+          actions,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Sizes.gap, 0, Sizes.gap, 8),
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final kinds = Segments(
+                  quiet: true,
+                  options: [('', t.all), ('json', t.json), ('stream', t.streams), ('error', t.errors)],
+                  selected: s.filter.only,
+                  onSelect: (only) => s.setFilter(s.filter.copyWith(only: only)),
+                );
+                if (!s.filtering) return Align(alignment: Alignment.centerLeft, child: kinds);
+                final form = FilterForm(session: s, focus: query, onDone: onQueryDone);
+                return box.maxWidth < _roomForText
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [kinds, const SizedBox(height: 4), form],
+                      )
+                    : Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          kinds,
+                          const SizedBox(width: Sizes.gap),
+                          Expanded(child: form),
+                        ],
+                      );
+              },
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 

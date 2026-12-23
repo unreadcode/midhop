@@ -280,7 +280,7 @@ class _LineState extends State<_Line> {
             const SizedBox(width: 6),
             Expanded(
               child: DecoratedBox(
-                decoration: BoxDecoration(color: p.chrome, borderRadius: Sizes.radius),
+                decoration: BoxDecoration(color: p.sheet, borderRadius: Sizes.radius),
                 child: Opacity(
                   opacity: c.on ? 1 : .55,
                   child: Row(

@@ -92,7 +92,7 @@ void main() {
         p.codeText,
         p.codeValue,
       ]) {
-        for (final on in [p.chrome, p.sheet, p.selection]) {
+        for (final on in [p.chrome, p.band, p.sheet, p.selection]) {
           expect(contrast(text, on), greaterThanOrEqualTo(4.5), reason: '$text on $on');
         }
       }

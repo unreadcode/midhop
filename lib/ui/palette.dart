@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 class Palette extends ThemeExtension<Palette> {
   const Palette({
     required this.chrome,
+    required this.band,
     required this.sheet,
     required this.ink,
     required this.faint,
@@ -30,19 +31,21 @@ class Palette extends ThemeExtension<Palette> {
     required this.onExecutable,
   });
 
-  // Every text colour reaches a contrast of 4.5 on chrome, sheet and selection.
+  // Every text colour reaches a contrast of 4.5 on chrome, band, sheet and
+  // selection.
   static const light = Palette(
-    chrome: Color(0xFFF0F0F2),
+    chrome: Color(0xFFE8E8EC),
+    band: Color(0xFFF4F4F6),
     sheet: Color(0xFFFFFFFF),
     ink: Color(0xFF1D1D1F),
     faint: Color(0xFF62626A),
-    line: Color(0xFFDCDCE0),
+    line: Color(0xFFCDCDD3),
     raised: Color(0xFFFFFFFF),
     hover: Color(0x0A000000),
     accent: Color(0xFF0A60D0),
     onAccent: Color(0xFFFFFFFF),
-    selection: Color(0xFFE3EDFC),
-    success: Color(0xFF1B7A3D),
+    selection: Color(0xFFD8E7FC),
+    success: Color(0xFF16703A),
     warning: Color(0xFF8F5600),
     danger: Color(0xFFC4281C),
     codeName: Color(0xFF7A3E9D),
@@ -59,11 +62,12 @@ class Palette extends ThemeExtension<Palette> {
 
   // Greys rather than black.
   static const dark = Palette(
-    chrome: Color(0xFF35363A),
-    sheet: Color(0xFF2D2E31),
+    chrome: Color(0xFF3C3D42),
+    band: Color(0xFF323337),
+    sheet: Color(0xFF28292C),
     ink: Color(0xFFF2F2F4),
     faint: Color(0xFFB4B5BC),
-    line: Color(0xFF46474C),
+    line: Color(0xFF54555C),
     raised: Color(0xFF6A6B73),
     hover: Color(0x0DFFFFFF),
     accent: Color(0xFF7DB8FF),
@@ -84,10 +88,13 @@ class Palette extends ThemeExtension<Palette> {
     onExecutable: Color(0xFFE6E6EA),
   );
 
-  /// The surface of the sidebar, and of the filter field.
+  /// The frame around the content: the sidebar, the toolbar and the footer.
   final Color chrome;
 
-  /// The surface of everything else.
+  /// What heads the content: the headings of the list and the top of the detail.
+  final Color band;
+
+  /// The content itself, and the fields in the frame.
   final Color sheet;
 
   /// The selected one of several segments. Always lighter than [line] around it.

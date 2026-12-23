@@ -228,7 +228,9 @@ class _DetailPaneState extends State<DetailPane> {
               ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: max(box.maxHeight * (low ? .3 : .7), 0)),
                 child: SingleChildScrollView(
-                  child: Padding(
+                  child: Container(
+                    width: double.infinity,
+                    color: p.band,
                     padding: const EdgeInsets.fromLTRB(16, 10, 10, 12),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -363,6 +365,7 @@ class _DetailPaneState extends State<DetailPane> {
                   width: double.infinity,
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                   decoration: BoxDecoration(
+                    color: p.band,
                     border: Border(bottom: BorderSide(color: p.line)),
                   ),
                   child: Align(
