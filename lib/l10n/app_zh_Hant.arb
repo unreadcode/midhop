@@ -314,5 +314,16 @@
   "certSerial": "序號",
   "certAlgorithm": "簽章演算法",
   "wrapLines": "自動換行",
-  "saveAs": "儲存到檔案…"
+  "saveAs": "儲存到檔案…",
+  "clientCert": "用戶端憑證",
+  "clientCertMissing": "伺服器要求，未提供",
+  "clientCertAsked": "{host} 要求用戶端憑證，目前沒有為它設定。",
+  "clientCerts": "用戶端憑證",
+  "clientCertsHelp": "用於需要驗證用戶端身分的伺服器（mTLS）。經過 Tapira 的所有程式和裝置都會用它。需要不帶密碼的 PEM 檔案，只記錄路徑；檔案更換後請重新儲存。",
+  "clientCertHost": "網域（包含子網域）",
+  "clientCertFile": "憑證檔案",
+  "clientKeyFile": "私密金鑰檔案",
+  "clientKeyInCert": "憑證檔案已包含私密金鑰時留空",
+  "addClientCert": "新增用戶端憑證",
+  "removeClientCert": "移除這個用戶端憑證"
 }

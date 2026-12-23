@@ -145,9 +145,7 @@ class RequestActions {
 
   Future<void> dontDecrypt(String host) => _try((client) async {
     final s = await client.settings();
-    await client.saveSettings(
-      Settings(upstream: s.upstream, passthrough: [...s.passthrough, if (!s.passthrough.contains(host)) host]),
-    );
+    await client.saveSettings(s.copyWith(passthrough: [...s.passthrough, if (!s.passthrough.contains(host)) host]));
     say(_t.willNotDecrypt(host));
   });
 

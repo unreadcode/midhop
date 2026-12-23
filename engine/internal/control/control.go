@@ -22,7 +22,7 @@ import (
 )
 
 // Protocol is raised when a change would confuse an older UI.
-const Protocol = 9
+const Protocol = 10
 
 // Path returns the socket file.
 func Path(dir string) string { return filepath.Join(dir, "control.sock") }
@@ -74,6 +74,8 @@ type Holds interface {
 type Settings struct {
 	Upstream    string   `json:"upstream"`    // "auto", "direct" or a URL
 	Passthrough []string `json:"passthrough"` // hosts that are not decrypted
+
+	ClientCerts []engine.ClientCert `json:"client_certs"` // for servers that ask who the client is
 }
 
 // Certificate describes the root that signs for every captured host.

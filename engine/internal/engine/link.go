@@ -80,6 +80,7 @@ func (e *Engine) noteServer(tx *capture.Tx, l *capture.Link, addr string, c net.
 			both = *l.TLS
 		}
 		both.Version, both.Cipher, both.Proto = tls.VersionName(st.Version), tls.CipherSuiteName(st.CipherSuite), st.NegotiatedProtocol
+		both.Asked, both.Sent = identified(t)
 		if len(st.PeerCertificates) > 0 {
 			both.Cert = describe(st.PeerCertificates[0])
 		}

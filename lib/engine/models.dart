@@ -219,17 +219,44 @@ class Rule {
 }
 
 class Settings {
-  Settings({required this.upstream, required this.passthrough});
+  Settings({required this.upstream, required this.passthrough, this.clientCerts = const []});
 
   Settings.fromJson(Map<String, dynamic> j)
     : upstream = j['upstream'] as String,
-      passthrough = (j['passthrough'] as List? ?? const []).cast<String>();
+      passthrough = (j['passthrough'] as List? ?? const []).cast<String>(),
+      clientCerts = [
+        for (final c in j['client_certs'] as List? ?? const []) ClientCert.fromJson(c as Map<String, dynamic>),
+      ];
 
   /// "auto", "direct" or an address.
   final String upstream;
   final List<String> passthrough;
 
-  Map<String, dynamic> toJson() => {'upstream': upstream, 'passthrough': passthrough};
+  /// For servers that ask who the client is.
+  final List<ClientCert> clientCerts;
+
+  Settings copyWith({List<String>? passthrough}) =>
+      Settings(upstream: upstream, passthrough: passthrough ?? this.passthrough, clientCerts: clientCerts);
+
+  Map<String, dynamic> toJson() => {'upstream': upstream, 'passthrough': passthrough, 'client_certs': clientCerts};
+}
+
+/// What the engine shows to [host] and its subdomains. Only the paths are
+/// kept, not the key.
+class ClientCert {
+  ClientCert({this.host = '', this.cert = '', this.key = ''});
+
+  ClientCert.fromJson(Map<String, dynamic> j)
+    : host = j['host'] as String,
+      cert = j['cert'] as String,
+      key = j['key'] as String? ?? '';
+
+  final String host, cert;
+
+  /// Empty if [cert] holds the key, too.
+  final String key;
+
+  Map<String, dynamic> toJson() => {'host': host, 'cert': cert, 'key': key};
 }
 
 class Certificate {
@@ -340,6 +367,8 @@ class Tls {
       version = j['version'] as String? ?? '',
       cipher = j['cipher'] as String? ?? '',
       proto = j['proto'] as String? ?? '',
+      asked = j['asked'] as bool? ?? false,
+      sent = j['sent'] as String? ?? '',
       cert = j['cert'] == null ? null : Cert.fromJson(j['cert'] as Map<String, dynamic>);
 
   /// What the client offered.
@@ -350,6 +379,11 @@ class Tls {
   final String clientVersion, clientCipher;
   final String version, cipher, proto;
   final Cert? cert;
+
+  /// Whether the server asked for a client certificate, and the subject of
+  /// the one it got.
+  final bool asked;
+  final String sent;
 }
 
 /// The certificate of the server.

@@ -100,6 +100,7 @@ func main() {
 type options struct {
 	listen, upstream, upstreamCA, passthrough string
 	lan, system, managed                      bool
+	clientCerts                               []engine.ClientCert
 }
 
 func parse(name string, args []string, defaults control.Settings) (options, []string, error) {
@@ -113,6 +114,11 @@ func parse(name string, args []string, defaults control.Settings) (options, []st
 	fs.StringVar(&o.upstream, "upstream", defaults.Upstream, "auto, direct, http://host:port or socks5://host:port")
 	fs.StringVar(&o.upstreamCA, "upstream-ca", "", "PEM file with extra roots for servers")
 	fs.StringVar(&o.passthrough, "passthrough", strings.Join(defaults.Passthrough, ","), "comma-separated hosts to tunnel without decrypting")
+	fs.Func("client-cert", "host=cert.pem[,key.pem] to show when that server asks for a client certificate; may be repeated", func(v string) error {
+		c, err := parseClientCert(v)
+		o.clientCerts = append(o.clientCerts, c)
+		return err
+	})
 	fs.BoolVar(&o.lan, "lan", false, "allow listening on a non-loopback address")
 	if name == "serve" {
 		fs.BoolVar(&o.system, "system-proxy", false, "take over the system proxy while running")
@@ -120,6 +126,9 @@ func parse(name string, args []string, defaults control.Settings) (options, []st
 	}
 	if err := fs.Parse(args); err != nil {
 		return o, nil, err
+	}
+	if o.clientCerts == nil {
+		o.clientCerts = defaults.ClientCerts
 	}
 	h, _, ok := strings.Cut(o.listen, ":")
 	if !ok || (!o.lan && !dial.IsLoopback(h)) {
@@ -170,6 +179,13 @@ func start(o options, dir string, cur sysproxy.State) (*engine.Engine, error) {
 	if err != nil {
 		return nil, err
 	}
+	for _, c := range o.clientCerts {
+		if err := c.Check(); err != nil && !o.managed {
+			return nil, err
+		} else if err != nil {
+			fmt.Fprintln(os.Stderr, "tapira:", err)
+		}
+	}
 	store, err := openStore(filepath.Join(dir, "sessions"), o.managed)
 	if err != nil {
 		return nil, err
@@ -179,6 +195,7 @@ func start(o options, dir string, cur sysproxy.State) (*engine.Engine, error) {
 		Passthrough: strings.FieldsFunc(o.passthrough, func(r rune) bool { return r == ',' }),
 		Log:         log.New(os.Stderr, "tapira: ", log.Ltime),
 	}
+	_ = e.SetClientCerts(o.clientCerts) // reported above
 	if err := listen(e, o); err != nil {
 		store.Close()
 		return nil, err

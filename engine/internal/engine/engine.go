@@ -66,7 +66,8 @@ type Engine struct {
 	holds holds
 	procs proc.Finder
 
-	pass atomic.Pointer[[]string] // replaces Passthrough
+	pass  atomic.Pointer[[]string] // replaces Passthrough
+	certs atomic.Pointer[[]loadedCert]
 
 	sharing sync.Mutex // one call of Share at a time
 
@@ -532,6 +533,7 @@ func (s *session) intercept(up net.Conn, upErr error, host, addr string) {
 		}
 		if up != nil {
 			upTLS, upErr = s.e.handshake(up, name, alpn)
+			s.link.TLS.Asked, s.link.TLS.Sent = identified(upTLS)
 		}
 		leaf, err := s.e.CA.Leaf(name)
 		if err != nil {
@@ -595,7 +597,8 @@ func (s *session) intercept(up net.Conn, upErr error, host, addr string) {
 
 func (e *Engine) handshake(c net.Conn, name string, alpn []string) (*tls.Conn, error) {
 	hc := &helloConn{Conn: c, g: &e.loop}
-	t := tls.Client(hc, &tls.Config{ServerName: name, NextProtos: alpn, RootCAs: e.Roots})
+	t := tls.Client(hc, &tls.Config{ServerName: name, NextProtos: alpn, RootCAs: e.Roots,
+		GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return e.identify(hc, name) }})
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	err := t.HandshakeContext(ctx)
@@ -604,6 +607,8 @@ func (e *Engine) handshake(c net.Conn, name string, alpn []string) (*tls.Conn, e
 	}
 	if err != nil && e.loop.wasHit(hc.hit) {
 		err = ErrLoop
+	} else if err != nil && hc.asked && hc.sent == "" {
+		err = fmt.Errorf("%w (the server asks for a client certificate)", err)
 	}
 	return t, err
 }

@@ -12,6 +12,7 @@ What it does:
 - Edits and sends requests again; reads and writes curl commands
 - Filters with a form: pick a field, a comparison (contains, equals, wildcard, regular expression…) and a value, also for headers and content
 - Marks, sorts and compares requests
+- Shows a client certificate to servers that ask for one (mTLS)
 - Changes traffic by rule: answers from a local file, sends elsewhere, blocks, slows down, edits headers and content, or stops at a breakpoint
 
 ```bash

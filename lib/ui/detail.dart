@@ -25,6 +25,7 @@ import 'overview.dart';
 import 'palette.dart';
 import 'panel.dart';
 import 'segments.dart';
+import 'settings.dart';
 import 'window.dart';
 
 enum _Tab { overview, raw, headers, query, body, messages }
@@ -154,6 +155,16 @@ class _DetailPaneState extends State<DetailPane> {
   String? _refusedHost(Detail d) {
     if (d.kind != 'event' || !d.error.contains('--passthrough')) return null;
     final host = Uri.tryParse(d.url)?.host ?? '';
+    return host.isEmpty ? null : host;
+  }
+
+  /// The host that asked for a client certificate, got none, and turned the
+  /// request down, as far as one can tell. Many ask but do not insist.
+  String? _askingHost(Detail d) {
+    final tls = d.link?.tls;
+    if (tls == null || !tls.asked || tls.sent.isNotEmpty) return null;
+    if (d.error.isEmpty && !const {400, 401, 403, 495, 496}.contains(d.status)) return null;
+    final host = Uri.tryParse(d.sentTo.isEmpty ? d.url : d.sentTo)?.host ?? '';
     return host.isEmpty ? null : host;
   }
 
@@ -325,6 +336,15 @@ class _DetailPaneState extends State<DetailPane> {
                 child: Text(t.dontDecrypt(host)),
               ),
             ),
+          if (_askingHost(d) case final host?) ...[
+            line(Text(t.clientCertAsked(host), style: Type.small.copyWith(color: p.warning))),
+            line(
+              TextButton(
+                onPressed: () => unawaited(showSettings(context, widget.session, clientCertFor: host)),
+                child: Text(t.addClientCert),
+              ),
+            ),
+          ],
         ],
       ),
     );

@@ -22,7 +22,7 @@ class EngineSession extends ChangeNotifier {
   /// What the user arranged, kept between runs.
   final Prefs prefs;
 
-  static const protocol = 9;
+  static const protocol = 10;
   static const pageSize = 100;
   static const _maxPages = 40;
 

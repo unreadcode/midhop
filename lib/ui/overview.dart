@@ -105,6 +105,8 @@ class _OverviewState extends State<Overview> {
               if (tls.proto.isNotEmpty) part(t.chosenAlpn, tls.proto),
               part(t.chosenCipher, tls.cipher),
             ],
+            if (tls.asked)
+              (t.clientCert, tls.sent.isEmpty ? t.clientCertMissing : tls.sent, tls.sent.isEmpty ? p.warning : null),
             if (tls.clientVersion.isNotEmpty) ...[
               (t.withClient, '', null),
               part(t.tlsVersion, tls.clientVersion),

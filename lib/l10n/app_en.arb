@@ -546,5 +546,23 @@
   "certSerial": "Serial number",
   "certAlgorithm": "Signature algorithm",
   "wrapLines": "Wrap long lines",
-  "saveAs": "Save to a file…"
+  "saveAs": "Save to a file…",
+  "clientCert": "Client certificate",
+  "clientCertMissing": "Asked for, none sent",
+  "clientCertAsked": "{host} asks for a client certificate, and none is set for it.",
+  "@clientCertAsked": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "clientCerts": "Client certificates",
+  "clientCertsHelp": "For servers that ask who you are (mTLS). Any program or device that goes through Tapira uses them. PEM files without a password; only their paths are kept. If a file changes, save again.",
+  "clientCertHost": "Host, subdomains included",
+  "clientCertFile": "Certificate file",
+  "clientKeyFile": "Key file",
+  "clientKeyInCert": "Leave empty if the certificate file holds the key",
+  "addClientCert": "Add a client certificate",
+  "removeClientCert": "Remove this client certificate"
 }

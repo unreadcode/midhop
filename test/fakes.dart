@@ -57,6 +57,9 @@ class FakeClient extends EngineClient {
   /// How long saving takes.
   Duration delay = Duration.zero;
   bool evicted = false;
+
+  /// The server asks for a client certificate and gets none.
+  bool asks = false;
   Settings settingsNow = Settings(upstream: 'auto', passthrough: ['bank.example.com']);
 
   static const _json = '{"user":{"name":"Ada","tags":["admin","beta"],"active":true},"count":42}';
@@ -97,6 +100,7 @@ class FakeClient extends EngineClient {
           'version': 'TLS 1.2',
           'cipher': 'TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256',
           'proto': 'h2',
+          'asked': asks,
           'cert': {
             'subject': {'cn': '*.example.com', 'c': 'US', 'st': 'California', 'l': 'Los Angeles', 'o': 'Example Inc.'},
             'issuer': {'cn': 'Example CA 2026', 'c': 'BE', 'o': 'Example CA'},
@@ -110,7 +114,11 @@ class FakeClient extends EngineClient {
         },
       },
       'start': '2026-12-23T12:55:56.542+08:00',
-      'status': id == 5 ? 0 : 200,
+      'status': id == 5
+          ? 0
+          : asks
+          ? 403
+          : 200,
       'req_header':
           ':method: $method\r\n:authority: api.example.com\r\naccept: */*\r\nauthorization: Bearer abc\r\n'
           '${id == 2 ? 'content-type: application/x-www-form-urlencoded\r\n' : ''}',
@@ -227,7 +235,7 @@ class FakeSession extends EngineSession {
     );
     names = groups;
     status = EngineStatus.fromJson(const {
-      'protocol': 9,
+      'protocol': 10,
       'managed': true,
       'addr': '127.0.0.1:9080',
       'upstream': 'http://127.0.0.1:7890',
@@ -238,7 +246,7 @@ class FakeSession extends EngineSession {
 
   void proxy(String state, {String shared = ''}) {
     status = EngineStatus.fromJson({
-      'protocol': 9,
+      'protocol': 10,
       'managed': true,
       'addr': '127.0.0.1:9080',
       'upstream': 'direct',

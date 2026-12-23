@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tapira/engine/models.dart';
+import 'package:tapira/ui/sheet.dart';
 
 import 'fakes.dart';
 
@@ -23,6 +24,7 @@ void main() {
     testWidgets('details and dialogs fit the smallest window in $locale', (tester) async {
       final s = await open(tester, 1, locale, const Size(960, 480));
       for (final id in [2, 3, 4, 5, 1]) {
+        s.fake.asks = id == 2;
         s.select(id, open: true);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: 'record $id');
@@ -186,6 +188,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(s.fake.settingsNow.upstream, 'socks5://127.0.0.1:1');
     expect(s.fake.settingsNow.passthrough, ['bank.example.com']);
+  });
+
+  testWidgets('a host that asks for a client certificate can be given one', (tester) async {
+    final s = await open(tester, 1);
+    expect(find.text('Add a client certificate'), findsNothing);
+    s.fake.asks = true;
+    s.select(2, open: true);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add a client certificate'));
+    await tester.pumpAndSettle();
+    Finder field(String label) => find.descendant(
+      of: find.ancestor(of: find.text(label), matching: find.byType(Field)),
+      matching: find.byType(TextField),
+    );
+    expect(tester.widget<TextField>(field('Host, subdomains included')).controller!.text, 'api.example.com');
+    await tester.enterText(field('Certificate file'), ' /tmp/ada.pem ');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(s.fake.settingsNow.toJson(), {
+      'upstream': 'auto',
+      'passthrough': ['bank.example.com'],
+      'client_certs': [isA<ClientCert>()],
+    });
+    final c = s.fake.settingsNow.clientCerts.single;
+    expect((c.host, c.cert, c.key), ('api.example.com', '/tmp/ada.pem', ''));
+
+    // Other ways to change the settings keep it, and it can be removed.
+    s.select(5, open: true);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Stop decrypting pinned.example.com'));
+    await tester.pumpAndSettle();
+    expect(s.fake.settingsNow.clientCerts, hasLength(1));
+    await tester.tap(tip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(tip('Remove this client certificate'));
+    await tester.pumpAndSettle();
+    await tester.tap(tip('Remove this client certificate'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(s.fake.settingsNow.clientCerts, isEmpty);
   });
 
   testWidgets('a command pasted as the address keeps its line breaks', (tester) async {

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../engine/client.dart';
@@ -12,9 +13,16 @@ import 'copy_button.dart';
 import 'palette.dart';
 import 'segments.dart';
 import 'sheet.dart';
+import 'window.dart';
 
-/// With [atCertificate], it opens at that part.
-Future<void> showSettings(BuildContext context, EngineSession session, {bool atCertificate = false}) async {
+/// With [atCertificate], it opens at that part. With [clientCertFor], it opens
+/// at a new client certificate for that host.
+Future<void> showSettings(
+  BuildContext context,
+  EngineSession session, {
+  bool atCertificate = false,
+  String clientCertFor = '',
+}) async {
   final client = session.client;
   if (client == null) return;
   try {
@@ -23,8 +31,13 @@ Future<void> showSettings(BuildContext context, EngineSession session, {bool atC
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) =>
-          SettingsSheet(session: session, settings: settings, certificate: certificate, atCertificate: atCertificate),
+      builder: (_) => SettingsSheet(
+        session: session,
+        settings: settings,
+        certificate: certificate,
+        atCertificate: atCertificate,
+        clientCertFor: clientCertFor,
+      ),
     );
     unawaited(session.loadCertificate());
   } on ParallelWaitError {
@@ -39,15 +52,35 @@ class SettingsSheet extends StatefulWidget {
     required this.settings,
     required this.certificate,
     this.atCertificate = false,
+    this.clientCertFor = '',
   });
 
   final EngineSession session;
   final Settings settings;
   final Certificate certificate;
   final bool atCertificate;
+  final String clientCertFor;
 
   @override
   State<SettingsSheet> createState() => _SettingsSheetState();
+}
+
+/// The fields of a [ClientCert].
+class _CertFields {
+  _CertFields(ClientCert c)
+    : host = TextEditingController(text: c.host),
+      cert = TextEditingController(text: c.cert),
+      key = TextEditingController(text: c.key);
+
+  final TextEditingController host, cert, key;
+
+  ClientCert get value => ClientCert(host: host.text.trim(), cert: cert.text.trim(), key: key.text.trim());
+
+  void dispose() {
+    host.dispose();
+    cert.dispose();
+    key.dispose();
+  }
 }
 
 class _SettingsSheetState extends State<SettingsSheet> {
@@ -57,6 +90,9 @@ class _SettingsSheetState extends State<SettingsSheet> {
   };
   late final _address = TextEditingController(text: _kind == 'custom' ? widget.settings.upstream : '');
   late final _hosts = TextEditingController(text: widget.settings.passthrough.join('\n'));
+  late final _certs = [for (final c in widget.settings.clientCerts) _CertFields(c)];
+  final _removed = <_CertFields>[]; // still shown until the next frame
+  final _newCert = GlobalKey();
   late Certificate _certificate = widget.certificate;
   bool _busy = false;
   String _error = '';
@@ -65,6 +101,10 @@ class _SettingsSheetState extends State<SettingsSheet> {
   @override
   void initState() {
     super.initState();
+    if (widget.clientCertFor.isNotEmpty) {
+      _certs.add(_CertFields(ClientCert(host: widget.clientCertFor)));
+      WidgetsBinding.instance.addPostFrameCallback((_) => _showNew());
+    }
     if (widget.atCertificate) {
       // It is the last part.
       WidgetsBinding.instance.addPostFrameCallback((_) => _scroll.jumpTo(_scroll.position.maxScrollExtent));
@@ -76,7 +116,24 @@ class _SettingsSheetState extends State<SettingsSheet> {
     _scroll.dispose();
     _address.dispose();
     _hosts.dispose();
+    for (final c in [..._certs, ..._removed]) {
+      c.dispose();
+    }
     super.dispose();
+  }
+
+  void _showNew() {
+    if (_newCert.currentContext case final context?) unawaited(Scrollable.ensureVisible(context, alignment: .5));
+  }
+
+  void _addCert() {
+    setState(() => _certs.add(_CertFields(ClientCert())));
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showNew());
+  }
+
+  Future<void> _pick(TextEditingController c) async {
+    final path = await pickFile();
+    if (path != null && mounted) c.text = path;
   }
 
   Future<void> _run(Future<void> Function() work) async {
@@ -101,6 +158,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
       Settings(
         upstream: _kind == 'custom' ? _address.text.trim() : _kind,
         passthrough: const LineSplitter().convert(_hosts.text),
+        clientCerts: [for (final c in _certs) c.value],
       ),
     );
     if (mounted) closeSheet(context);
@@ -133,6 +191,54 @@ class _SettingsSheetState extends State<SettingsSheet> {
       ),
     );
     const gap = SizedBox(height: 24);
+    Widget file(String label, TextEditingController c, String hint) => Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: Field(label: label, controller: c, hint: hint, mono: true),
+          ),
+          if (hasFileDialogs) ...[
+            const SizedBox(width: 10),
+            TextButton(onPressed: () => unawaited(_pick(c)), child: Text(t.choose)),
+          ],
+        ],
+      ),
+    );
+    Widget clientCert(_CertFields c) => Container(
+      key: c == _certs.last ? _newCert : ObjectKey(c),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(12, 8, 8, 12),
+      decoration: BoxDecoration(
+        borderRadius: Sizes.radius,
+        border: Border.all(color: p.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: Field(label: t.clientCertHost, controller: c.host, hint: 'api.example.com', mono: true),
+              ),
+              const SizedBox(width: 10),
+              IconButton(
+                tooltip: t.removeClientCert,
+                icon: const Icon(CupertinoIcons.minus, size: 13),
+                onPressed: () => setState(() {
+                  _certs.remove(c);
+                  _removed.add(c);
+                }),
+              ),
+            ],
+          ),
+          file(t.clientCertFile, c.cert, 'client.pem'),
+          file(t.clientKeyFile, c.key, t.clientKeyInCert),
+        ],
+      ),
+    );
     return Sheet(
       title: t.settings,
       width: 620,
@@ -190,6 +296,13 @@ class _SettingsSheetState extends State<SettingsSheet> {
             SizedBox(
               height: 110,
               child: Field(controller: _hosts, hint: 'bank.example.com', mono: true, fill: true),
+            ),
+            gap,
+            heading(t.clientCerts, t.clientCertsHelp),
+            for (final c in _certs) clientCert(c),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton(onPressed: _addCert, child: Text(t.addClientCert)),
             ),
             gap,
             heading(

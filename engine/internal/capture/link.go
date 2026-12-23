@@ -26,6 +26,8 @@ type TLS struct {
 	Cipher  string `json:"cipher,omitempty"`
 	Proto   string `json:"proto,omitempty"`
 	Cert    *Cert  `json:"cert,omitempty"`
+	Asked   bool   `json:"asked,omitempty"` // the server asked for a client certificate
+	Sent    string `json:"sent,omitempty"`  // the subject of the one it got
 }
 
 // Cert is the server's own certificate, not the one that the client was shown.

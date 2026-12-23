@@ -314,5 +314,16 @@
   "certSerial": "序列号",
   "certAlgorithm": "签名算法",
   "wrapLines": "自动换行",
-  "saveAs": "保存到文件…"
+  "saveAs": "保存到文件…",
+  "clientCert": "客户端证书",
+  "clientCertMissing": "服务端要求，未提供",
+  "clientCertAsked": "{host} 要求客户端证书，目前没有为它设置。",
+  "clientCerts": "客户端证书",
+  "clientCertsHelp": "用于需要验证客户端身份的服务器（mTLS）。经过 Tapira 的所有程序和设备都会用它。需要不带密码的 PEM 文件，只记录路径；文件更换后请重新保存。",
+  "clientCertHost": "域名（包含子域名）",
+  "clientCertFile": "证书文件",
+  "clientKeyFile": "私钥文件",
+  "clientKeyInCert": "证书文件已包含私钥时留空",
+  "addClientCert": "添加客户端证书",
+  "removeClientCert": "移除这个客户端证书"
 }

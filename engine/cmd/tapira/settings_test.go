@@ -2,10 +2,13 @@ package main
 
 import (
 	"net"
+	"path/filepath"
+	"slices"
 	"testing"
 
 	"tapira/internal/control"
 	"tapira/internal/dial"
+	"tapira/internal/engine"
 	"tapira/internal/sysproxy"
 )
 
@@ -109,5 +112,43 @@ func TestAppStartsWithoutItsUpstream(t *testing.T) {
 	defer func() { e.Close(); e.Store.Close() }()
 	if !e.Dialer.Down() {
 		t.Error("the upstream is not reported as down")
+	}
+}
+
+func TestClientCertSettings(t *testing.T) {
+	to, _, _ := newTakeover(t, "")
+	s, _ := loadSettings(to.dir)
+	gone := engine.ClientCert{Host: "bank.test", Cert: filepath.Join(to.dir, "gone.pem")}
+	for _, c := range []engine.ClientCert{gone, {Host: "*", Cert: gone.Cert}, {Cert: gone.Cert}} {
+		if err := s.Set(control.Settings{ClientCerts: []engine.ClientCert{c}}, to, to.e); err == nil {
+			t.Errorf("accepted %+v", c)
+		}
+	}
+	// One that worked before must not block the other settings.
+	s.now.ClientCerts = []engine.ClientCert{gone}
+	in := s.Get()
+	in.Passthrough = []string{"a.test"}
+	in.ClientCerts = append(in.ClientCerts, engine.ClientCert{}) // an empty row
+	if err := s.Set(in, to, to.e); err != nil {
+		t.Error(err)
+	}
+	again, err := loadSettings(to.dir)
+	if err != nil || !slices.Equal(again.Get().ClientCerts, []engine.ClientCert{gone}) {
+		t.Errorf("%+v, %v", again.Get(), err)
+	}
+}
+
+func TestClientCertFlag(t *testing.T) {
+	o, _, err := parse("run", []string{"--client-cert", "a.test=a.pem,a.key", "--client-cert", "b.test=/b.pem"}, control.Settings{})
+	if err != nil || len(o.clientCerts) != 2 {
+		t.Fatal(o.clientCerts, err)
+	}
+	if c := o.clientCerts[0]; c.Host != "a.test" || !filepath.IsAbs(c.Cert) || filepath.Base(c.Key) != "a.key" || o.clientCerts[1].Key != "" {
+		t.Errorf("%+v", o.clientCerts)
+	}
+	for _, v := range []string{"a.pem", "*=a.pem", "a.test="} {
+		if _, err := parseClientCert(v); err == nil {
+			t.Errorf("accepted %q", v)
+		}
 	}
 }

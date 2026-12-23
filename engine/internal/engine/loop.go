@@ -131,6 +131,10 @@ type helloConn struct {
 	once   sync.Once
 	hit    *bool
 	forget func()
+
+	// Set during the handshake, see identify.
+	asked bool
+	sent  string // the subject of the certificate, or empty
 }
 
 func (h *helloConn) Write(b []byte) (int, error) {
