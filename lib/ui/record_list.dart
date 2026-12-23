@@ -782,31 +782,17 @@ class _Empty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!session.filter.isActive) return const SizedBox.expand();
     final t = AppLocalizations.of(context);
-    final filtered = session.filter.isActive;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              !filtered
-                  ? t.emptyTitle
-                  : session.searching
-                  ? t.searching
-                  : t.noMatch,
-              style: Type.heading,
-            ),
+            Text(session.searching ? t.searching : t.noMatch, style: Type.heading),
             const SizedBox(height: 8),
-            if (filtered)
-              TextButton(onPressed: session.resetFilter, child: Text(t.resetFilter))
-            else
-              SelectableText(
-                session.status?.systemProxy == 'on' ? t.emptyCapturing : t.emptyHelp(session.status?.address ?? ''),
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Palette.of(context).faint),
-              ),
+            TextButton(onPressed: session.resetFilter, child: Text(t.resetFilter)),
           ],
         ),
       ),

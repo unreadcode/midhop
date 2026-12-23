@@ -31,15 +31,6 @@
   "size": "Size",
   "time": "Time",
   "failed": "Failed",
-  "emptyTitle": "Nothing captured yet",
-  "emptyHelp": "Click “Start capturing” to see the requests of all apps, or set a program’s HTTP proxy to {addr}.",
-  "@emptyHelp": {
-    "placeholders": {
-      "addr": {
-        "type": "String"
-      }
-    }
-  },
   "noMatch": "No match",
   "resetFilter": "Show all requests",
   "response": "Response",
@@ -454,7 +445,6 @@
   "hintLike": "*.example.com/v?/users",
   "hintMatches": "Regular expression",
   "goneNow": "The connection was lost for a moment and is being restored. Try again.",
-  "emptyCapturing": "All apps are being captured. Open a page or use an app, and its requests appear here.",
   "startCapture": "Start capturing",
   "startCaptureHelp": "Requests of other apps are not captured now.",
   "thisComputer": "This computer only",

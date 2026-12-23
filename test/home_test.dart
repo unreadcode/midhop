@@ -785,6 +785,18 @@ void main() {
     s.prefs.saveNow();
   });
 
+  testWidgets('an empty list says nothing, unless a filter is why', (tester) async {
+    final s = await list(tester, 0);
+    Finder texts() => find.descendant(of: find.byType(RecordList), matching: find.byType(Text));
+    expect(find.byType(RecordList), findsOneWidget);
+    expect(find.descendant(of: find.byType(RecordList), matching: find.byType(SelectableText)), findsNothing);
+    final before = tester.widgetList(texts()).length;
+    s.setFilter(const Filter(app: 'curl'));
+    await tester.pumpAndSettle();
+    expect(find.text('Show all requests'), findsOneWidget);
+    expect(tester.widgetList(texts()).length, before + 2);
+  });
+
   testWidgets('the list that is shown opens and closes the sources', (tester) async {
     final s = await list(tester, 3);
     expect(find.byType(Sidebar), findsNothing);
