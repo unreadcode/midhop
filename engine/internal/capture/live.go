@@ -32,6 +32,7 @@ type Summary struct {
 	RespSize  int64  `json:"resp_size"`
 	FirstByte int64  `json:"first_byte_us,omitempty"`
 	Duration  int64  `json:"duration_us"`
+	Setup     *Setup `json:"setup,omitempty"`
 	Done      bool   `json:"done"`
 	Error     string `json:"error,omitempty"`
 	App       string `json:"app,omitempty"`
@@ -97,7 +98,7 @@ func (r *Record) summary(done bool) Summary {
 	return Summary{
 		ID: r.ID, Start: r.Start.UnixMilli(), Kind: r.Kind, Method: r.Method, URL: r.URL, Op: r.Op, Proto: r.Proto,
 		Status: r.Status, Type: strings.ToLower(strings.TrimSpace(typ)), ReqSize: r.Req.Size, RespSize: r.Resp.Size,
-		FirstByte: r.FirstByte, Duration: r.Duration, Done: done, Error: r.Error,
+		FirstByte: r.FirstByte, Duration: r.Duration, Setup: r.Setup, Done: done, Error: r.Error,
 		App: r.App, appPath: r.AppPath, Changed: len(r.Rules) > 0, Held: r.Held != "",
 		Server: r.Server, Via: r.Via != "", GRPC: r.grpcStatus(),
 	}

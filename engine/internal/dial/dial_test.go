@@ -2,6 +2,7 @@ package dial
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/url"
@@ -60,5 +61,13 @@ func TestMatch(t *testing.T) {
 		if Match(rules, h) != want {
 			t.Errorf("%s: want %v", h, want)
 		}
+	}
+}
+
+func TestTimesOfAnUnknownHost(t *testing.T) {
+	_, err := new(Dialer).Dial(context.Background(), "no-such-host.invalid:443")
+	var de *Error
+	if !errors.As(err, &de) || de.Times.DNS <= 0 || de.Times.Connect != 0 {
+		t.Fatalf("%v %+v", err, de)
 	}
 }

@@ -6,12 +6,14 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/hex"
+	"errors"
 	"net"
 	"slices"
 	"strings"
 	"time"
 
 	"tapira/internal/capture"
+	"tapira/internal/dial"
 )
 
 const maxCertNames = 100 // some certificates are for thousands of hosts
@@ -71,6 +73,7 @@ func cipherName(id uint16) string {
 
 // noteServer records where a request is sent to, and on which connection.
 func (e *Engine) noteServer(tx *capture.Tx, l *capture.Link, addr string, c net.Conn) {
+	noteSetup(tx, c)
 	up := e.Dialer.Route(addr)
 	to := *l
 	to.Out = c.LocalAddr().String()
@@ -94,6 +97,39 @@ func (e *Engine) noteServer(tx *capture.Tx, l *capture.Link, addr string, c net.
 			r.Server, r.Via = c.RemoteAddr().String(), ""
 		}
 	})
+}
+
+// noteSetup records how the connection came about, or that it was there.
+func noteSetup(tx *capture.Tx, c net.Conn) {
+	if t, ok := c.(*tls.Conn); ok {
+		c = t.NetConn()
+	}
+	if h, ok := c.(*helloConn); ok {
+		c = h.Conn
+	}
+	dc, ok := c.(*dial.Conn)
+	if !ok {
+		return
+	}
+	times, first := dc.Take()
+	tx.Edit(func(r *capture.Record) {
+		if r.Setup, r.Reused = nil, !first; first {
+			r.Setup = setup(r, times)
+		}
+	})
+}
+
+// noteFailure records how long it was tried to connect.
+func noteFailure(tx *capture.Tx, err error) {
+	var de *dial.Error
+	if errors.As(err, &de) {
+		tx.Edit(func(r *capture.Record) { r.Setup, r.Reused = setup(r, de.Times), false })
+	}
+}
+
+func setup(r *capture.Record, t dial.Times) *capture.Setup {
+	return &capture.Setup{At: t.Start.Sub(r.Start).Microseconds(), DNS: t.DNS.Microseconds(),
+		Connect: t.Connect.Microseconds(), Tunnel: t.Tunnel.Microseconds(), TLS: t.TLS.Microseconds()}
 }
 
 func describe(c *x509.Certificate) *capture.Cert {

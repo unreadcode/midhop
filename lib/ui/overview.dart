@@ -7,6 +7,7 @@ import '../engine/tokens.dart';
 import '../l10n/app_localizations.dart';
 import 'app_icon.dart';
 import 'palette.dart';
+import 'timeline_bar.dart';
 
 /// Marks the name of a value that belongs to the row above.
 const _indent = '    ';
@@ -118,7 +119,13 @@ class _OverviewState extends State<Overview> {
         t.timing,
         [
           if (d.start case final start?) (t.started, formatClock(start), null),
-          if (waited) (t.waited, formatTime(d.firstByte), null),
+          if (d.reused) (t.connecting, t.reusedConnection, null),
+          if (d.setup case final s?) ...[
+            (t.connecting, '${formatTime(s.total)}${s.before ? ' (${t.beforeRequest})' : ''}', null),
+            if (d.via.isNotEmpty) part('DNS', t.dnsByUpstream),
+            for (final (name, time) in setupSteps(t, s)) part(name, formatTime(time)),
+          ],
+          if (waited) (t.waited, formatTime(d.setup?.waited(d.firstByte) ?? d.firstByte), null),
           if (waited && d.done) (t.receivedIn, formatTime(d.duration - d.firstByte), null),
           if (d.done) (t.totalTime, formatTime(d.duration), null),
         ],

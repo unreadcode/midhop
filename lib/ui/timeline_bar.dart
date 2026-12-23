@@ -27,6 +27,7 @@ class TimelineBar extends StatelessWidget {
       painter: BarPainter(
         record: r,
         axis: axis,
+        connecting: p.codeValue,
         waiting: selected ? p.faintOnSelection.withValues(alpha: .6) : p.edge,
         receiving: r.done ? (selected ? p.onSelection : p.faint) : p.accent,
         pause: selected ? p.faintOnSelection.withValues(alpha: .4) : p.line,
@@ -36,7 +37,11 @@ class TimelineBar extends StatelessWidget {
     return Tooltip(
       message: [
         '${t.started} ${formatClock(DateTime.fromMillisecondsSinceEpoch(r.start))}',
-        if (answered) '${t.waited} ${formatTime(r.firstByte)}',
+        if (r.setup case final s?) ...[
+          '${t.connecting} ${formatTime(s.total)}${s.before ? ' (${t.beforeRequest})' : ''}',
+          for (final (name, time) in setupSteps(t, s)) '    $name ${formatTime(time)}',
+        ],
+        if (answered) '${t.waited} ${formatTime(r.setup?.waited(r.firstByte) ?? r.firstByte)}',
         if (answered && r.done) '${t.receivedIn} ${formatTime(r.duration - r.firstByte)}',
         r.done ? '${t.totalTime} ${formatTime(r.duration)}' : t.receiving,
       ].join('\n'),
@@ -45,10 +50,17 @@ class TimelineBar extends StatelessWidget {
   }
 }
 
+/// The steps to a new connection that took any time, with their names.
+List<(String, Duration)> setupSteps(AppLocalizations t, Setup s) => [
+  for (final step in [('DNS', s.dns), (t.connectStep, s.connect), (t.tunnelStep, s.tunnel), ('TLS', s.tls)])
+    if (step.$2 > Duration.zero) step,
+];
+
 class BarPainter extends CustomPainter {
   BarPainter({
     required this.record,
     required this.axis,
+    required this.connecting,
     required this.waiting,
     required this.receiving,
     required this.pause,
@@ -56,7 +68,7 @@ class BarPainter extends CustomPainter {
 
   final Summary record;
   final ValueListenable<Timeline> axis;
-  final Color waiting, receiving, pause;
+  final Color connecting, waiting, receiving, pause;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -81,12 +93,19 @@ class BarPainter extends CustomPainter {
       ..drawRect(Rect.fromLTRB(left, top, middle, top + 8), paint..color = waiting)
       ..drawRect(Rect.fromLTRB(middle, top, right, top + 8), paint..color = receiving)
       ..restore();
+    // Asking for the name, connecting and TLS, each stronger than the last.
+    for (var i = 0; i + 1 < bar.setup.length; i++) {
+      final from = bar.setup[i] * size.width, to = bar.setup[i + 1] * size.width;
+      paint.color = connecting.withValues(alpha: const [.4, .65, 1.0][i]);
+      if (to > from) canvas.drawRect(Rect.fromLTRB(from, top, to, top + 8), paint);
+    }
   }
 
   @override
   bool shouldRepaint(BarPainter old) =>
       record != old.record ||
       axis != old.axis ||
+      connecting != old.connecting ||
       waiting != old.waiting ||
       receiving != old.receiving ||
       pause != old.pause;

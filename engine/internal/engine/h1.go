@@ -411,6 +411,7 @@ func (s *session) exchange(raw []byte, req *http.Request) bool {
 		if s.up == nil || s.upTo != to || (s.reused && hasBody && !s.upAlive()) {
 			if err = s.dialUp(to); err != nil {
 				connErr = true
+				noteFailure(tx, err)
 				break
 			}
 		}

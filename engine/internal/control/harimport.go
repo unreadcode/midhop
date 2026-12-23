@@ -51,14 +51,17 @@ type harIn struct {
 		Blocked float64 `json:"blocked"`
 		DNS     float64 `json:"dns"`
 		Connect float64 `json:"connect"`
+		SSL     float64 `json:"ssl"`
 		Send    float64 `json:"send"`
 		Wait    float64 `json:"wait"`
 	} `json:"timings"`
-	Server   string     `json:"serverIPAddress"`
-	App      string     `json:"_app"`
-	Error    string     `json:"_error"`
-	Resource string     `json:"_resourceType"`
-	Messages []harFrame `json:"_webSocketMessages"`
+	Server   string         `json:"serverIPAddress"`
+	Setup    *capture.Setup `json:"_setup"`
+	Reused   bool           `json:"_reused"`
+	App      string         `json:"_app"`
+	Error    string         `json:"_error"`
+	Resource string         `json:"_resourceType"`
+	Messages []harFrame     `json:"_webSocketMessages"`
 }
 
 // importHAR adds the requests of an HTTP Archive to the list. What comes
@@ -198,6 +201,10 @@ func (h *harIn) record(file string) (r capture.Record, req, resp []byte, ok bool
 	r.Duration = micros(h.Time)
 	t := &h.Timings
 	r.FirstByte = min(micros(t.Blocked)+micros(t.DNS)+micros(t.Connect)+micros(t.Send)+micros(t.Wait), r.Duration)
+	if r.Setup, r.Reused = h.Setup, h.Reused; r.Setup == nil && !r.Reused && micros(t.Connect) > 0 {
+		tls := min(micros(t.SSL), micros(t.Connect))
+		r.Setup = &capture.Setup{At: micros(t.Blocked), DNS: micros(t.DNS), Connect: micros(t.Connect) - tls, TLS: tls}
+	}
 	if h.Server != "" {
 		port := u.Port()
 		if port == "" {

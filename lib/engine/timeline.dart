@@ -5,8 +5,9 @@ import 'package:flutter/foundation.dart' hide Summary;
 import 'models.dart';
 
 /// Where a request is on a [Timeline]: it starts, its answer starts, and it
-/// ends, each from 0 to 1.
-typedef Bar = ({double start, double answer, double end});
+/// ends, each from 0 to 1. If it needed a new connection, [setup] has where the
+/// name was asked for, connecting began, TLS began, and that ended.
+typedef Bar = ({double start, double answer, double end, List<double> setup});
 
 /// Puts requests on one axis of time. Pauses in which nothing happened are
 /// shortened, or a minute without requests would leave nothing of the rest.
@@ -24,7 +25,12 @@ class Timeline {
         if (r.kind == 'http') r,
     ];
     final spans = [
-      for (final r in brief.isEmpty ? shown : brief) (_from(r), _from(r) + max<int>(r.duration.inMicroseconds, 1)),
+      for (final r in brief.isEmpty ? shown : brief) ...[
+        (_from(r), _from(r) + max<int>(r.duration.inMicroseconds, 1)),
+        // Browsers connect ahead, so there may be a pause between.
+        if (r.setup case final s? when s.before)
+          (_from(r) + s.at.inMicroseconds, _from(r) + s.at.inMicroseconds + max<int>(s.total.inMicroseconds, 1)),
+      ],
     ]..sort((a, b) => a.$1.compareTo(b.$1));
     if (spans.isEmpty) return Timeline._(records, const [], const []);
 
@@ -83,6 +89,11 @@ class Timeline {
       answer: _at(from + (first > 0 ? min(first, all) : all)),
       // One that is still running reaches up to now.
       end: r.done ? _at(from + all) : 1,
+      setup: [
+        if (r.setup case final s?)
+          for (final after in [Duration.zero, s.dns, s.dns + s.connect + s.tunnel, s.total])
+            _at(from + (s.at + after).inMicroseconds),
+      ],
     );
   }
 

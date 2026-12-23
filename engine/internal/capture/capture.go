@@ -73,6 +73,8 @@ type Record struct {
 	Server     string    `json:"server,omitempty"` // the address that was connected to, unless Via has it
 	Via        string    `json:"via,omitempty"`    // the upstream proxy, which alone knows the server
 	Link       *Link     `json:"link,omitempty"`
+	Setup      *Setup    `json:"setup,omitempty"`
+	Reused     bool      `json:"reused,omitempty"` // it went out on a connection that was used before
 	Status     int       `json:"status,omitempty"`
 	ReqHeader  string    `json:"req_header,omitempty"`
 	RespHeader string    `json:"resp_header,omitempty"`

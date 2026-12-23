@@ -52,14 +52,20 @@ type harEntry struct {
 	Response harMessage `json:"response"`
 	Cache    struct{}   `json:"cache"`
 	Timings  struct {
+		Blocked float64 `json:"blocked,omitempty"`
+		DNS     float64 `json:"dns,omitempty"`
+		Connect float64 `json:"connect,omitempty"` // with SSL
+		SSL     float64 `json:"ssl,omitempty"`
 		Send    float64 `json:"send"`
 		Wait    float64 `json:"wait"`
 		Receive float64 `json:"receive"`
 	} `json:"timings"`
-	App      string     `json:"_app,omitempty"`
-	Error    string     `json:"_error,omitempty"`
-	Messages []harFrame `json:"_webSocketMessages,omitempty"`
-	Resource string     `json:"_resourceType,omitempty"`
+	Setup    *capture.Setup `json:"_setup,omitempty"` // with what came before the request
+	Reused   bool           `json:"_reused,omitempty"`
+	App      string         `json:"_app,omitempty"`
+	Error    string         `json:"_error,omitempty"`
+	Messages []harFrame     `json:"_webSocketMessages,omitempty"`
+	Resource string         `json:"_resourceType,omitempty"`
 }
 
 // harFrame is a WebSocket message as Chrome writes it.
@@ -137,7 +143,16 @@ func (e *Engine) harEntry(rec *capture.Record) (h harEntry) {
 	if wait == 0 {
 		wait = rec.Duration
 	}
-	h.Timings.Wait, h.Timings.Receive = float64(wait)/1000, float64(rec.Duration-wait)/1000
+	h.Setup, h.Reused = rec.Setup, rec.Reused
+	if s := rec.Setup; s != nil && s.At >= 0 && s.At+s.Total() <= wait {
+		t := &h.Timings
+		t.Blocked, t.DNS, t.SSL = float64(s.At)/1000, float64(s.DNS)/1000, float64(s.TLS)/1000
+		t.Connect = float64(s.Connect+s.Tunnel+s.TLS) / 1000
+		h.Timings.Wait = float64(wait-s.At-s.Total()) / 1000
+	} else {
+		h.Timings.Wait = float64(wait) / 1000
+	}
+	h.Timings.Receive = float64(rec.Duration-wait) / 1000
 	h.App, h.Error = rec.App, rec.Error
 
 	query, empty, text := []harPair{}, "", http.StatusText(rec.Status)

@@ -30,7 +30,7 @@ const chrome = "\xef\xbb\xbf" + `{"log": {"version": "1.2", "creator": {"name": 
   "postData": {"mimeType": "application/x-www-form-urlencoded", "params": [{"name": "a b", "value": "ü"}]}},
  "response": {"status": 200, "statusText": "", "httpVersion": "h2", "headers": [{"name": "content-type", "value": "application/json"}, {"name": "content-encoding", "value": "br"}, {"name": "set-cookie", "value": "a=1\nb=2"}],
   "content": {"size": 13, "mimeType": "application/json", "text": "{\"hello\": 42}"}},
- "timings": {"blocked": 10, "dns": -1, "ssl": -1, "connect": -1, "send": 0.5, "wait": 50, "receive": 40}},
+ "timings": {"blocked": 10, "dns": 5, "ssl": 12, "connect": 20, "send": 0.5, "wait": 25, "receive": 40}},
 {"startedDateTime": "bad", "time": -1, "request": {"method": "GET", "url": "data:image/png;base64,AA", "headers": []}, "response": {"status": 200, "content": {}}},
 {"startedDateTime": "2026-01-02T03:04:06Z", "time": 5, "request": {"method": "GET", "url": "http://b.test:8080/x.png", "httpVersion": "HTTP/1.1", "headers": [{"name": "Host", "value": "b.test:8080"}]},
  "response": {"status": 200, "statusText": "OK", "httpVersion": "HTTP/1.1", "headers": [{"name": "Content-Type", "value": "image/png"}], "content": {"size": 3, "text": "/wD+", "encoding": "base64"}}, "timings": {"wait": 99}},
@@ -62,6 +62,9 @@ func TestImport(t *testing.T) {
 	if r.Method != "POST" || r.URL != "https://a.test/login?x=1" || r.Proto != "HTTP/2.0" || r.App != "my.har" || r.Server != "[2001:db8::1]:443" ||
 		r.Start.UnixMilli() != 1767323045678 || r.Duration != 100500 || r.FirstByte != 60500 {
 		t.Errorf("%+v", r)
+	}
+	if s := r.Setup; s == nil || *s != (capture.Setup{At: 10000, DNS: 5000, Connect: 8000, TLS: 12000}) {
+		t.Errorf("%+v", s)
 	}
 	if r.ReqHeader != ":method: POST\r\ncontent-encoding: gzip\r\n\r\n" ||
 		r.RespHeader != "HTTP/2.0 200 OK\r\ncontent-type: application/json\r\ncontent-encoding: br\r\nset-cookie: a=1\r\nset-cookie: b=2\r\n\r\n" {

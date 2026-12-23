@@ -244,6 +244,7 @@ func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
 		if r.Context().Err() != nil {
 			err = fmt.Errorf("client cancelled: %w", err)
 		}
+		noteFailure(tx, err)
 		tx.Edit(func(rec *capture.Record) { rec.Status = dialCode(err) })
 		tx.End(err)
 		if strings.HasPrefix(r.Header.Get("Content-Type"), "application/grpc") {

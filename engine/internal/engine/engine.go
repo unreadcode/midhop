@@ -502,6 +502,7 @@ func (s *session) connect(req *http.Request) {
 		n.serveH1()
 	case up == nil:
 		tx := s.begin("tunnel", "CONNECT", addr)
+		noteFailure(tx, upErr)
 		tx.End(upErr)
 	default:
 		s.tunnel(up, addr)
@@ -511,6 +512,7 @@ func (s *session) connect(req *http.Request) {
 // refuse tells the client that the server cannot be reached.
 func (s *session) refuse(addr string, err error) {
 	tx := s.begin("tunnel", "CONNECT", addr)
+	noteFailure(tx, err)
 	tx.Edit(func(r *capture.Record) { r.Status = dialCode(err) })
 	tx.End(err)
 	reply(s.conn, dialCode(err), err.Error())
@@ -600,6 +602,7 @@ func (s *session) intercept(up net.Conn, upErr error, host, addr string) {
 	if upErr != nil {
 		br := bufio.NewReader(down)
 		tx := s.begin("http", "TLS", "https://"+addr+"/")
+		noteFailure(tx, upErr)
 		tx.Edit(func(r *capture.Record) { r.Status = dialCode(upErr) })
 		tx.End(upErr)
 		if _, err := http.ReadRequest(br); err == nil {
@@ -625,7 +628,12 @@ func (e *Engine) handshake(c net.Conn, name string, alpn []string) (*tls.Conn, e
 		GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return e.identify(hc, name) }})
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	began := time.Now()
 	err := t.HandshakeContext(ctx)
+	dc, timed := c.(*dial.Conn)
+	if timed {
+		dc.Secured(time.Since(began))
+	}
 	if hc.forget != nil {
 		hc.forget()
 	}
@@ -633,6 +641,9 @@ func (e *Engine) handshake(c net.Conn, name string, alpn []string) (*tls.Conn, e
 		err = ErrLoop
 	} else if err != nil && hc.asked && hc.sent == "" {
 		err = fmt.Errorf("%w (the server asks for a client certificate)", err)
+	}
+	if err != nil && timed {
+		err = &dial.Error{Err: err, Times: dc.Times()}
 	}
 	return t, err
 }
@@ -647,6 +658,7 @@ func (p *prefixConn) Read(b []byte) (int, error) { return p.br.Read(b) }
 // tunnel relays bytes untouched.
 func (s *session) tunnel(up net.Conn, addr string) {
 	tx := s.begin("tunnel", "CONNECT", addr)
+	noteSetup(tx, up)
 	var a, b int64
 	pipe(s.conn, s.br, up, up, &a, &b, nil, nil)
 	tx.Edit(func(r *capture.Record) { r.Status, r.Req.Size, r.Resp.Size = 200, a, b })

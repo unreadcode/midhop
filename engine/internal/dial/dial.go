@@ -90,8 +90,18 @@ func (d *Dialer) Route(addr string) *url.URL {
 	return nil
 }
 
-// Dial connects to addr ("host:port").
+// Dial connects to addr ("host:port"). The connection is a *Conn, and the
+// error an *Error, so both tell how long it took.
 func (d *Dialer) Dial(ctx context.Context, addr string) (net.Conn, error) {
+	t := Times{Start: time.Now()}
+	c, err := d.dial(ctx, addr, &t)
+	if err != nil {
+		return nil, &Error{err, t}
+	}
+	return &Conn{Conn: c, times: t}, nil
+}
+
+func (d *Dialer) dial(ctx context.Context, addr string, t *Times) (net.Conn, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if _, _, err := net.SplitHostPort(addr); err != nil {
@@ -100,15 +110,17 @@ func (d *Dialer) Dial(ctx context.Context, addr string) (net.Conn, error) {
 	nd := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
 	up := d.Route(addr)
 	if up == nil {
-		return nd.DialContext(ctx, "tcp", addr)
+		return t.connect(ctx, nd, addr, true)
 	}
-	c, err := nd.DialContext(ctx, "tcp", up.Host)
+	c, err := t.connect(ctx, nd, up.Host, false)
 	if d.Current() == up && !errors.Is(err, context.Canceled) {
 		d.down.Store(err != nil)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("upstream proxy %s is unreachable: %w", up.Host, err)
 	}
+	greeted := time.Now()
+	defer func() { t.Tunnel = time.Since(greeted) }()
 	stop := context.AfterFunc(ctx, func() { _ = c.SetDeadline(time.Unix(1, 0)) })
 	var out net.Conn
 	if up.Scheme == "http" {

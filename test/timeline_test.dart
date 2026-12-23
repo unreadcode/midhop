@@ -46,6 +46,37 @@ void main() {
     expectBar(Timeline.of([a, running]).bar(running), 0, .5, 1);
   });
 
+  test('a new connection has its place, also before the request', () {
+    Summary with_(int from, int at) => record(
+      1,
+      200,
+      start: _t + from,
+      firstByte: 60000,
+      duration: 100000,
+      setup: {'at_us': at * 1000, 'dns_us': 10000, 'connect_us': 20000, 'tls_us': 10000},
+    );
+    void expectSetup(Summary r, List<double> places) {
+      final bar = Timeline.of([r]).bar(r)!;
+      for (final (i, place) in places.indexed) {
+        expect(bar.setup[i], closeTo(place, .001));
+      }
+    }
+
+    final within = with_(0, 10);
+    expectBar(Timeline.of([within]).bar(within), 0, .6, 1);
+    expectSetup(within, [.1, .2, .4, .5]);
+    expect(within.setup!.waited(within.firstByte).inMilliseconds, 20);
+
+    final before = with_(0, -100);
+    expectBar(Timeline.of([before]).bar(before), .5, .8, 1);
+    expectSetup(before, [0, .05, .15, .2]);
+    expect(before.setup!.waited(before.firstByte).inMilliseconds, 60);
+
+    // Long before: the pause between is shortened like any other.
+    expect(Timeline.of([with_(0, -60000)]).pauses, hasLength(1));
+    expect(Timeline.of([within]).bar(at(0, 1, 2))!.setup, isEmpty);
+  });
+
   test('odd records do no harm', () {
     final none = record(1, 200), event = at(0, 0, 0, kind: 'event'), zero = at(5, 0, 0);
     expect(Timeline.of([]).bar(none), isNull);
@@ -53,6 +84,20 @@ void main() {
     expect((t.bar(none), t.bar(event)), (null, null));
     final b = t.bar(zero)!;
     expect([b.start, b.answer, b.end].every((x) => x >= 0 && x <= 1), isTrue);
+  });
+
+  testWidgets('the detail lists the steps', (tester) async {
+    final s = FakeSession([record(1, 200), record(2, 200)]);
+    await pump(tester, s, const Locale('en'), Brightness.dark, const Size(1280, 1800));
+    s.select(1, open: true);
+    await tester.pumpAndSettle();
+    for (final text in ['Connecting', '62 ms', 'Connect', '12 ms', '20 ms', '30 ms', '18 ms']) {
+      expect(find.textContaining(text), findsWidgets, reason: text);
+    }
+    s.select(2);
+    await tester.pumpAndSettle();
+    expect(find.text('Used an open connection'), findsOneWidget);
+    expect(find.textContaining('80 ms'), findsOneWidget);
   });
 
   testWidgets('wide lists show the bars of the rows on screen', (tester) async {

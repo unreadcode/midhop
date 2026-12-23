@@ -13,6 +13,21 @@ type Link struct {
 	TLS   *TLS      `json:"tls,omitempty"`
 }
 
+// Setup is how long it took to connect to the server, in microseconds. Only
+// the first request on a connection has it. At counts from the start of the
+// request, and is negative if the connection was made before: a client that
+// uses the proxy for HTTPS asks for that first.
+type Setup struct {
+	At      int64 `json:"at_us"`
+	DNS     int64 `json:"dns_us,omitempty"`
+	Connect int64 `json:"connect_us"`
+	Tunnel  int64 `json:"tunnel_us,omitempty"` // until the upstream proxy had connected
+	TLS     int64 `json:"tls_us,omitempty"`
+}
+
+// Total is the time that all steps took.
+func (s *Setup) Total() int64 { return s.DNS + s.Connect + s.Tunnel + s.TLS }
+
 // TLS tells what the client offered, and what was agreed on with it and with
 // the server. These are two connections.
 type TLS struct {

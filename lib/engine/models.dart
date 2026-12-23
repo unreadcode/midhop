@@ -4,6 +4,55 @@ import 'dart:typed_data';
 
 import 'condition.dart';
 
+/// The steps to a new connection to the server. A step that was not needed
+/// took no time.
+class Setup {
+  const Setup({
+    required this.at,
+    this.dns = Duration.zero,
+    this.connect = Duration.zero,
+    this.tunnel = Duration.zero,
+    this.tls = Duration.zero,
+  });
+
+  static Setup? of(Object? json) {
+    if (json is! Map<String, dynamic>) return null;
+    Duration time(String name) => Duration(microseconds: json[name] as int? ?? 0);
+    return Setup(
+      at: time('at_us'),
+      dns: time('dns_us'),
+      connect: time('connect_us'),
+      tunnel: time('tunnel_us'),
+      tls: time('tls_us'),
+    );
+  }
+
+  /// Counted from the start of the request; less than zero if the client had
+  /// asked for the connection before.
+  final Duration at;
+
+  /// [tunnel] is until the upstream proxy agreed to pass everything on.
+  final Duration dns, connect, tunnel, tls;
+
+  bool get before => at < Duration.zero;
+  Duration get total => dns + connect + tunnel + tls;
+
+  /// The part of the time to the first byte that is left for the server.
+  Duration waited(Duration firstByte) {
+    if (before) return firstByte;
+    final left = firstByte - total;
+    return left < Duration.zero ? Duration.zero : left;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is Setup &&
+      (at, dns, connect, tunnel, tls) == (other.at, other.dns, other.connect, other.tunnel, other.tls);
+
+  @override
+  int get hashCode => Object.hash(at, dns, connect, tunnel, tls);
+}
+
 /// One row of the request list.
 class Summary {
   Summary.fromJson(Map<String, dynamic> j)
@@ -21,6 +70,7 @@ class Summary {
       size = j['resp_size'] as int,
       firstByte = Duration(microseconds: j['first_byte_us'] as int? ?? 0),
       duration = Duration(microseconds: j['duration_us'] as int),
+      setup = Setup.of(j['setup']),
       done = j['done'] as bool,
       error = j['error'] as String? ?? '',
       app = j['app'] as String? ?? '',
@@ -46,6 +96,9 @@ class Summary {
   final int size;
   final Duration firstByte;
   final Duration duration;
+
+  /// How the connection to the server came about, if it was made for this.
+  final Setup? setup;
   final bool done;
   final String error;
 
@@ -67,7 +120,7 @@ class Summary {
 
   late final _all = (
     (id, kind, method, url, status, type, size, firstByte, duration, done),
-    (error, app, changed, marked, held, server, via, grpc, op, start),
+    (error, app, changed, marked, held, server, via, grpc, op, start, setup),
   );
 
   @override
@@ -369,6 +422,8 @@ class Detail {
       done = j['done'] as bool,
       firstByte = Duration(microseconds: j['first_byte_us'] as int? ?? 0),
       duration = Duration(microseconds: j['duration_us'] as int),
+      setup = Setup.of(j['setup']),
+      reused = j['reused'] as bool? ?? false,
       request = BodyInfo.fromJson(j['req'] as Map<String, dynamic>),
       response = BodyInfo.fromJson(j['resp'] as Map<String, dynamic>),
       rules = (j['rules'] as List? ?? const []).cast<String>(),
@@ -400,6 +455,10 @@ class Detail {
   final String error;
   final bool done;
   final Duration firstByte;
+
+  /// How the connection to the server came about, or whether it was there.
+  final Setup? setup;
+  final bool reused;
   final Duration duration;
   final BodyInfo request;
   final BodyInfo response;
