@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -24,6 +25,7 @@ type Summary struct {
 	URL       string `json:"url"`
 	Proto     string `json:"proto,omitempty"`
 	Status    int    `json:"status,omitempty"`
+	GRPC      int    `json:"grpc,omitempty"` // the status of a gRPC call that failed
 	Type      string `json:"type,omitempty"` // media type of the response
 	ReqSize   int64  `json:"req_size"`
 	RespSize  int64  `json:"resp_size"`
@@ -96,9 +98,26 @@ func (r *Record) summary(done bool) Summary {
 		Status: r.Status, Type: strings.ToLower(strings.TrimSpace(typ)), ReqSize: r.Req.Size, RespSize: r.Resp.Size,
 		FirstByte: r.FirstByte, Duration: r.Duration, Done: done, Error: r.Error,
 		App: r.App, appPath: r.AppPath, Changed: len(r.Rules) > 0, Held: r.Held != "",
-		Server: r.Server, Via: r.Via != "",
+		Server: r.Server, Via: r.Via != "", GRPC: r.grpcStatus(),
 	}
 }
+
+// grpcStatus is not 0 if a gRPC call failed. HTTP has 200 for it all the same.
+// The status comes last, or in the header if there is nothing else.
+func (r *Record) grpcStatus() int {
+	v := HeaderValue(r.RespTrail, "Grpc-Status")
+	if v == "" {
+		v = HeaderValue(r.RespHeader, "Grpc-Status")
+	}
+	n, err := strconv.ParseUint(v, 10, 16)
+	if err != nil {
+		return 0
+	}
+	return int(n)
+}
+
+// failed reports whether the request went wrong at any level.
+func (s *Summary) failed() bool { return s.Error != "" || s.Status >= 400 || s.GRPC != 0 }
 
 // pack makes the summary independent of the record, whose strings may be parts
 // of a whole header, and shares what many summaries have in common.
@@ -159,7 +178,7 @@ var kinds = []map[string]func(*Summary) bool{
 	},
 	{
 		"1xx": ofStatus(1), "2xx": ofStatus(2), "3xx": ofStatus(3), "4xx": ofStatus(4), "5xx": ofStatus(5),
-		"error": func(s *Summary) bool { return s.Error != "" || s.Status >= 400 },
+		"error": (*Summary).failed,
 	},
 }
 

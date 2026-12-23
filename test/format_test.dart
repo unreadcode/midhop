@@ -109,6 +109,15 @@ void main() {
     expect(parseHeaders(':status: 200\r\nA: 1\r\n'), [(':status', '200'), ('A', '1')]);
   });
 
+  test('how a gRPC call ended', () {
+    expect(grpcStatus('HTTP/2.0 200\r\nGrpc-Status: 5\r\ngrpc-message: caf%C3%A9 gone\r\n'), (5, 'café gone'));
+    expect(grpcStatus('grpc-status: 0\r\n'), (0, ''));
+    expect(grpcStatus('grpc-status: 13\r\ngrpc-message: 100% wrong\r\n'), (13, '100% wrong'));
+    expect(grpcStatus('content-type: application/grpc\r\n'), isNull);
+    expect(grpcName(16), '16 UNAUTHENTICATED');
+    expect(grpcName(99), '99');
+  });
+
   test('addresses', () {
     expect(splitUrl('https://a.test:1/b?c'), ('a.test:1', '/b?c'));
     expect(splitUrl('a.test:443'), ('a.test:443', ''));

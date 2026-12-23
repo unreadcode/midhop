@@ -108,6 +108,22 @@ void main() {
     expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, CupertinoIcons.trash)).onPressed, isNull);
   });
 
+  testWidgets('a gRPC call that failed is told from one that did not', (tester) async {
+    final s = FakeSession([
+      record(59, 200, type: 'application/grpc'),
+      record(grpcId, 200, type: 'application/grpc', grpc: 5),
+    ]);
+    await pump(tester, s, const Locale('en'), Brightness.dark, const Size(1280, 760));
+    expect(find.byTooltip('gRPC 5 NOT_FOUND'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^GET, gRPC 5 NOT_FOUND,')), findsOneWidget);
+    await tester.tap(find.textContaining('/v1/items/$grpcId?'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('gRPC 5'), findsOneWidget);
+    expect(find.text('5 NOT_FOUND'), findsOneWidget);
+    expect(find.text('no such user'), findsOneWidget);
+  });
+
   testWidgets('the list has all the room until a request is opened', (tester) async {
     final s = FakeSession([for (var i = 1; i <= 40; i++) record(i, 200, app: 'Safari')]);
     await pump(tester, s, const Locale('en'), Brightness.dark, const Size(1280, 760));

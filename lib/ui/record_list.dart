@@ -540,7 +540,7 @@ class _RowState extends State<_Row> {
     final p = Palette.of(context), t = AppLocalizations.of(context), r = widget.record, selected = widget.selected;
     final (host, path) = splitUrl(r.url);
     final query = path.indexOf('?');
-    final failed = r.error.isNotEmpty, bad = failed || r.status >= 400;
+    final failed = r.error.isNotEmpty, bad = failed || r.status >= 400 || r.grpc > 0;
     final faint = Type.small.copyWith(color: selected ? p.faintOnSelection : p.faint);
     final status = Type.small
         .merge(bad ? Type.strong : null)
@@ -549,7 +549,7 @@ class _RowState extends State<_Row> {
           color: selected
               ? p.onSelection
               : bad
-              ? signalColor(p, status: r.status, failed: failed)
+              ? signalColor(p, status: r.status, failed: failed || r.grpc > 0)
               : p.faint,
         );
     final format = _format(r, faint.color!);
@@ -579,7 +579,7 @@ class _RowState extends State<_Row> {
       excludeSemantics: true,
       label: [
         r.method,
-        if (failed) t.failed else if (r.status > 0) '${r.status}',
+        if (failed) t.failed else if (r.grpc > 0) 'gRPC ${grpcName(r.grpc)}' else if (r.status > 0) '${r.status}',
         r.url,
         r.app,
         if (!event) ...[formatSize(r.size), time],
@@ -637,7 +637,12 @@ class _RowState extends State<_Row> {
                     width: _Width.status,
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: r.status == 0 && failed && r.done
+                      child: r.grpc > 0
+                          ? Tooltip(
+                              message: 'gRPC ${grpcName(r.grpc)}',
+                              child: Icon(CupertinoIcons.exclamationmark_circle, size: 14, color: status.color),
+                            )
+                          : r.status == 0 && failed && r.done
                           ? Icon(CupertinoIcons.exclamationmark_circle, size: 14, color: status.color)
                           : Text(r.status > 0 ? '${r.status}' : '', style: status),
                     ),

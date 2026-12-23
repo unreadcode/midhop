@@ -33,7 +33,7 @@ class _OverviewState extends State<Overview> {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context), p = Palette.of(context), d = widget.detail;
     final failed = d.error.isNotEmpty, waited = d.firstByte > Duration.zero;
-    final type = contentType(d.responseHeader);
+    final type = contentType(d.responseHeader), grpc = grpcStatus(d.responseHeader);
     final (state, colour) = d.held.isNotEmpty
         ? (d.held == 'request' ? t.heldRequest : t.heldResponse, p.warning)
         : failed
@@ -175,6 +175,10 @@ class _OverviewState extends State<Overview> {
             if (d.proto.isNotEmpty) (t.fieldProto, d.proto, null),
             if (d.status > 0)
               (t.statusCode, '${d.status}', d.status >= 400 ? signalColor(p, status: d.status, failed: failed) : null),
+            if (grpc case (final code, final message)) ...[
+              (t.grpcStatus, grpcName(code), code > 0 ? p.danger : null),
+              if (message.isNotEmpty) (t.grpcMessage, message, null),
+            ],
             if (d.server.isNotEmpty) (t.serverAddress, d.server, null),
             if (d.via.isNotEmpty) (t.upstream, d.via, null),
             if (type.isNotEmpty) (t.contentType, type, null),

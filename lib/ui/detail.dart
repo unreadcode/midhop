@@ -471,7 +471,9 @@ class _DetailPaneState extends State<DetailPane> {
                 response: true,
                 tools: [
                   if (d.proto.isNotEmpty) FactTag(d.proto, color: p.success),
-                  if (d.status > 0)
+                  if (grpcStatus(d.responseHeader) case (final code, _) when code > 0)
+                    FactTag('gRPC $code', color: p.danger)
+                  else if (d.status > 0)
                     FactTag(
                       '${d.status}',
                       color: signalColor(p, status: d.status, failed: d.error.isNotEmpty),

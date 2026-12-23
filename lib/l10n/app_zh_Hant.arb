@@ -76,6 +76,8 @@
   "file": "檔案",
   "choose": "選擇…",
   "statusCode": "狀態碼",
+  "grpcStatus": "gRPC 狀態",
+  "grpcMessage": "gRPC 訊息",
   "contentType": "內容類型",
   "byFile": "依檔名判斷",
   "opSet": "設定",

@@ -145,6 +145,8 @@
   "file": "File",
   "choose": "Choose…",
   "statusCode": "Status code",
+  "grpcStatus": "gRPC status",
+  "grpcMessage": "gRPC message",
   "contentType": "Content type",
   "byFile": "By the file’s name",
   "opSet": "Set",

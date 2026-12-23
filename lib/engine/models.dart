@@ -14,6 +14,7 @@ class Summary {
       changed = j['changed'] as bool? ?? false,
       marked = j['marked'] as bool? ?? false,
       status = j['status'] as int? ?? 0,
+      grpc = j['grpc'] as int? ?? 0,
       type = j['type'] as String? ?? '',
       size = j['resp_size'] as int,
       firstByte = Duration(microseconds: j['first_byte_us'] as int? ?? 0),
@@ -30,6 +31,9 @@ class Summary {
   final String method;
   final String url;
   final int status;
+
+  /// The status of a gRPC call that failed, for which HTTP has 200, or 0.
+  final int grpc;
   final String type;
   final int size;
   final Duration firstByte;
@@ -55,7 +59,7 @@ class Summary {
 
   late final _all = (
     (id, kind, method, url, status, type, size, firstByte, duration, done),
-    (error, app, changed, marked, held, server, via),
+    (error, app, changed, marked, held, server, via, grpc),
   );
 
   @override

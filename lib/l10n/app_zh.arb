@@ -76,6 +76,8 @@
   "file": "文件",
   "choose": "选择…",
   "statusCode": "状态码",
+  "grpcStatus": "gRPC 状态",
+  "grpcMessage": "gRPC 消息",
   "contentType": "内容类型",
   "byFile": "根据文件名判断",
   "opSet": "设置",

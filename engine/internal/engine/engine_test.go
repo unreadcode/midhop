@@ -383,6 +383,20 @@ func TestGRPCShapes(t *testing.T) {
 	if resp.Header.Get("Grpc-Status") != "5" {
 		t.Error("trailers-only status lost")
 	}
+	// Both answered with 200, so only this tells the call that failed.
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if _, n := l.e.Store.List(capture.Filter{Only: "error"}, 0, 10); n == 1 {
+			break
+		} else if time.Now().After(end) {
+			t.Fatalf("%d failed calls, want 1", n)
+		}
+	}
+	list, _ := l.e.Store.List(capture.Filter{}, 0, 10)
+	for _, s := range list {
+		if want := map[bool]int{true: 5}[strings.HasSuffix(s.URL, "/fail")]; s.GRPC != want {
+			t.Errorf("%s: gRPC status %d, want %d", s.URL, s.GRPC, want)
+		}
+	}
 }
 
 func TestWebSocket(t *testing.T) { testWebSocket(t, false) }

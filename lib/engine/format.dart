@@ -45,6 +45,35 @@ String hostWithoutPort(String host) => host.replaceFirst(RegExp(r':\d+$'), '');
 String contentType(String header) =>
     parseHeaders(header).where((h) => h.$1.toLowerCase() == 'content-type').firstOrNull?.$2 ?? '';
 
+const _grpcNames = [
+  'OK', 'CANCELLED', 'UNKNOWN', 'INVALID_ARGUMENT', 'DEADLINE_EXCEEDED', 'NOT_FOUND', 'ALREADY_EXISTS', //
+  'PERMISSION_DENIED', 'RESOURCE_EXHAUSTED', 'FAILED_PRECONDITION', 'ABORTED', 'OUT_OF_RANGE', 'UNIMPLEMENTED',
+  'INTERNAL', 'UNAVAILABLE', 'DATA_LOSS', 'UNAUTHENTICATED',
+];
+
+/// A status of gRPC with its name, such as "5 NOT_FOUND".
+String grpcName(int status) => status < _grpcNames.length ? '$status ${_grpcNames[status]}' : '$status';
+
+/// How a gRPC call ended, and what the server said about it. Null if the
+/// header, which must include the trailer, does not tell.
+(int, String)? grpcStatus(String header) {
+  int? status;
+  var message = '';
+  for (final (name, value) in parseHeaders(header)) {
+    switch (name.toLowerCase()) {
+      case 'grpc-status':
+        status = int.tryParse(value);
+      case 'grpc-message':
+        try {
+          message = Uri.decodeComponent(value);
+        } on Object {
+          message = value; // a stray percent sign
+        }
+    }
+  }
+  return status == null || status < 0 ? null : (status, message);
+}
+
 /// The class of a media type, as the engine's filter names it. Empty for
 /// streams and for none.
 String formatOf(String type) {

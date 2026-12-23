@@ -117,7 +117,7 @@ func (c Condition) compile() (func(*Summary, bool) bool, error) {
 		case "changed":
 			return func(s *Summary, _ bool) bool { return s.Changed }, nil
 		case "error":
-			return func(s *Summary, _ bool) bool { return s.Error != "" || s.Status >= 400 }, nil
+			return func(s *Summary, _ bool) bool { return s.failed() }, nil
 		case "running":
 			return func(s *Summary, _ bool) bool { return !s.Done }, nil
 		}

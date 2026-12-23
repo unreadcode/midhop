@@ -71,6 +71,7 @@ class FakeClient extends EngineClient {
       3 => ('http', 'GET', 'text/event-stream'),
       4 => ('websocket', 'GET', ''),
       5 => ('event', 'TLS', ''),
+      grpcId => ('http', 'POST', 'application/grpc'),
       _ => ('http', 'GET', 'application/json; charset=utf-8'),
     };
     return Detail.fromJson({
@@ -123,6 +124,7 @@ class FakeClient extends EngineClient {
           ':method: $method\r\n:authority: api.example.com\r\naccept: */*\r\nauthorization: Bearer abc\r\n'
           '${id == 2 ? 'content-type: application/x-www-form-urlencoded\r\n' : ''}',
       'resp_header': ':status: 200\r\ncontent-type: $type\r\n',
+      if (id == grpcId) 'resp_trailer': 'Grpc-Status: 5\r\nGrpc-Message: no%20such%20user\r\n',
       'error': id == 5 ? 'client rejected the TLS handshake (consider --passthrough pinned.example.com)' : '',
       'done': id != 3,
       'first_byte_us': 80000,
@@ -136,6 +138,8 @@ class FakeClient extends EngineClient {
   @override
   Future<BodyData> body(int id, {required bool response, required int limit}) async => evicted
       ? throw EngineError(410, 'this body was removed')
+      : id == grpcId
+      ? BodyData(Uint8List.fromList([0, 0, 0, 0, 6, 8, 1, 0x12, 2, 104, 105]), '')
       : BodyData(utf8.encode(response ? _json : (id == 2 ? 'name=Ada+L&city=Z%C3%BCrich&x' : '')), '');
 
   @override
@@ -312,6 +316,9 @@ Held heldMessage(int id, {int status = 0}) => Held.fromJson({
   'size': 7,
 });
 
+/// The record of a gRPC call that failed.
+const grpcId = 60;
+
 Summary record(
   int id,
   int status, {
@@ -321,12 +328,14 @@ Summary record(
   String app = 'Safari',
   String method = 'GET',
   String type = 'application/json',
+  int grpc = 0,
 }) => Summary.fromJson({
   'id': id,
   'kind': 'http',
   'method': method,
   'url': 'https://api.example.com/v1/items/$id?with=a-rather-long-query-string',
   'status': status,
+  'grpc': grpc,
   'type': type,
   'resp_size': 123456,
   'server': '93.184.216.34:443',
