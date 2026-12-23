@@ -146,6 +146,8 @@ class Environments {
 
   static final _variable = RegExp(r'^[^\s{}$][^\s{}]*$');
 
+  static bool isVariable(String name) => _variable.hasMatch(name);
+
   static void _check(List<Environment> list) {
     final names = <String>{};
     for (final e in list) {
@@ -157,6 +159,23 @@ class Environments {
         if (!variables.add((v.name, v.private))) throw EnvironmentError(EnvironmentProblem.sameVariable, v.name);
       }
     }
+  }
+
+  /// Keeps values in an environment, or in the shared one if [name] is empty.
+  /// They go to the private file.
+  void put(String name, Map<String, String> values) {
+    final at = name.isEmpty ? shared : name, all = toEdit();
+    if (!all.any((e) => e.name == at)) all.add(Environment(at, []));
+    save([
+      for (final e in all)
+        e.name != at
+            ? e
+            : Environment(e.name, was: e.was, [
+                for (final v in e.values)
+                  if (!v.private || !values.containsKey(v.name)) v,
+                for (final MapEntry(:key, :value) in values.entries) EnvironmentValue(key, value, private: true),
+              ]),
+    ]);
   }
 
   /// Writes the files that change. Those that are not in [list] any more go.

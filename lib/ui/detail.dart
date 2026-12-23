@@ -27,6 +27,7 @@ import 'palette.dart';
 import 'panel.dart';
 import 'segments.dart';
 import 'settings.dart';
+import 'take_value.dart';
 import 'window.dart';
 import 'windows.dart';
 
@@ -443,6 +444,9 @@ class _DetailPaneState extends State<DetailPane> {
           url: d.url,
           response: response,
           onProtos: () => unawaited(showSettings(context, widget.session, at: SettingsPart.protos)),
+          onKeep: !response
+              ? null
+              : (path, value) => unawaited(keepValue(context, widget.session, id: d.id, path: path, value: value)),
         ),
         _Tab.headers =>
           (response ? answered : asked).isEmpty

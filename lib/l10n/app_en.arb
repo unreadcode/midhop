@@ -787,6 +787,42 @@
   },
   "cookieSize": "Browsers may refuse it: longer than 4096 bytes",
   "copyValue": "Copy value",
+  "keepValue": "Save as a variable",
+  "keepValueHelp": "Kept requests can use it as a variable. It is stored as readable text in {file}.",
+  "@keepValueHelp": {
+    "placeholders": {
+      "file": {"type": "String"}
+    }
+  },
+  "keepAlways": "Do this each time “{name}” is sent",
+  "@keepAlways": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "valuesKept": "Saved: {names} ({environment})",
+  "@valuesKept": {
+    "placeholders": {
+      "names": {"type": "String"},
+      "environment": {"type": "String"}
+    }
+  },
+  "valuesMissing": "Not in the response, or not a simple value: {names}",
+  "@valuesMissing": {
+    "placeholders": {
+      "names": {"type": "String"}
+    }
+  },
+  "takes": "Variables from the response",
+  "takesHelp": "When the JSON of the response is there, these values go to the chosen environment.",
+  "addTake": "Take a value from the response",
+  "removeTake": "Remove this value",
+  "badTake": "“{path}” is not the path of a single value, such as data.token or items[0].id.",
+  "@badTake": {
+    "placeholders": {
+      "path": {"type": "String"}
+    }
+  },
   "copyPath": "Copy path",
   "onlyThis": "Show only this",
   "choosePath": "Show part of it by path",

@@ -38,12 +38,16 @@ class Home extends StatefulWidget {
 
 class _HomeState extends State<Home> {
   bool _restoredSeen = false;
+  late final StreamSubscription<String> _said;
   final _query = FocusNode(), _focus = FocusNode();
 
   @override
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_key);
+    _said = widget.session.said.listen((text) {
+      if (mounted) RequestActions(context, widget.session).say(text);
+    });
     widget.session.addListener(_openHeld);
     FocusManager.instance.addListener(_keepFocus);
     Windows.instance.key.addListener(_switched);
@@ -51,6 +55,7 @@ class _HomeState extends State<Home> {
 
   @override
   void dispose() {
+    unawaited(_said.cancel());
     HardwareKeyboard.instance.removeHandler(_key);
     widget.session.removeListener(_openHeld);
     FocusManager.instance.removeListener(_keepFocus);

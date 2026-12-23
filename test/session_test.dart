@@ -8,9 +8,11 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tapira/engine/client.dart';
 import 'package:tapira/engine/condition.dart';
+import 'package:tapira/engine/http_file.dart';
 import 'package:tapira/engine/launcher.dart';
 import 'package:tapira/engine/models.dart';
 import 'package:tapira/engine/session.dart';
+import 'package:tapira/engine/take.dart';
 
 /// Runs against the real engine; build it first (see CLAUDE.md).
 void main() {
@@ -22,6 +24,53 @@ void main() {
     }
     expect(ok(), isTrue, reason: 'timed out');
   }
+
+  test('a value of one answer is used by the next request', () async {
+    final home = Directory('/tmp').createTempSync('tapira-ui-');
+    addTearDown(() => home.deleteSync(recursive: true));
+    final process = await Process.start(
+      engine.absolute.path,
+      ['serve', '--listen', '127.0.0.1:0', '--upstream', 'direct'],
+      environment: {'TAPIRA_HOME': home.path},
+    );
+    addTearDown(process.kill);
+    await until(() => File('${home.path}/control.sock').existsSync());
+
+    final server = await HttpServer.bind('127.0.0.1', 0);
+    addTearDown(() => server.close(force: true));
+    final seen = <String?>[];
+    server.listen((r) async {
+      seen.add(r.headers.value('authorization'));
+      r.response
+        ..bufferOutput = false
+        ..headers.contentType = ContentType.json
+        ..write('{"data": [{"token"');
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      r.response.write(': "abc"}]}');
+      await r.response.close();
+    });
+
+    final path = '${home.path}/a.http';
+    File(path).writeAsStringSync(
+      '@at = http://127.0.0.1:${server.port}\n\n### Login\nGET {{at}}/login\n\n'
+      '> {% client.global.set("token", response.body.data[0].token) %}\n\n'
+      '### Who\nGET {{at}}/me\nAuthorization: Bearer {{token}}\n',
+    );
+    final client = EngineClient('${home.path}/control.sock');
+    addTearDown(client.close);
+    Future<int> send(Saved r) async {
+      final ready = await (await HttpSource.load(path)).ready(r, 'dev');
+      return client.replay(method: ready.method, url: ready.url, headers: ready.headers, http1: ready.http1);
+    }
+
+    final [login, who] = (await HttpSource.load(path)).file.requests;
+    await expectLater(send(who), throwsA(isA<MissingVariables>()));
+    final id = await send(login);
+    expect(await takeAll(client, id, login.takes, source: path, environment: 'dev'), isEmpty);
+    await send(who);
+    await until(() => seen.length == 2);
+    expect(seen, [null, 'Bearer abc']);
+  }, skip: engine.existsSync() ? false : 'bin/tapira is not built');
 
   test(
     'list, filter, live response, refusal without trust, and a lost engine',

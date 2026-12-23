@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' hide Summary;
 
 import 'client.dart';
 import 'condition.dart';
+import 'http_file.dart';
 import 'launcher.dart';
 import 'models.dart';
 import 'prefs.dart';
@@ -213,6 +214,17 @@ class EngineSession extends ChangeNotifier {
     names = all ? g : Groups(hosts: join(names.hosts, g.hosts), apps: join(names.apps, g.apps));
   }
 
+  /// Texts for the user from work that goes on by itself.
+  final _said = StreamController<String>.broadcast();
+  Stream<String> get said => _said.stream;
+
+  void say(String text) {
+    if (!_disposed) _said.add(text);
+  }
+
+  /// The records of kept requests that were sent: the file, and what it had.
+  final sentFrom = <int, (String, Saved)>{};
+
   /// Uses a running engine, or starts one. The user should not have to know
   /// that there is an engine, so whatever can be put right is, without asking.
   Future<void> connect() {
@@ -359,6 +371,7 @@ class EngineSession extends ChangeNotifier {
     _client = null;
     status = null;
     certificate = null;
+    sentFrom.clear(); // IDs start over
     _pages.clear();
     _shown = null;
     searching = false;
@@ -629,6 +642,7 @@ class EngineSession extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    unawaited(_said.close());
     _drop();
     super.dispose();
   }

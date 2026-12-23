@@ -51,6 +51,11 @@ class JsonPath {
   /// Whether it can only stand for one value.
   bool get single => _steps.every((s) => !s.deep && !s.any);
 
+  /// The names and places in lists on the way to the one value, or null if
+  /// there can be several or it is counted from the end.
+  List<Object>? get steps =>
+      !single || _steps.any((s) => (s.index ?? 0) < 0) ? null : [for (final s in _steps) s.name ?? s.index!];
+
   /// The lines at which the values start.
   List<int> find(Lines json) {
     if (json.length == 0) return const [];
@@ -175,6 +180,21 @@ String plainValue(String value) => value.startsWith('"') ? jsonDecode(value) as 
 
 final _simple = RegExp(r'^[\p{L}_$][\p{L}\p{N}_$-]*$', unicode: true);
 
+String _stepText(Object step) => step is int
+    ? '[$step]'
+    : _simple.hasMatch('$step')
+    ? '.$step'
+    : '[${jsonEncode(step)}]';
+
+String _pathText(Iterable<String> steps) {
+  final path = steps.join();
+  if (path.isEmpty) return r'$';
+  return path.startsWith(r'.$') ? '\$$path' : path.replaceFirst(RegExp(r'^\.'), '');
+}
+
+/// The path with these names and places in lists.
+String pathOf(List<Object> steps) => _pathText(steps.map(_stepText));
+
 /// The path of the value that starts at line [i].
 String pathOfLine(Lines json, int i) {
   final steps = <String>[];
@@ -201,18 +221,10 @@ String pathOfLine(Lines json, int i) {
       }
     }
     final name = _keyAt(json, line)?.$1;
-    steps.add(
-      name == null
-          ? '[$before]'
-          : _simple.hasMatch(name)
-          ? '.$name'
-          : '[${jsonEncode(name)}]',
-    );
+    steps.add(_stepText(name ?? before));
     before = 0;
     line = up;
     depth = up < 0 ? 0 : indent(up);
   }
-  final path = steps.reversed.join();
-  if (path.isEmpty) return r'$';
-  return path.startsWith(r'.$') ? '\$$path' : path.replaceFirst(RegExp(r'^\.'), '');
+  return _pathText(steps.reversed);
 }

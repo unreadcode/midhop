@@ -15,6 +15,7 @@ import '../engine/models.dart';
 import '../engine/proto_schema.dart';
 import '../engine/protobuf.dart';
 import '../engine/protos.dart';
+import '../engine/take.dart';
 import '../l10n/app_localizations.dart';
 import 'choice.dart';
 import 'commands.dart';
@@ -46,6 +47,7 @@ class BodyView extends StatefulWidget {
     this.url = '',
     this.response = true,
     this.onProtos,
+    this.onKeep,
   });
 
   final BodyInfo info;
@@ -72,6 +74,9 @@ class BodyView extends StatefulWidget {
 
   /// Opens the place where .proto files are given.
   final VoidCallback? onProtos;
+
+  /// Keeps a value as a variable, with the path to it if that is known.
+  final void Function(String? path, String value)? onKeep;
 
   @override
   State<BodyView> createState() => _BodyViewState();
@@ -307,10 +312,12 @@ class _BodyViewState extends State<BodyView> {
       return here == r'$' ? around : '$around${here.startsWith('[') ? '' : '.'}${here.replaceFirst(r'$.', '')}';
     }
 
+    final kept = widget.onKeep == null ? null : usableValue(valueAt(lines, start));
     return [
       selection,
       item(t.copyValue, () => copy(plainValue(valueAt(lines, start)))),
       if (known) ...[item(t.copyPath, () => copy(path())), item(t.onlyThis, () => _choosePath(true, path()))],
+      if (kept != null) item('${t.keepValue}…', () => widget.onKeep!(known ? path() : null, kept)),
     ];
   }
 

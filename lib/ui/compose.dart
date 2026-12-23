@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -12,11 +13,13 @@ import '../engine/format.dart';
 import '../engine/http_file.dart';
 import '../engine/models.dart';
 import '../engine/session.dart';
+import '../engine/take.dart';
 import '../l10n/app_localizations.dart';
 import 'environments.dart';
 import 'favorites.dart';
 import 'palette.dart';
 import 'sheet.dart';
+import 'take_value.dart';
 import 'windows.dart';
 
 /// Opens an empty request, or one to change and send again: [from] is captured,
@@ -103,6 +106,10 @@ class _ComposeState extends State<_Compose> {
   late Saved? _saved = widget.saved;
   Environments? _environments;
 
+  /// What becomes a variable when the answer is there.
+  late final _takes = [for (final take in widget.saved?.takes ?? const <Take>[]) TakeFields(take, _typed)];
+  final _removed = <TakeFields>[]; // still shown until the next frame
+
   @override
   void initState() {
     super.initState();
@@ -134,6 +141,9 @@ class _ComposeState extends State<_Compose> {
     widget.session.prefs.environment.removeListener(_readEnvironments);
     for (final c in [_method, _url, _headers, _body]) {
       c.dispose();
+    }
+    for (final take in [..._takes, ..._removed]) {
+      take.dispose();
     }
     super.dispose();
   }
@@ -195,12 +205,51 @@ class _ComposeState extends State<_Compose> {
     headers: _headers.text.trim(),
     body: _body.text,
     http1: _http1,
+    takes: [
+      for (final take in _takes)
+        if (!take.blank) take.value,
+    ],
+  );
+
+  /// Tells which of the values to take cannot be, if there is one.
+  bool _badTake(AppLocalizations t, List<Take> takes) {
+    final bad = takes.where((take) => !take.valid).firstOrNull;
+    if (bad == null) return false;
+    setState(() => _error = Environments.isVariable(bad.name) ? t.badTake(bad.path) : t.badVariable(bad.name));
+    return true;
+  }
+
+  Widget _takeRow(AppLocalizations t, TakeFields take) => Padding(
+    key: ObjectKey(take),
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Row(
+      children: [
+        SizedBox(
+          width: 180,
+          child: Field(controller: take.name, hint: 'token', mono: true),
+        ),
+        const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Text('=')),
+        Expanded(
+          child: Field(controller: take.path, hint: 'data.token', mono: true),
+        ),
+        const SizedBox(width: 4),
+        IconButton(
+          tooltip: t.removeTake,
+          icon: const Icon(CupertinoIcons.minus, size: 13),
+          onPressed: () => setState(() {
+            _takes.remove(take);
+            _removed.add(take);
+          }),
+        ),
+      ],
+    ),
   );
 
   /// Keeps the request, or the changes to the one that is kept.
   Future<void> _keep() async {
     final t = AppLocalizations.of(context), now = _now;
     if (_keepBody) return setState(() => _error = t.notText);
+    if (_badTake(t, now.takes)) return;
     setState(() => _error = '');
     try {
       final HttpSource? source;
@@ -272,6 +321,8 @@ class _ComposeState extends State<_Compose> {
   Future<void> _send() async {
     final d = widget.from, t = AppLocalizations.of(context);
     if (_sending) return;
+    final now = _now;
+    if (_source != null && _badTake(t, now.takes)) return;
     setState(() {
       _sending = true;
       _error = '';
@@ -306,6 +357,9 @@ class _ComposeState extends State<_Compose> {
         bodyFrom: keep ? d.id : 0,
         http1: _http1,
       );
+      if (_source case final source?) {
+        followUp(t, widget.session, id, source, saved: _saved!.same(now) ? _saved : null, takes: now.takes);
+      }
       if (!mounted) return;
       widget.session.select(id, open: true); // the answer is what one waits for
       if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.pop(context, true);
@@ -411,6 +465,36 @@ class _ComposeState extends State<_Compose> {
                         fill: true,
                       ),
               ),
+              if (_source != null) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Tooltip(
+                        message: t.takesHelp,
+                        child: Text(
+                          _takes.isEmpty ? '' : t.takes,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Type.small.copyWith(color: p.faint),
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() => _takes.add(TakeFields(const Take('', ''), _typed))),
+                      child: Text(t.addTake),
+                    ),
+                  ],
+                ),
+                if (_takes.isNotEmpty)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 100),
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Column(children: [for (final take in _takes) _takeRow(t, take)]),
+                    ),
+                  ),
+              ],
             ],
           ),
         ),

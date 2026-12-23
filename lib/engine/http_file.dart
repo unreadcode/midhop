@@ -2,7 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show listEquals;
+
 import 'environments.dart';
+import 'take.dart';
 
 /// A request in a .http file, as it is written there: with its variables.
 class Saved {
@@ -13,6 +16,7 @@ class Saved {
     this.headers = '',
     this.body = '',
     this.http1 = false,
+    this.takes = const [],
   });
 
   final String name, method, url;
@@ -24,13 +28,20 @@ class Saved {
   /// Whether the file asks for HTTP/1.1.
   final bool http1;
 
+  /// What becomes a variable when the answer is there.
+  final List<Take> takes;
+
+  Saved taking(List<Take> takes) =>
+      Saved(name: name, method: method, url: url, headers: headers, body: body, http1: http1, takes: takes);
+
   bool same(Saved o) =>
       name == o.name &&
       method == o.method &&
       url == o.url &&
       headers == o.headers &&
       body == o.body &&
-      http1 == o.http1;
+      http1 == o.http1 &&
+      listEquals(takes, o.takes);
 }
 
 /// The request holds something that the format has no way to write.
@@ -117,11 +128,11 @@ class HttpFile {
     if (version != null) url = url.substring(0, version.start);
 
     final headers = <String>[];
-    for (; i < to && _lines[i].trim().isNotEmpty; i++) {
+    for (; i < to && _lines[i].trim().isNotEmpty && !_lines[i].startsWith('> {%'); i++) {
       if (!_comment(_lines[i])) headers.add(_lines[i].trim());
     }
     var end = i;
-    if (i < to) i++;
+    if (i < to && _lines[i].trim().isEmpty) i++;
     final first = i;
     // What follows the body is for the answer.
     while (i < to && !_lines[i].startsWith('> {%') && !RegExp(r'^(<>|>>!?) \S|^> \S+\.js\s*$').hasMatch(_lines[i])) {
@@ -139,9 +150,46 @@ class HttpFile {
         headers: headers.join('\n'),
         body: _lines.sublist(first, i).join('\n'),
         http1: version?[1] == '1',
+        takes: [
+          for (final block in _handler.allMatches(_lines.sublist(end, to).join('\n')))
+            for (final (take, _, _) in takesIn(block[1]!)) take,
+        ],
       ),
     );
     _places.add((title: title, from: from, start: start, end: end, to: to));
+  }
+
+  /// A script for the answer.
+  static final _handler = RegExp(r'^> \{%(.*?)%\}', multiLine: true, dotAll: true);
+
+  static List<String> _script(List<Take> takes) => [
+    if (takes.isNotEmpty) ...['', '> {%', for (final t in takes) '    ${t.script}', '%}'],
+  ];
+
+  /// What follows a request, with other values to take from the answer. The
+  /// rest of a script stays.
+  static List<String> _retake(List<String> after, List<Take> takes) {
+    var text = after.join('\n'), first = true;
+    text = text.replaceAllMapped(_handler, (m) {
+      var script = m[1]!;
+      for (final (_, from, to) in takesIn(script).reversed) {
+        // With its line, if there is nothing else in it.
+        final start = script.substring(0, from).trimRight().length;
+        final own = script.substring(start, from).contains('\n');
+        script = script.replaceRange(own ? start : from, to, '');
+      }
+      if (first) {
+        first = false;
+        script = [script.trimRight(), for (final t in takes) '    ${t.script}'].join('\n');
+        if (takes.isNotEmpty) script += '\n';
+      }
+      return script.trim().isEmpty
+          ? '\x00'
+          : '> {%$script${script.endsWith('\n') || script.endsWith(' ') ? '' : ' '}%}';
+    });
+    if (first) return [..._script(takes), ...after];
+    // Without the empty line before a script that is gone.
+    return text.replaceAll(RegExp(r'\n?\x00'), '').split('\n');
   }
 
   /// Fails if the text would be read as something else.
@@ -173,23 +221,27 @@ class HttpFile {
 
   /// The file with one more request at its end.
   String add(Saved r) {
+    if (r.takes.any((t) => !t.valid)) throw NotStorable();
     if (_fromFile.hasMatch(r.body)) throw NotStorable(); // it is meant literally
     final before = [..._lines];
     while (before.isNotEmpty && before.last.trim().isEmpty) {
       before.removeLast();
     }
-    return _text([...before, if (before.isNotEmpty) '', _title(r.name), ..._write(r), '']);
+    return _text([...before, if (before.isNotEmpty) '', _title(r.name), ..._write(r), ..._script(r.takes), '']);
   }
 
   /// The file with the request at [index] changed.
   String replace(int index, Saved r) {
-    final p = _places[index], named = r.name != requests[index].name;
+    final p = _places[index], old = requests[index], named = r.name != old.name;
+    final after = _lines.sublist(p.end, p.to);
+    if (!listEquals(r.takes, old.takes) && r.takes.any((t) => !t.valid)) throw NotStorable();
     return _text([
       ..._lines.sublist(0, p.title >= 0 ? p.title : p.start),
       if (named) _title(r.name) else if (p.title >= 0) _lines[p.title],
       if (p.title >= 0) ..._lines.sublist(p.title + 1, p.start),
       ..._write(r),
-      ..._lines.sublist(p.end),
+      ...listEquals(r.takes, old.takes) ? after : _retake(after, r.takes),
+      ..._lines.sublist(p.to),
     ]);
   }
 

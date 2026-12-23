@@ -14,6 +14,7 @@ import 'environments.dart';
 import 'method_tag.dart';
 import 'palette.dart';
 import 'sheet.dart';
+import 'take_value.dart';
 import 'window.dart';
 import 'windows.dart';
 
@@ -25,7 +26,7 @@ Future<void> showFavorites(BuildContext context, EngineSession session) => showS
 );
 
 /// The name of a file as the user knows it.
-String _sourceName(AppLocalizations t, EngineSession session, String path) =>
+String sourceName(AppLocalizations t, EngineSession session, String path) =>
     path == session.favorites ? t.ownFavorites : path.split(Platform.pathSeparator).last;
 
 /// What went wrong with a favourite, in words; null if that is unknown.
@@ -123,7 +124,7 @@ class _KeepState extends State<_Keep> {
                       Tooltip(
                         message: path,
                         child: ChoiceChip(
-                          label: Text(_sourceName(t, s, path)),
+                          label: Text(sourceName(t, s, path)),
                           showCheckmark: false,
                           selected: path == _path,
                           onSelected: (_) => setState(() => _path = path),
@@ -218,6 +219,7 @@ class _FavoritesState extends State<_Favorites> {
   }
 
   Future<void> _send(HttpSource source, Saved r) => _try(() async {
+    final t = AppLocalizations.of(context);
     final ready = await source.ready(r, _session.prefs.environment.value);
     final id = await _session.connected.replay(
       method: ready.method,
@@ -226,6 +228,7 @@ class _FavoritesState extends State<_Favorites> {
       body: ready.body,
       http1: ready.http1,
     );
+    followUp(t, _session, id, source, saved: r);
     if (!mounted) return;
     _session.select(id, open: true);
     closeSheet(context);
@@ -356,7 +359,7 @@ class _FavoritesState extends State<_Favorites> {
                   child: Tooltip(
                     message: source.path,
                     child: Text(
-                      _sourceName(t, _session, source.path),
+                      sourceName(t, _session, source.path),
                       overflow: TextOverflow.ellipsis,
                       style: Type.strong,
                     ),

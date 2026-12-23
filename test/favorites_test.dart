@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -201,6 +202,52 @@ void main() {
     await tester.tap(tip('Send').last);
     await settle(tester);
     expect(find.textContaining('No value for: host, token.'), findsOneWidget);
+    s.prefs.saveNow();
+  });
+
+  testWidgets('values of the answer become variables', (tester) async {
+    own().writeAsStringSync('### Login\nPOST https://a.test/login\n\n### Who\nGET https://a.test/{{who}}/{{n}}\n');
+    final private = File('${home.path}/http-client.private.env.json');
+    final s = await open(tester);
+    await press(tester, LogicalKeyboardKey.keyB);
+    await tester.tap(find.text('Login'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Take a value from the response'));
+    await tester.pumpAndSettle();
+    Finder hinted(String hint) => find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == hint);
+    await tester.enterText(hinted('token'), 'who');
+    await tester.enterText(hinted('data.token'), 'user[*]');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await settle(tester);
+    expect(find.textContaining('is not the path of a single value'), findsOneWidget);
+    await tester.enterText(hinted('data.token'), 'user.name');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await settle(tester);
+    expect(own().readAsStringSync(), contains('client.global.set("who", response.body.user.name);'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Send'));
+    await settle(tester);
+    expect(find.text('Saved: who (All environments)'), findsOneWidget);
+    expect(private.readAsStringSync(), contains('"who": "Ada"'));
+
+    // By hand, and from then on by itself.
+    await tester.tap(find.textContaining('42', findRichText: true).last, buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save as a variable…'));
+    await tester.pumpAndSettle();
+    expect(find.text('Do this each time “Login” is sent'), findsOneWidget);
+    await tester.enterText(field(0), 'n');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await settle(tester);
+    expect(find.byType(Dialog), findsNothing);
+    expect(private.readAsStringSync(), contains('"n": "42"'));
+    expect(own().readAsStringSync(), contains('client.global.set("n", response.body.count);'));
+
+    await press(tester, LogicalKeyboardKey.keyB);
+    await tester.tap(tip('Send').last);
+    await settle(tester);
+    expect(s.fake.sent.last['url'], 'https://a.test/Ada/42');
     s.prefs.saveNow();
   });
 
