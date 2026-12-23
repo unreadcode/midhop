@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"tapira/internal/home"
@@ -25,6 +26,14 @@ var ns = func(args ...string) (string, error) {
 		return "", fmt.Errorf("networksetup %s: %v: %s", args[0], err, strings.TrimSpace(s))
 	}
 	return string(out), nil
+}
+
+// scutil runs one command of scutil. It is replaced in tests.
+var scutil = func(command string) (string, error) {
+	c := exec.Command("/usr/sbin/scutil")
+	c.Stdin = strings.NewReader(command + "\n")
+	out, err := c.Output()
+	return string(out), err
 }
 
 var kinds = []struct{ name, scheme, get, set, state string }{
@@ -122,9 +131,43 @@ func parseActive(out string) State {
 	return st
 }
 
+// inUse names the network service that carries the traffic, or returns "" if
+// that is unknown.
+func inUse() string {
+	get := func(key, field string) string {
+		out, err := scutil("show " + key)
+		if err != nil {
+			return ""
+		}
+		for _, l := range strings.Split(out, "\n") {
+			if k, v, ok := strings.Cut(strings.TrimSpace(l), " : "); ok && k == field {
+				return v
+			}
+		}
+		return ""
+	}
+	id := get("State:/Network/Global/IPv4", "PrimaryService")
+	if id == "" {
+		return ""
+	}
+	return get("Setup:/Network/Service/"+id, "UserDefinedName")
+}
+
+// Set starts with the service in use. All of them can take seconds, and only
+// that one decides when the network works again.
 func (networksetup) Set(s State) error {
 	var first error
-	for _, key := range keys(s) {
+	order, current := keys(s), inUse()
+	slices.SortStableFunc(order, func(a, b string) int {
+		switch x, y := service(a) == current, service(b) == current; {
+		case x == y:
+			return 0
+		case x:
+			return -1
+		}
+		return 1
+	})
+	for _, key := range order {
 		e, i := s[key], strings.LastIndex(key, "/")
 		svc, name := key[:i], key[i+1:]
 		for _, k := range kinds {

@@ -1,6 +1,7 @@
 package sysproxy
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -67,5 +68,32 @@ func TestSetCallsNoMoreThanNeeded(t *testing.T) {
 	}
 	if err != nil || !slices.Equal(calls, want) {
 		t.Errorf("%q, %v", calls, err)
+	}
+}
+
+// The service in use comes first: the network works again as soon as it is
+// given back, however many others follow.
+func TestSetStartsWithServiceInUse(t *testing.T) {
+	var calls []string
+	oldNS, oldSC := ns, scutil
+	defer func() { ns, scutil = oldNS, oldSC }()
+	ns = func(args ...string) (string, error) { calls = append(calls, args[1]); return "", nil }
+	asked := map[string]string{
+		"show State:/Network/Global/IPv4":  "<dictionary> {\n  PrimaryInterface : en1\n  PrimaryService : AB-1\n}\n",
+		"show Setup:/Network/Service/AB-1": "<dictionary> {\n  UserDefinedName : Wi-Fi\n}\n",
+	}
+	off := State{"Ethernet/web": {Scheme: "http"}, "Wi-Fi/web": {Scheme: "http"}, "USB/web": {Scheme: "http"}}
+	for _, c := range []struct {
+		sc   func(string) (string, error)
+		want []string
+	}{
+		{func(cmd string) (string, error) { return asked[cmd], nil }, []string{"Wi-Fi", "Ethernet", "USB"}},
+		{func(string) (string, error) { return "  No such key\n", nil }, []string{"Ethernet", "USB", "Wi-Fi"}}, // offline
+		{func(string) (string, error) { return "", errors.New("broken") }, []string{"Ethernet", "USB", "Wi-Fi"}},
+	} {
+		calls, scutil = nil, c.sc
+		if err := (networksetup{}).Set(off); err != nil || !slices.Equal(calls, c.want) {
+			t.Errorf("%q, %v, want %q", calls, err, c.want)
+		}
 	}
 }
