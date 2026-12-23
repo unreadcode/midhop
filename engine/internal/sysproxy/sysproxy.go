@@ -172,7 +172,7 @@ func Take(b Backend, dir, id, addr string) error {
 	if err := j.save(dir); err != nil {
 		return err
 	}
-	err = b.Set(j.Ours)
+	err = write(b, cur, j.Ours)
 	if err == nil {
 		var now State
 		if now, err = b.Get(); err == nil && !Holds(now, j.Ours) {
@@ -215,7 +215,7 @@ func Extend(b Backend, dir, id string) ([]string, error) {
 	if err := wider.save(dir); err != nil {
 		return nil, err
 	}
-	err = b.Set(ours)
+	err = write(b, now, ours)
 	if err == nil {
 		if now, err = b.Get(); err == nil && !Holds(now, ours) {
 			err = errors.New("the system did not keep the new proxy settings")
@@ -281,6 +281,21 @@ func service(key string) string {
 		return key[:i]
 	}
 	return key
+}
+
+// write sets only what differs. Each entry takes several processes on macOS,
+// and until all are done the takeover is incomplete.
+func write(b Backend, cur, want State) error {
+	diff := State{}
+	for k, e := range want {
+		if !cur[k].same(e) {
+			diff[k] = e
+		}
+	}
+	if len(diff) == 0 {
+		return nil
+	}
+	return b.Set(diff)
 }
 
 // Holds reports whether every entry we set is still in place.
@@ -354,6 +369,9 @@ func listening(hp string) bool {
 	return err == nil
 }
 
+// lateWrite is longer than one call of networksetup takes.
+const lateWrite = 200 * time.Millisecond
+
 // Rollback gives the settings back and removes the journal. With a non-empty
 // id it only acts on that instance's journal.
 func Rollback(b Backend, dir, id string) ([]string, error) {
@@ -361,14 +379,26 @@ func Rollback(b Backend, dir, id string) ([]string, error) {
 	if err != nil || j == nil || (id != "" && j.ID != id) {
 		return nil, err
 	}
-	now, err := b.Get()
-	if err != nil {
-		return nil, err // keep the journal, so the next attempt can finish
-	}
-	plan, notes := Plan(now, j, listening)
-	if len(plan) > 0 {
-		if err := b.Set(plan); err != nil {
-			return notes, err
+	// An engine that was killed while it took over may have left a write that
+	// is still under way. So look again until nothing of ours is left.
+	var notes []string
+	for pass := range 4 {
+		now, err := b.Get()
+		if err != nil {
+			return notes, err // keep the journal, so the next attempt can finish
+		}
+		plan, said := Plan(now, j, listening)
+		if pass == 0 {
+			notes = said // later ones only repeat it
+		}
+		if len(plan) > 0 {
+			if err := b.Set(plan); err != nil {
+				return notes, err
+			}
+		} else if pass > 0 {
+			break
+		} else {
+			time.Sleep(lateWrite)
 		}
 	}
 	if err := os.Remove(Path(dir)); err != nil && !errors.Is(err, fs.ErrNotExist) {

@@ -1,6 +1,10 @@
 package sysproxy
 
-import "testing"
+import (
+	"slices"
+	"strings"
+	"testing"
+)
 
 func TestParseActive(t *testing.T) {
 	s := parseActive(`<dictionary> {
@@ -43,5 +47,25 @@ func TestParseActive(t *testing.T) {
 		if e.On || e.Value != "" {
 			t.Errorf("%s = %+v, want off", k, e)
 		}
+	}
+}
+
+func TestSetCallsNoMoreThanNeeded(t *testing.T) {
+	var calls []string
+	old := ns
+	defer func() { ns = old }()
+	ns = func(args ...string) (string, error) { calls = append(calls, strings.Join(args, " ")); return "", nil }
+	err := networksetup{}.Set(State{
+		"Wi-Fi/web":   {On: true, Value: "127.0.0.1:9080", Scheme: "http"}, // which turns it on, too
+		"Wi-Fi/socks": {Value: "127.0.0.1:7890", Scheme: "socks5"},
+		"Wi-Fi/auto":  {Scheme: "pac"},
+	})
+	want := []string{
+		"-setautoproxystate Wi-Fi off",
+		"-setsocksfirewallproxy Wi-Fi 127.0.0.1 7890", "-setsocksfirewallproxystate Wi-Fi off",
+		"-setwebproxy Wi-Fi 127.0.0.1 9080",
+	}
+	if err != nil || !slices.Equal(calls, want) {
+		t.Errorf("%q, %v", calls, err)
 	}
 }

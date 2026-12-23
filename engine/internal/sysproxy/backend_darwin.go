@@ -17,7 +17,8 @@ type networksetup struct{}
 // New returns the macOS backend.
 func New() (Backend, error) { return networksetup{}, nil }
 
-func ns(args ...string) (string, error) {
+// ns is replaced in tests, which must not change the settings.
+var ns = func(args ...string) (string, error) {
 	out, err := exec.Command("/usr/sbin/networksetup", args...).CombinedOutput()
 	// networksetup reports some failures with exit status 0.
 	if s := string(out); err != nil || strings.Contains(s, "** Error") || strings.Contains(s, "requires admin") {
@@ -131,7 +132,8 @@ func (networksetup) Set(s State) error {
 				continue
 			}
 			var err error
-			if e.Value != "" {
+			set := e.Value != ""
+			if set {
 				if k.scheme == "pac" {
 					_, err = ns(k.set, svc, e.Value)
 				} else if h, p, serr := net.SplitHostPort(e.Value); serr == nil {
@@ -140,13 +142,16 @@ func (networksetup) Set(s State) error {
 					err = serr
 				}
 			}
-			state := "off"
-			if e.On {
-				state = "on"
-			}
-			// Setting a value also turns it on, so the state comes last.
-			if _, serr := ns(k.state, svc, state); err == nil {
-				err = serr
+			// Setting a value also turns it on, so the state comes last, and
+			// "on" needs no call of its own.
+			if !e.On || !set || err != nil {
+				state := "off"
+				if e.On {
+					state = "on"
+				}
+				if _, serr := ns(k.state, svc, state); err == nil {
+					err = serr
+				}
 			}
 			if err != nil && first == nil {
 				first = err // keep going: the other services still matter

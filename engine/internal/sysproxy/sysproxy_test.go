@@ -236,3 +236,56 @@ func TestExtendFailureKeepsTheTakeover(t *testing.T) {
 		t.Errorf("half taken over: %+v", m)
 	}
 }
+
+// late is a system where the last write of a killed engine lands only after
+// the first look at the settings.
+type late struct {
+	mem
+	gets int
+}
+
+func (l *late) Get() (State, error) {
+	s, err := l.mem.Get()
+	if l.gets++; l.gets == 1 {
+		l.mem["Ethernet/web"] = Entry{On: true, Value: ours, Scheme: "http"}
+	}
+	return s, err
+}
+
+func TestRollbackCatchesLateWrite(t *testing.T) {
+	m := clashOn()
+	m["Ethernet/web"] = Entry{Scheme: "http"}
+	dir, _ := take(t, m)
+	m["Ethernet/web"] = Entry{Scheme: "http"} // not written yet
+	if _, err := Rollback(&late{mem: m}, dir, "id"); err != nil {
+		t.Fatal(err)
+	}
+	if e := m["Ethernet/web"]; e.On {
+		t.Errorf("left behind: %+v", e)
+	}
+	if j, _ := Load(dir); j != nil {
+		t.Error("journal still there")
+	}
+}
+
+// writes counts the entries that are written.
+type writes struct {
+	mem
+	n int
+}
+
+func (w *writes) Set(s State) error { w.n += len(s); return w.mem.Set(s) }
+
+// Every write takes a process on macOS, so only what differs is written.
+func TestTakeWritesOnlyChanges(t *testing.T) {
+	m := &writes{mem: mem{
+		"Wi-Fi/web": {Scheme: "http"}, "Wi-Fi/secureweb": {Scheme: "https"},
+		"Wi-Fi/socks": {Scheme: "socks5"}, "Wi-Fi/auto": {Scheme: "pac"},
+	}}
+	if err := Take(m, t.TempDir(), "id", ours); err != nil {
+		t.Fatal(err)
+	}
+	if m.n != 2 {
+		t.Errorf("%d entries written, want 2", m.n)
+	}
+}
