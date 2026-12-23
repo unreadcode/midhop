@@ -24,6 +24,28 @@ String ruleName(AppLocalizations t, RuleKind k) => switch (k) {
   RuleKind.pause => t.addBreakpoint,
 };
 
+String _about(AppLocalizations t, RuleKind k) => switch (k) {
+  RuleKind.local => t.aboutLocal,
+  RuleKind.remote => t.aboutRemote,
+  RuleKind.block => t.aboutBlock,
+  RuleKind.slow => t.aboutSlow,
+  RuleKind.noCache => t.aboutNoCache,
+  RuleKind.header => t.aboutHeader,
+  RuleKind.body => t.aboutBody,
+  RuleKind.pause => t.aboutBreakpoint,
+};
+
+IconData _icon(RuleKind k) => switch (k) {
+  RuleKind.local => CupertinoIcons.doc,
+  RuleKind.remote => CupertinoIcons.arrow_turn_up_right,
+  RuleKind.block => CupertinoIcons.nosign,
+  RuleKind.slow => CupertinoIcons.timer,
+  RuleKind.noCache => CupertinoIcons.arrow_clockwise,
+  RuleKind.header => CupertinoIcons.list_bullet,
+  RuleKind.body => CupertinoIcons.pencil,
+  RuleKind.pause => CupertinoIcons.pause_circle,
+};
+
 /// Opens the list of rules, with [add] as a new one at its end.
 Future<void> showRules(BuildContext context, EngineSession session, {Rule? add}) async {
   final client = session.client;
@@ -103,90 +125,81 @@ class _RulesSheetState extends State<RulesSheet> {
         TextButton(onPressed: () => closeSheet(context), child: Text(t.cancel)),
         FilledButton(onPressed: _busy ? null : () => unawaited(_save()), child: Text(t.save)),
       ],
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            width: 268,
-            decoration: BoxDecoration(
-              border: Border(right: BorderSide(color: p.line)),
-            ),
-            child: Column(
+      child: _rules.isEmpty
+          ? _Kinds(onPick: (k) => _add(Rule(kind: k)))
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: ListView.builder(
-                    padding: const EdgeInsets.all(6),
-                    itemCount: _rules.length,
-                    itemBuilder: (_, i) => _entry(p, i),
+                Container(
+                  width: 268,
+                  decoration: BoxDecoration(
+                    border: Border(right: BorderSide(color: p.line)),
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
-                  child: Row(
+                  child: Column(
                     children: [
-                      MenuAnchor(
-                        menuChildren: [
-                          for (final k in RuleKind.values)
-                            MenuItemButton(
-                              onPressed: () => _add(Rule(kind: k)),
-                              child: Text(ruleName(t, k)),
-                            ),
-                        ],
-                        builder: (_, menu, _) =>
-                            tool(t.newRule, CupertinoIcons.plus, () => menu.isOpen ? menu.close() : menu.open()),
+                      Expanded(
+                        child: ListView.builder(
+                          padding: const EdgeInsets.all(6),
+                          itemCount: _rules.length,
+                          itemBuilder: (_, i) => _entry(p, i),
+                        ),
                       ),
-                      const Spacer(),
-                      tool(t.moveUp, CupertinoIcons.arrow_up, _at > 0 && rule != null ? () => _move(-1) : null),
-                      tool(t.moveDown, CupertinoIcons.arrow_down, _at + 1 < _rules.length ? () => _move(1) : null),
-                      tool(
-                        t.delete,
-                        CupertinoIcons.trash,
-                        rule == null
-                            ? null
-                            : () => setState(() {
-                                _rules.removeAt(_at);
-                                if (_at > 0 && _at >= _rules.length) _at--;
-                              }),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+                        child: Row(
+                          children: [
+                            MenuAnchor(
+                              menuChildren: [
+                                for (final k in RuleKind.values)
+                                  MenuItemButton(
+                                    onPressed: () => _add(Rule(kind: k)),
+                                    child: Text(ruleName(t, k)),
+                                  ),
+                              ],
+                              builder: (_, menu, _) =>
+                                  tool(t.newRule, CupertinoIcons.plus, () => menu.isOpen ? menu.close() : menu.open()),
+                            ),
+                            const Spacer(),
+                            tool(t.moveUp, CupertinoIcons.arrow_up, _at > 0 && rule != null ? () => _move(-1) : null),
+                            tool(
+                              t.moveDown,
+                              CupertinoIcons.arrow_down,
+                              _at + 1 < _rules.length ? () => _move(1) : null,
+                            ),
+                            tool(
+                              t.delete,
+                              CupertinoIcons.trash,
+                              rule == null
+                                  ? null
+                                  : () => setState(() {
+                                      _rules.removeAt(_at);
+                                      if (_at > 0 && _at >= _rules.length) _at--;
+                                    }),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
                 ),
+                Expanded(
+                  child: rule == null
+                      ? const SizedBox()
+                      : _RuleForm(key: ObjectKey(rule), rule: rule, changed: () => setState(() => _error = '')),
+                ),
               ],
             ),
-          ),
-          Expanded(
-            child: rule == null
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            t.rulesEmpty,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: p.faint),
-                          ),
-                          const SizedBox(height: 12),
-                          for (final k in RuleKind.values)
-                            TextButton(
-                              onPressed: () => _add(Rule(kind: k)),
-                              child: Text(ruleName(t, k)),
-                            ),
-                        ],
-                      ),
-                    ),
-                  )
-                : _RuleForm(key: ObjectKey(rule), rule: rule, changed: () => setState(() => _error = '')),
-          ),
-        ],
-      ),
     );
   }
 
   Widget _entry(Palette p, int i) {
     final t = AppLocalizations.of(context), r = _rules[i], selected = i == _at;
-    final title = r.name.isNotEmpty ? r.name : r.url;
+    final named = r.name.isNotEmpty || r.url.isNotEmpty;
+    final title = r.name.isNotEmpty
+        ? r.name
+        : named
+        ? r.url
+        : ruleName(t, r.kind);
     return Material(
       color: selected ? p.selection : Colors.transparent,
       borderRadius: Sizes.radius,
@@ -205,7 +218,7 @@ class _RulesSheetState extends State<RulesSheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      title.isEmpty ? '…' : title,
+                      title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -216,12 +229,13 @@ class _RulesSheetState extends State<RulesSheet> {
                             : p.faint,
                       ),
                     ),
-                    Text(
-                      ruleName(t, r.kind),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Type.caption.copyWith(color: selected ? p.faintOnSelection : p.faint),
-                    ),
+                    if (named)
+                      Text(
+                        ruleName(t, r.kind),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Type.caption.copyWith(color: selected ? p.faintOnSelection : p.faint),
+                      ),
                   ],
                 ),
               ),
@@ -239,6 +253,69 @@ class _RulesSheetState extends State<RulesSheet> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// What a rule can do, in two columns. Takes the whole window while there is no
+/// rule yet.
+class _Kinds extends StatelessWidget {
+  const _Kinds({required this.onPick});
+
+  final void Function(RuleKind) onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context), p = Palette.of(context);
+    Widget kind(RuleKind k) => Material(
+      color: p.raised,
+      borderRadius: Sizes.radius,
+      child: InkWell(
+        borderRadius: Sizes.radius,
+        hoverColor: p.hover,
+        onTap: () => onPick(k),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              Icon(_icon(k), size: 18, color: p.faint),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(ruleName(t, k)),
+                    const SizedBox(height: 2),
+                    Text(_about(t, k), style: Type.small.copyWith(color: p.faint)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    const kinds = RuleKind.values;
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Text(t.rulesEmpty, style: TextStyle(color: p.faint)),
+        const SizedBox(height: 14),
+        for (var i = 0; i < kinds.length; i += 2)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: kind(kinds[i])),
+                  const SizedBox(width: 10),
+                  Expanded(child: i + 1 < kinds.length ? kind(kinds[i + 1]) : const SizedBox()),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -361,7 +438,13 @@ class _RuleFormState extends State<_RuleForm> {
             note(t.remoteHelp),
           ],
           RuleKind.block => [
-            SizedBox(width: 120, child: field(t.statusCode, _status, (v) => r.status = number(v), hint: '403')),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: SizedBox(
+                width: 120,
+                child: field(t.statusCode, _status, (v) => r.status = number(v), hint: '403'),
+              ),
+            ),
             note(t.blockHelp),
           ],
           RuleKind.slow => [

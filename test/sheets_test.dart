@@ -110,6 +110,25 @@ void main() {
     expect((r.url, r.method, r.file, r.on), ('https://api.example.com/v1/items/1', 'GET', '/tmp/a.json', true));
   });
 
+  testWidgets('without rules the window offers every kind, in even columns', (tester) async {
+    await open(tester, 1);
+    await tester.tap(tip('Rules'));
+    await tester.pumpAndSettle();
+    Rect tile(String text) => tester.getRect(find.ancestor(of: find.text(text), matching: find.byType(InkWell)).first);
+    final file = tile('Answer from a file'), other = tile('Block');
+    expect(other.left, file.left);
+    expect(other.width, file.width);
+    expect(other.top, greaterThan(file.bottom));
+    await tester.tap(find.text('Block'));
+    await tester.pumpAndSettle();
+    expect(find.text('Answer from a file'), findsNothing);
+    expect(find.text('Block'), findsOneWidget);
+    expect(tip('Delete'), findsOneWidget);
+    await tester.tap(tip('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Answer from a file'), findsOneWidget);
+  });
+
   testWidgets('rules can be reordered and removed', (tester) async {
     final s = await open(tester, 1);
     s.fake.kept = [Rule(name: 'one'), Rule(name: 'two', kind: RuleKind.header), Rule(name: 'three')];

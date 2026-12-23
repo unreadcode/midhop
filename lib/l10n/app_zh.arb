@@ -69,7 +69,7 @@
   "bodyReplace": "改为手动填写",
   "bodyCut": "原来的内容没有完整保存，需要时请在这里填写。",
   "rules": "改包规则",
-  "rulesEmpty": "规则可以改变匹配的请求发往哪里、得到什么。",
+  "rulesEmpty": "选择要对匹配的请求做什么。",
   "addLocal": "用本地文件应答",
   "addHeader": "修改头信息",
   "ruleName": "名称",
@@ -269,5 +269,13 @@
   "responsePart": "响应头",
   "query": "参数",
   "showAs": "显示方式",
-  "bodyTab": "正文"
+  "bodyTab": "正文",
+  "aboutLocal": "不访问服务器，直接返回电脑上的文件",
+  "aboutRemote": "例如把线上接口转到本机服务",
+  "aboutBlock": "返回错误状态码，或直接断开连接",
+  "aboutSlow": "增加延迟，或限制响应速度",
+  "aboutNoCache": "每次都让服务器返回完整内容",
+  "aboutHeader": "设置、追加或删除一项头信息",
+  "aboutBody": "在请求或响应的正文里查找并替换",
+  "aboutBreakpoint": "先停下来，查看或修改后再放行"
 }

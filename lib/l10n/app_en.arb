@@ -138,7 +138,7 @@
   "bodyReplace": "Write a new one",
   "bodyCut": "The original body was not kept completely. Enter it here if the server needs it.",
   "rules": "Rules",
-  "rulesEmpty": "Rules change what matching requests get or where they go.",
+  "rulesEmpty": "Choose what should happen to matching requests.",
   "addLocal": "Answer from a file",
   "addHeader": "Change a header",
   "ruleName": "Name",
@@ -487,5 +487,13 @@
   "responsePart": "Headers",
   "query": "Query",
   "showAs": "Show as",
-  "bodyTab": "Body"
+  "bodyTab": "Body",
+  "aboutLocal": "Return a file from this computer instead",
+  "aboutRemote": "For example from production to localhost",
+  "aboutBlock": "Answer with an error or drop the connection",
+  "aboutSlow": "Add a delay or limit the response speed",
+  "aboutNoCache": "Get the complete content every time",
+  "aboutHeader": "Set, add or remove a header",
+  "aboutBody": "Find and replace in a request or response",
+  "aboutBreakpoint": "Hold a message to view and edit it first"
 }

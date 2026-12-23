@@ -69,7 +69,7 @@
   "bodyReplace": "改為手動填寫",
   "bodyCut": "原本的內容沒有完整儲存，需要時請在這裡填寫。",
   "rules": "改寫規則",
-  "rulesEmpty": "規則可以改變符合的請求送往哪裡、得到什麼。",
+  "rulesEmpty": "選擇要對符合的請求做什麼。",
   "addLocal": "用本機檔案回應",
   "addHeader": "修改標頭",
   "ruleName": "名稱",
@@ -269,5 +269,13 @@
   "responsePart": "回應標頭",
   "query": "參數",
   "showAs": "顯示方式",
-  "bodyTab": "內文"
+  "bodyTab": "內文",
+  "aboutLocal": "不存取伺服器，直接回傳電腦上的檔案",
+  "aboutRemote": "例如把線上介面轉到本機服務",
+  "aboutBlock": "回傳錯誤狀態碼，或直接中斷連線",
+  "aboutSlow": "增加延遲，或限制回應速度",
+  "aboutNoCache": "每次都讓伺服器回傳完整內容",
+  "aboutHeader": "設定、附加或刪除一項標頭",
+  "aboutBody": "在請求或回應的內文中尋找並取代",
+  "aboutBreakpoint": "先停下來，檢視或修改後再放行"
 }
