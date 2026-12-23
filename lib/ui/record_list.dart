@@ -241,15 +241,16 @@ class _RecordListState extends State<RecordList> {
               children: [
                 LayoutBuilder(
                   builder: (_, box) {
-                    final columns = _columnsFor(box.maxWidth);
+                    final columns = _columnsFor(box.maxWidth), numbers = _Width.id(s.count);
                     return Column(
                       children: [
                         _Titles(
+                          numbers: numbers,
                           columns: columns,
                           sort: s.filter.sort,
                           onSort: (by) => s.setFilter(s.filter.copyWith(sort: by)),
                         ),
-                        Expanded(child: _rows(columns)),
+                        Expanded(child: _rows(columns, numbers)),
                       ],
                     );
                   },
@@ -273,7 +274,7 @@ class _RecordListState extends State<RecordList> {
     );
   }
 
-  Widget _rows(_Columns columns) => ContextMenu(
+  Widget _rows(_Columns columns, double numbers) => ContextMenu(
     key: _menu,
     byClick: false,
     onClose: () => setState(() => _clicked = null),
@@ -299,10 +300,11 @@ class _RecordListState extends State<RecordList> {
                 ? const SizedBox()
                 : Memo(
                     key: ValueKey(r.id),
-                    on: [i, r, s.picked.contains(r.id), r.id == _clicked, s.pathOf(r.app), columns],
+                    on: [i, r, s.picked.contains(r.id), r.id == _clicked, s.pathOf(r.app), columns, numbers],
                     builder: () => _Row(
                       record: r,
                       columns: columns,
+                      numbers: numbers,
                       appPath: s.pathOf(r.app),
                       selected: s.picked.contains(r.id),
                       clicked: r.id == _clicked,
@@ -339,16 +341,32 @@ _Columns _columnsFor(double width) => _Columns.values.lastWhere((c) => width >= 
 /// the space before them.
 abstract final class _Width {
   static const start = 9.0, end = 10.0, gap = 16.0;
-  static const id = 46.0, method = MethodTag.width + 10, icon = 24.0, status = 44.0;
+  static const method = MethodTag.width + 10, icon = 24.0, status = 44.0;
   static const app = 130.0, appIcon = 30.0, server = 130.0, size = 76.0, time = 80.0;
+
+  /// The numbers up to [last] with some space behind them.
+  static double id(int last) => max(46, ('$last'.length * _digit + 12).ceilToDouble());
+
+  static final _digit = () {
+    final painter = TextPainter(
+      text: TextSpan(text: '0' * 10, style: Type.small.merge(Type.figures)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final width = painter.width / 10;
+    painter.dispose();
+    return width;
+  }();
 }
 
 /// Names the columns. A click sorts by one, the next turns the order round,
 /// and the third goes back to the order of arrival.
 class _Titles extends StatelessWidget {
-  const _Titles({required this.columns, required this.sort, required this.onSort});
+  const _Titles({required this.columns, required this.numbers, required this.sort, required this.onSort});
 
   final _Columns columns;
+
+  /// The width of the first column.
+  final double numbers;
   final String sort;
   final ValueChanged<String> onSort;
 
@@ -408,7 +426,7 @@ class _Titles extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (columns.has(_Columns.size)) title('#', 'id', width: _Width.id),
+            if (columns.has(_Columns.size)) title('#', 'id', width: numbers),
             title(t.method, 'method', width: _Width.method),
             const SizedBox(width: _Width.icon),
             title(t.status, 'status', width: _Width.status),
@@ -455,6 +473,7 @@ class _Row extends StatefulWidget {
   const _Row({
     required this.record,
     required this.columns,
+    required this.numbers,
     required this.appPath,
     required this.selected,
     required this.clicked,
@@ -464,6 +483,7 @@ class _Row extends StatefulWidget {
 
   final Summary record;
   final _Columns columns;
+  final double numbers;
   final String appPath;
   final bool selected;
 
@@ -545,7 +565,7 @@ class _RowState extends State<_Row> {
               children: [
                 if (widget.columns.has(_Columns.size))
                   SizedBox(
-                    width: _Width.id,
+                    width: widget.numbers,
                     child: Text('${r.id}', maxLines: 1, style: faint.merge(Type.figures)),
                   ),
                 r.method.isEmpty ? const SizedBox(width: MethodTag.width) : MethodTag(r.method),

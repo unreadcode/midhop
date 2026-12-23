@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart' hide Summary;
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shunt/engine/client.dart';
@@ -12,6 +13,7 @@ import 'package:shunt/engine/models.dart';
 import 'package:shunt/engine/session.dart';
 import 'package:shunt/ui/address_menu.dart';
 import 'package:shunt/ui/list_head.dart';
+import 'package:shunt/ui/method_tag.dart';
 import 'package:shunt/ui/filter_form.dart';
 import 'package:shunt/ui/rail.dart';
 import 'package:shunt/ui/record_list.dart';
@@ -170,6 +172,24 @@ void main() {
     await tester.pump();
     await tester.tap(source('api.example.com'));
     expect((s.filter.app, s.filter.host), ('', 'api.example.com'));
+    s.prefs.saveNow();
+  });
+
+  testWidgets('long numbers keep their distance from the method', (tester) async {
+    final s = FakeSession([
+      for (final id in [7, 123456, 1234567]) record(id, 200),
+    ])..count = 1234567;
+    await pump(tester, s, const Locale('en'), Brightness.light, const Size(1280, 700));
+    for (final id in ['123456', '1234567']) {
+      final number = tester.getRect(find.text(id));
+      final tag = tester.getRect(find.byType(MethodTag).first);
+      final wide = tester.renderObject<RenderParagraph>(
+        find.descendant(of: find.text(id), matching: find.byType(RichText)),
+      );
+      expect(wide.didExceedMaxLines, isFalse);
+      expect(tag.left - number.right, greaterThanOrEqualTo(0));
+      expect(tag.left - number.left - wide.getMaxIntrinsicWidth(double.infinity), greaterThanOrEqualTo(8));
+    }
     s.prefs.saveNow();
   });
 
