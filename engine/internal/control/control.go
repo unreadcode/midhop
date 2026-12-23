@@ -22,7 +22,7 @@ import (
 )
 
 // Protocol is raised when a change would confuse an older UI.
-const Protocol = 8
+const Protocol = 9
 
 // Path returns the socket file.
 func Path(dir string) string { return filepath.Join(dir, "control.sock") }
@@ -33,6 +33,7 @@ type Status struct {
 	ID          string `json:"id"`
 	Managed     bool   `json:"managed"` // started by the UI, which also stops it
 	Addr        string `json:"addr"`
+	Shared      string `json:"shared"`        // where other devices reach it, or ""
 	Upstream    string `json:"upstream"`      // "direct" or a URL without its password
 	Down        bool   `json:"upstream_down"` // the upstream itself does not answer
 	SystemProxy string `json:"system_proxy"`  // "off", "on" or "lost" to another program
@@ -46,9 +47,10 @@ type Engine struct {
 	Store          *capture.Store
 	Status         func() Status
 	SetSystemProxy func(on bool) error
-	Trusted        func() bool     // whether HTTPS can be read without errors in other programs
-	Trust          func() error    // asks the user to trust the certificate
-	Shutdown       func(keep bool) // keep leaves the session to the next engine
+	Share          func(ip string) error // listens for other devices, too; "" ends that
+	Trusted        func() bool           // whether HTTPS can be read without errors in other programs
+	Trust          func() error          // asks the user to trust the certificate
+	Shutdown       func(keep bool)       // keep leaves the session to the next engine
 	Rules          *rules.Set
 	Replay         func(engine.Replay) (int64, error)
 	Settings       func() Settings
@@ -134,6 +136,19 @@ func (e *Engine) Handler() http.Handler {
 	})
 	m.HandleFunc("GET /events", e.events)
 	m.HandleFunc("PUT /system-proxy", e.systemProxy)
+	m.HandleFunc("PUT /shared", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			IP string `json:"ip"`
+		}
+		if !read(w, r, &in) {
+			return
+		}
+		if err := e.Share(in.IP); err != nil {
+			fail(w, http.StatusConflict, err)
+			return
+		}
+		send(w, e.status())
+	})
 	m.HandleFunc("POST /certificate/trust", func(w http.ResponseWriter, r *http.Request) {
 		if err := e.Trust(); err != nil {
 			fail(w, http.StatusConflict, err)
@@ -142,7 +157,10 @@ func (e *Engine) Handler() http.Handler {
 		send(w, map[string]bool{"trusted": e.Trusted()})
 	})
 	m.HandleFunc("POST /shutdown", func(w http.ResponseWriter, r *http.Request) {
+		// The whole answer goes out first, because this ends the server.
+		w.Header().Set("Content-Length", "0")
 		w.WriteHeader(http.StatusAccepted)
+		_ = http.NewResponseController(w).Flush()
 		e.Shutdown(r.URL.Query().Get("keep") == "1")
 	})
 	return m

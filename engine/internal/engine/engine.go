@@ -15,6 +15,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
@@ -35,7 +36,8 @@ const PingPath = "/__shunt/ping"
 
 const maxHeader = 64 << 10
 
-// Engine accepts proxy connections on one listener.
+// Engine accepts proxy connections on this machine and, if asked to, from
+// other devices.
 type Engine struct {
 	ID          string
 	CA          *ca.CA
@@ -47,11 +49,12 @@ type Engine struct {
 	Log         *log.Logger
 
 	ln    net.Listener
+	share net.Listener // for other devices, see Share; guarded by mu
 	h2srv *http.Server
 	h2ln  *chanListener
 	wg    sync.WaitGroup
 	mu    sync.Mutex
-	conns map[net.Conn]struct{}
+	conns map[net.Conn]net.Listener // and where each came in
 	down  bool
 	quit  chan struct{} // closed by Close
 
@@ -63,6 +66,8 @@ type Engine struct {
 	procs proc.Finder
 
 	pass atomic.Pointer[[]string] // replaces Passthrough
+
+	sharing sync.Mutex // one call of Share at a time
 
 	probeMu sync.Mutex
 	probe   string
@@ -92,35 +97,100 @@ func (e *Engine) Listen(addr string) error {
 		ln.Close()
 		return errSelf
 	}
-	e.ln, e.conns = ln, map[net.Conn]struct{}{}
+	e.ln, e.conns = ln, map[net.Conn]net.Listener{}
 	e.quit = make(chan struct{})
 	e.startH2()
 	e.startRemote()
 	e.wg.Add(1)
-	go func() {
-		defer e.wg.Done()
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				if errors.Is(err, net.ErrClosed) {
-					return
-				}
-				time.Sleep(20 * time.Millisecond) // for example out of descriptors
-				continue
-			}
-			if !e.track(c) {
-				c.Close()
+	go e.accept(ln)
+	return nil
+}
+
+func (e *Engine) accept(ln net.Listener) {
+	defer e.wg.Done()
+	for {
+		c, err := ln.Accept()
+		if err != nil {
+			if errors.Is(err, net.ErrClosed) {
 				return
 			}
-			e.wg.Add(1)
-			go func() {
-				defer e.wg.Done()
-				defer e.untrack(c)
-				e.serve(c)
-			}()
+			time.Sleep(20 * time.Millisecond) // for example out of descriptors
+			continue
 		}
-	}()
+		if !e.trackFrom(c, ln) {
+			c.Close()
+			continue
+		}
+		e.wg.Add(1)
+		go func() {
+			defer e.wg.Done()
+			defer e.untrack(c)
+			e.serve(c)
+		}()
+	}
+}
+
+// Share also listens on another address of this machine, on the same port, so
+// that other devices can use the proxy. It replaces the address shared before
+// and drops its connections. An empty ip only ends that.
+func (e *Engine) Share(ip string) error {
+	e.sharing.Lock()
+	defer e.sharing.Unlock()
+	var ln net.Listener
+	if ip != "" {
+		a, err := netip.ParseAddr(ip)
+		if err != nil || a.IsLoopback() || a.IsUnspecified() || a.IsMulticast() {
+			return fmt.Errorf("%q is not an address that other devices can use", ip)
+		}
+		addr := net.JoinHostPort(ip, port(e.Addr()))
+		if e.Shared() == addr {
+			return nil
+		}
+		if up := e.Dialer.Current(); up != nil && up.Host == addr {
+			return errSelf
+		}
+		if ln, err = net.Listen("tcp", addr); err != nil {
+			return err
+		}
+	}
+	e.mu.Lock()
+	if e.down {
+		e.mu.Unlock()
+		if ln != nil {
+			ln.Close()
+		}
+		return net.ErrClosed
+	}
+	old := e.share
+	e.share = ln
+	var cs []net.Conn
+	for c, from := range e.conns {
+		if old != nil && from == old {
+			cs = append(cs, c)
+		}
+	}
+	if ln != nil {
+		e.wg.Add(1)
+		go e.accept(ln)
+	}
+	e.mu.Unlock()
+	if old != nil {
+		old.Close()
+	}
+	for _, c := range cs {
+		c.Close()
+	}
 	return nil
+}
+
+// Shared returns the address for other devices, or "".
+func (e *Engine) Shared() string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.share == nil {
+		return ""
+	}
+	return e.share.Addr().String()
 }
 
 var errSelf = errors.New("the upstream proxy is this engine itself")
@@ -131,7 +201,7 @@ func isSelf(up *url.URL, addr string) bool {
 
 // SetUpstream switches to another upstream, unless that would form a loop.
 func (e *Engine) SetUpstream(ctx context.Context, up *url.URL) error {
-	if isSelf(up, e.Addr()) {
+	if isSelf(up, e.Addr()) || up != nil && up.Host == e.Shared() {
 		return errSelf
 	}
 	old := e.Dialer.Current()
@@ -173,13 +243,26 @@ func clientAddr(addr string) string {
 	return addr
 }
 
+// track registers a connection that Close must end.
 func (e *Engine) track(c net.Conn) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if !e.down {
-		e.conns[c] = struct{}{}
+		e.conns[c] = nil
 	}
 	return !e.down
+}
+
+// trackFrom does the same for one that a listener accepted, unless that has
+// been closed since.
+func (e *Engine) trackFrom(c net.Conn, ln net.Listener) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.down || ln != e.ln && ln != e.share {
+		return false
+	}
+	e.conns[c] = ln
+	return true
 }
 
 // enter registers a running handler that Close must wait for.
@@ -219,8 +302,12 @@ func (e *Engine) Close() {
 	for c := range e.conns {
 		cs = append(cs, c)
 	}
+	share := e.share
 	e.mu.Unlock()
 	e.ln.Close()
+	if share != nil {
+		share.Close()
+	}
 	for _, c := range cs {
 		c.Close()
 	}

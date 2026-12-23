@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../engine/client.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
+import 'address_menu.dart';
 import 'palette.dart';
 import 'settings.dart';
 
@@ -97,6 +98,16 @@ class _StatusStripState extends State<StatusStrip> {
     }
   }
 
+  Future<void> _share(String ip) async {
+    try {
+      await widget.session.share(ip);
+    } on EngineError catch (e) {
+      if (mounted) _say(e.message);
+    } on IOException {
+      // The session reports a lost engine.
+    }
+  }
+
   void _say(String text) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
   Future<void> _copy(String address) async {
@@ -111,7 +122,8 @@ class _StatusStripState extends State<StatusStrip> {
   Widget build(BuildContext context) {
     final s = widget.session, status = s.status, certificate = s.certificate;
     final t = AppLocalizations.of(context), p = Palette.of(context);
-    final paused = status?.paused ?? false, address = status?.address ?? '';
+    final paused = status?.paused ?? false, local = status?.address ?? '';
+    final shared = status?.shared ?? '', address = shared.isEmpty ? local : shared;
     final upstream = status == null || status.upstream == 'direct'
         ? t.directly
         : t.through(status.upstream.replaceFirst('http://', ''));
@@ -139,24 +151,32 @@ class _StatusStripState extends State<StatusStrip> {
               ),
             ),
           Flexible(
-            child: _Part(
-              tooltip: _copied
-                  ? t.copied
-                  : '${paused ? '${t.pausedNow}\n' : ''}${t.listening(address, upstream)}\n${t.copyAddress}',
-              onTap: () => unawaited(_copy(address)),
-              children: [
-                Icon(
-                  _copied
-                      ? CupertinoIcons.checkmark
-                      : paused
-                      ? CupertinoIcons.pause_fill
-                      : CupertinoIcons.circle_fill,
-                  size: _copied || paused ? 11 : 8,
-                  color: paused && !_copied ? p.warning : p.success,
-                ),
-                const SizedBox(width: 6),
-                Flexible(child: _text(address, Type.figures)),
-              ],
+            child: AddressMenu(
+              address: local,
+              shared: shared,
+              onShare: (ip) => unawaited(_share(ip)),
+              onCopy: () => unawaited(_copy(address)),
+              builder: (open) => _Part(
+                tooltip:
+                    '${paused ? '${t.pausedNow}\n' : ''}${t.listening(address, upstream)}'
+                    '${shared.isEmpty ? '' : '\n${t.sharedNow}'}',
+                onTap: open,
+                children: [
+                  Icon(
+                    _copied
+                        ? CupertinoIcons.checkmark
+                        : paused
+                        ? CupertinoIcons.pause_fill
+                        : CupertinoIcons.circle_fill,
+                    size: _copied || paused ? 11 : 8,
+                    color: paused && !_copied ? p.warning : p.success,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(child: _text(address, Type.figures)),
+                  const SizedBox(width: 5),
+                  Icon(CupertinoIcons.chevron_down, size: 9, color: p.faint),
+                ],
+              ),
             ),
           ),
           if (certificate != null && certificate.trusted)

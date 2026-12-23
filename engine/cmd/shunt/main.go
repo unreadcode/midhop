@@ -407,7 +407,7 @@ func serve(args []string) error {
 				once.Do(func() { quit = !keep; close(stop) })
 			},
 			Trusted: e.CA.Trusted, Trust: func() error { return trust(e.CA) },
-			Rules: e.Rules, Replay: e.Replay, Holds: e, Settings: kept.Get,
+			Share: e.Share, Rules: e.Rules, Replay: e.Replay, Holds: e, Settings: kept.Get,
 			SetSettings: func(s control.Settings) error { return kept.Set(s, t, e) },
 			Direct:      func() { e.Dialer.Use(nil) },
 			Certificate: func() control.Certificate {
@@ -424,7 +424,7 @@ func serve(args []string) error {
 				if u := e.Dialer.Current(); u != nil {
 					up = u.Redacted()
 				}
-				return control.Status{ID: e.ID, Managed: o.managed, Addr: e.ClientAddr(), Upstream: up, Down: e.Dialer.Down(), SystemProxy: t.State(), Restored: restored}
+				return control.Status{ID: e.ID, Managed: o.managed, Addr: e.ClientAddr(), Shared: e.Shared(), Upstream: up, Down: e.Dialer.Down(), SystemProxy: t.State(), Restored: restored}
 			},
 		}
 		srv := &http.Server{Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second}

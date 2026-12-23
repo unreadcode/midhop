@@ -201,7 +201,7 @@
   "likeSystem": "跟随系统",
   "pauseShort": "暂停",
   "resumeShort": "继续",
-  "copyAddress": "点击复制地址",
+  "copyAddress": "复制地址",
   "untrustedShort": "证书未信任",
   "untrustedHelp": "在这台电脑信任证书之前，看不到 HTTPS 的内容。点击去信任。",
   "narrowGroups": "查找应用或域名",
@@ -253,5 +253,10 @@
   "goneNow": "刚刚断开了，正在自动恢复，请再试一次。",
   "emptyCapturing": "正在抓取所有应用。打开网页或使用任意应用，请求就会出现在这里。",
   "startCapture": "开始抓取",
-  "startCaptureHelp": "现在抓不到其他应用的请求。"
+  "startCaptureHelp": "现在抓不到其他应用的请求。",
+  "thisComputer": "仅本机",
+  "addressGone": "当前不可用",
+  "noNetwork": "没有检测到其他 IP。",
+  "shareHelp": "选其他 IP 后，那个网络里的设备都能使用这个代理，直到改回本机或退出应用。",
+  "sharedNow": "其他设备可以使用"
 }

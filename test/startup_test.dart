@@ -29,7 +29,7 @@ class _Engine {
   final HttpServer _server;
   final int protocol;
   final bool managed, trusted;
-  String proxy = 'off';
+  String proxy = 'off', shared = '';
   final asked = <String>[];
   HttpResponse? _events;
 
@@ -39,6 +39,7 @@ class _Engine {
     'addr': '127.0.0.1:1',
     'upstream': 'direct',
     'system_proxy': proxy,
+    'shared': shared,
   };
 
   void tell() => _events?.write('data: ${jsonEncode({'count': 0, 'status': _status})}\n\n');
@@ -57,6 +58,11 @@ class _Engine {
         await response.close();
         await stop();
         return;
+      case '/shared':
+        final ip = (jsonDecode(body) as Map)['ip'] as String;
+        shared = ip.isEmpty ? '' : '$ip:1';
+        response.write('{}');
+        tell();
       case '/system-proxy':
         final j = jsonDecode(body) as Map;
         if (j['on'] == true && !trusted && j['untrusted'] != true) {
@@ -127,6 +133,19 @@ void main() {
     await until(() => session.status?.systemProxy == 'on');
     await launcher.started.single.stop();
     await until(() => launcher.started.length == 2 && session.status?.systemProxy == 'on');
+  });
+
+  test('the address for other devices is kept after a crash, until it is taken back', () async {
+    final (session, launcher) = await open();
+    await session.share('192.168.1.5');
+    await until(() => session.status?.shared == '192.168.1.5:1');
+    await launcher.started.single.stop();
+    await until(() => launcher.started.length == 2 && session.status?.shared == '192.168.1.5:1');
+    await session.share('');
+    await until(() => session.status?.shared == '');
+    await launcher.started.last.stop();
+    await until(() => launcher.started.length == 3 && session.status?.systemProxy == 'on');
+    expect(session.status!.shared, '');
   });
 
   test('what the user turned off stays off after a crash', () async {

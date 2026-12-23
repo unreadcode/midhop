@@ -202,6 +202,10 @@ class EngineClient {
   Future<void> setSystemProxy(bool on, {bool untrusted = false}) =>
       _json('PUT', _uri('/system-proxy'), {'on': on, 'untrusted': untrusted});
 
+  /// Lets other devices use the proxy at an address of this computer, or, with
+  /// "", no longer.
+  Future<void> share(String ip) => _json('PUT', _uri('/shared'), {'ip': ip});
+
   Future<bool> trustCertificate() async => (await _json('POST', _uri('/certificate/trust')))['trusted'] as bool;
 
   /// Ends the engine. With [keep], the next one goes on with its requests.

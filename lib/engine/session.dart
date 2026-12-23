@@ -22,7 +22,7 @@ class EngineSession extends ChangeNotifier {
   /// What the user arranged, kept between runs.
   final Prefs prefs;
 
-  static const protocol = 8;
+  static const protocol = 9;
   static const pageSize = 100;
   static const _maxPages = 40;
 
@@ -64,6 +64,28 @@ class EngineSession extends ChangeNotifier {
     } on EngineError {
       if (on) capturing = false; // the user decides again
       rethrow;
+    }
+  }
+
+  /// The address of this computer that other devices may use, or "". Not kept
+  /// between runs, because the next network may be a strange one.
+  String _shared = '';
+
+  Future<void> share(String ip) async {
+    await connected.share(ip);
+    _shared = ip;
+  }
+
+  /// An engine that was started again does not know what was shared.
+  Future<void> _shareAgain() async {
+    if (_shared.isEmpty || status?.managed != true || status!.shared.isNotEmpty) return;
+    try {
+      await share(_shared);
+    } on EngineError catch (e) {
+      debugPrint('share: $e');
+      _shared = ''; // the network has changed
+    } on IOException {
+      // The event stream reports a lost engine.
     }
   }
 
@@ -229,6 +251,7 @@ class EngineSession extends ChangeNotifier {
     _notify();
     unawaited(loadCertificate());
     unawaited(_startCapture());
+    unawaited(_shareAgain());
   }
 
   /// Asks again whether the certificate is trusted, which can also change

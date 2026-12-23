@@ -10,6 +10,7 @@ import 'package:shunt/engine/client.dart';
 import 'package:shunt/engine/condition.dart';
 import 'package:shunt/engine/models.dart';
 import 'package:shunt/engine/session.dart';
+import 'package:shunt/ui/address_menu.dart';
 import 'package:shunt/ui/palette.dart';
 import 'package:shunt/ui/filter_form.dart';
 import 'package:shunt/ui/record_list.dart';
@@ -524,9 +525,36 @@ void main() {
     });
     addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
     final s = await list(tester, 3);
-    await tester.tap(find.text('127.0.0.1:9080'));
-    await tester.pump(const Duration(seconds: 2));
+    final real = ownAddresses;
+    addTearDown(() => ownAddresses = real);
+    ownAddresses = () async => [('192.168.1.5', 'en0'), ('10.0.0.9', 'en7')];
+    Future<void> pick(String address, String item) async {
+      await tester.tap(find.text(address).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(MenuItemButton, item));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+    }
+
+    await pick('127.0.0.1:9080', 'Copy address');
     expect(copied, ['127.0.0.1:9080']);
+    await pick('127.0.0.1:9080', '127.0.0.1:9080');
+    expect(s.fake.shares, isEmpty, reason: 'it is chosen already');
+    await pick('127.0.0.1:9080', '10.0.0.9:9080');
+    expect(find.text('in use'), findsOneWidget);
+    await pick('127.0.0.1:9080', '192.168.1.5:9080');
+    expect(s.fake.shares, ['192.168.1.5']);
+    s.proxy('on', shared: '192.168.1.5:9080');
+    await tester.pumpAndSettle();
+    await pick('192.168.1.5:9080', 'Copy address');
+    expect(copied.last, '192.168.1.5:9080');
+    ownAddresses = () async => []; // the network is gone
+    await tester.tap(find.text('192.168.1.5:9080'));
+    await tester.pumpAndSettle();
+    expect(find.text('Not available now'), findsOneWidget);
+    await tester.tap(find.widgetWithText(MenuItemButton, '127.0.0.1:9080'));
+    await tester.pumpAndSettle();
+    expect(s.fake.shares, ['192.168.1.5', '']);
 
     await tester.tap(find.text('Certificate not trusted'));
     await tester.pumpAndSettle();

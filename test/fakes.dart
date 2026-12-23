@@ -163,6 +163,11 @@ class FakeClient extends EngineClient {
   @override
   Future<void> untrustCertificate() async => trusted = false;
 
+  final shares = <String>[];
+
+  @override
+  Future<void> share(String ip) async => ip == '10.0.0.9' ? throw EngineError(409, 'in use') : shares.add(ip);
+
   final captured = <(bool, bool)>[];
 
   @override
@@ -184,7 +189,7 @@ class FakeSession extends EngineSession {
     );
     names = groups;
     status = EngineStatus.fromJson(const {
-      'protocol': 8,
+      'protocol': 9,
       'managed': true,
       'addr': '127.0.0.1:9080',
       'upstream': 'http://127.0.0.1:7890',
@@ -193,13 +198,14 @@ class FakeSession extends EngineSession {
     unawaited(loadCertificate());
   }
 
-  void proxy(String state) {
+  void proxy(String state, {String shared = ''}) {
     status = EngineStatus.fromJson({
-      'protocol': 8,
+      'protocol': 9,
       'managed': true,
       'addr': '127.0.0.1:9080',
       'upstream': 'direct',
       'system_proxy': state,
+      'shared': shared,
     });
     notifyListeners();
   }
@@ -224,6 +230,9 @@ class FakeSession extends EngineSession {
 
   @override
   EngineClient? get client => fake;
+
+  @override
+  EngineClient get connected => fake;
 
   @override
   Summary? row(int index) => index < rows.length ? rows[index] : null;

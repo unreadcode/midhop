@@ -300,6 +300,7 @@ class EngineStatus {
       protocol = j['protocol'] as int,
       managed = j['managed'] as bool,
       address = j['addr'] as String,
+      shared = j['shared'] as String? ?? '',
       upstream = j['upstream'] as String,
       upstreamDown = j['upstream_down'] as bool? ?? false,
       restored = j['restored'] as int? ?? 0,
@@ -312,6 +313,9 @@ class EngineStatus {
   /// Started by this app, which therefore also stops it.
   final bool managed;
   final String address;
+
+  /// Where other devices reach the engine, or "" if they cannot.
+  final String shared;
   final String upstream;
 
   /// The upstream proxy itself does not answer.

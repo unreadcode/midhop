@@ -402,7 +402,7 @@
   "likeSystem": "System",
   "pauseShort": "Pause",
   "resumeShort": "Resume",
-  "copyAddress": "Click to copy the address",
+  "copyAddress": "Copy address",
   "untrustedShort": "Certificate not trusted",
   "untrustedHelp": "HTTPS can’t be read until this computer trusts the certificate. Click to trust it.",
   "narrowGroups": "Find an app or host",
@@ -454,5 +454,10 @@
   "goneNow": "The connection was lost for a moment and is being restored. Try again.",
   "emptyCapturing": "All apps are being captured. Open a page or use an app, and its requests appear here.",
   "startCapture": "Start capturing",
-  "startCaptureHelp": "Requests of other apps are not captured now."
+  "startCaptureHelp": "Requests of other apps are not captured now.",
+  "thisComputer": "This computer only",
+  "addressGone": "Not available now",
+  "noNetwork": "No network address was found.",
+  "shareHelp": "With another address, every device in that network can use this proxy, until you change it back or quit.",
+  "sharedNow": "Other devices can use it"
 }

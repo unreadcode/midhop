@@ -201,7 +201,7 @@
   "likeSystem": "跟隨系統",
   "pauseShort": "暫停",
   "resumeShort": "繼續",
-  "copyAddress": "點擊複製位址",
+  "copyAddress": "複製位址",
   "untrustedShort": "憑證未信任",
   "untrustedHelp": "在這台電腦信任憑證之前，看不到 HTTPS 的內容。點擊前往信任。",
   "narrowGroups": "尋找應用程式或網域",
@@ -253,5 +253,10 @@
   "goneNow": "剛剛中斷了，正在自動恢復，請再試一次。",
   "emptyCapturing": "正在擷取所有應用程式。開啟網頁或使用任一應用程式，請求就會出現在這裡。",
   "startCapture": "開始擷取",
-  "startCaptureHelp": "現在擷取不到其他應用程式的請求。"
+  "startCaptureHelp": "現在擷取不到其他應用程式的請求。",
+  "thisComputer": "僅本機",
+  "addressGone": "目前無法使用",
+  "noNetwork": "沒有偵測到其他 IP。",
+  "shareHelp": "選擇其他 IP 後，該網路中的裝置都能使用這個代理，直到改回本機或結束應用程式。",
+  "sharedNow": "其他裝置可以使用"
 }
