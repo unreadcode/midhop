@@ -262,7 +262,6 @@
   "shownOf": "显示 {shown} 条，共 {total} 条",
   "receivedAll": "共接收 {size}",
   "clearConditions": "全部清除",
-  "pickOne": "选中一条请求，在这里查看内容",
   "resendShort": "重放",
   "editShort": "编辑",
   "requestPart": "请求头",

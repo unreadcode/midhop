@@ -167,6 +167,9 @@ class _HomeState extends State<Home> {
         final broad = max(_narrow, room - _list - _detail - 2 * Sizes.gap);
         final sidebar = prefs.sidebar.clamp(_narrow, min(broad, 400.0)).toDouble();
         final left = room - (prefs.sources ? sidebar + Sizes.gap : 0);
+        // Without a request to show, the list has all the room. It stays the
+        // same widget, so that it keeps its place when one is opened.
+        final open = s.selected;
         final list = prefs.list.clamp(_list, max(_list, left - _detail - Sizes.gap)).toDouble();
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -182,7 +185,7 @@ class _HomeState extends State<Home> {
               Gutter(onDrag: (by) => prefer(() => prefs.sidebar = sidebar + by)),
             ],
             SizedBox(
-              width: list,
+              width: open == null ? left : list,
               child: Panel(
                 child: Column(
                   children: [
@@ -198,16 +201,12 @@ class _HomeState extends State<Home> {
                 ),
               ),
             ),
-            Gutter(onDrag: (by) => prefer(() => prefs.list = list + by)),
-            Expanded(
-              child: s.selected != null
-                  ? DetailPane(session: s, id: s.selected!)
-                  : Panel(
-                      child: Center(
-                        child: Text(s.total == 0 ? '' : t.pickOne, style: TextStyle(color: Palette.of(context).faint)),
-                      ),
-                    ),
-            ),
+            if (open != null) ...[
+              Gutter(onDrag: (by) => prefer(() => prefs.list = list + by)),
+              Expanded(
+                child: DetailPane(session: s, id: open),
+              ),
+            ],
           ],
         );
       },

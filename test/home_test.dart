@@ -17,6 +17,7 @@ import 'package:shunt/ui/rail.dart';
 import 'package:shunt/ui/record_list.dart';
 import 'package:shunt/ui/sidebar.dart';
 
+import 'package:shunt/ui/detail.dart';
 import 'fakes.dart';
 
 final filterField = find.descendant(of: find.byType(FilterForm), matching: find.byType(TextField));
@@ -102,6 +103,24 @@ void main() {
     await tester.pump();
     expect(s.filter.after, 5);
     expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, CupertinoIcons.trash)).onPressed, isNull);
+  });
+
+  testWidgets('the list has all the room until a request is opened', (tester) async {
+    final s = FakeSession([for (var i = 1; i <= 40; i++) record(i, 200, app: 'Safari')]);
+    await pump(tester, s, const Locale('en'), Brightness.dark, const Size(1280, 760));
+    final row = find.textContaining('/v1/items/35?'), list = find.byType(RecordList);
+    final full = tester.getSize(list).width, at = tester.getTopLeft(row);
+    expect(full, greaterThan(1200));
+    expect(find.text('Safari'), findsWidgets);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(find.byType(DetailPane), findsOneWidget);
+    expect(tester.getSize(list).width, lessThan(400));
+    expect(tester.getTopLeft(find.descendant(of: list, matching: row)), at); // it stays under the pointer
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(DetailPane), findsNothing);
+    expect(tester.getSize(list).width, full);
   });
 
   testWidgets('a source narrows the list, and a second click undoes it', (tester) async {
@@ -267,7 +286,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('New rule'));
     await tester.pumpAndSettle();
-    await tester.tapAt(const Offset(600, 600));
+    await tester.tapAt(const Offset(120, 600));
     await tester.pumpAndSettle();
     expect(find.text('New rule'), findsNothing);
     await tester.tap(filterField);

@@ -262,7 +262,6 @@
   "shownOf": "顯示 {shown} 個，共 {total} 個",
   "receivedAll": "共接收 {size}",
   "clearConditions": "全部清除",
-  "pickOne": "選取一個請求，在這裡檢視內容",
   "resendShort": "重送",
   "editShort": "編輯",
   "requestPart": "請求標頭",

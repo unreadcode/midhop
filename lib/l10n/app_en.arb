@@ -480,7 +480,6 @@
     }
   },
   "clearConditions": "Remove all",
-  "pickOne": "Choose a request to see it here",
   "resendShort": "Resend",
   "editShort": "Edit",
   "requestPart": "Headers",

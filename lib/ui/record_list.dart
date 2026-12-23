@@ -238,7 +238,7 @@ class _RecordListState extends State<RecordList> {
           : Stack(
               fit: StackFit.expand,
               children: [
-                _rows(),
+                LayoutBuilder(builder: (_, box) => _rows(box.maxWidth >= _broad)),
                 if (!_follow && s.filter.sort.isEmpty)
                   Positioned(
                     bottom: 10,
@@ -258,7 +258,7 @@ class _RecordListState extends State<RecordList> {
     );
   }
 
-  Widget _rows() => ContextMenu(
+  Widget _rows(bool broad) => ContextMenu(
     key: _menu,
     byClick: false,
     onClose: () => setState(() => _clicked = null),
@@ -284,9 +284,10 @@ class _RecordListState extends State<RecordList> {
                 ? const SizedBox()
                 : Memo(
                     key: ValueKey(r.id),
-                    on: [i, r, s.picked.contains(r.id), r.id == _clicked, s.pathOf(r.app)],
+                    on: [i, r, s.picked.contains(r.id), r.id == _clicked, s.pathOf(r.app), broad],
                     builder: () => _Row(
                       record: r,
+                      broad: broad,
                       appPath: s.pathOf(r.app),
                       selected: s.picked.contains(r.id),
                       clicked: r.id == _clicked,
@@ -301,9 +302,13 @@ class _RecordListState extends State<RecordList> {
   );
 }
 
+/// From this width on, a row has columns for the program and the type.
+const _broad = 760.0;
+
 class _Row extends StatefulWidget {
   const _Row({
     required this.record,
+    required this.broad,
     required this.appPath,
     required this.selected,
     required this.clicked,
@@ -312,6 +317,7 @@ class _Row extends StatefulWidget {
   });
 
   final Summary record;
+  final bool broad;
   final String appPath;
   final bool selected;
 
@@ -345,6 +351,20 @@ class _RowState extends State<_Row> {
               : p.faint,
         );
     final event = r.kind == 'event';
+    final time = r.done ? formatTime(r.duration) : t.receiving;
+    final timeStyle = r.done ? faint.merge(Type.figures) : faint.copyWith(color: selected ? p.onSelection : p.accent);
+    Widget column(double width, String text, {bool figure = false, TextStyle? style}) => Container(
+      width: width,
+      height: 36,
+      padding: const EdgeInsets.only(left: 16),
+      alignment: figure ? Alignment.centerRight : Alignment.centerLeft,
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: style ?? (figure ? faint.merge(Type.figures) : faint),
+      ),
+    );
     Widget sign(IconData icon, [String? label]) => Padding(
       padding: const EdgeInsets.only(left: 4),
       child: Icon(icon, size: 12, color: selected ? p.onSelection : p.faint, semanticLabel: label),
@@ -448,18 +468,19 @@ class _RowState extends State<_Row> {
                     ],
                   ),
                 ),
-                if (!event) ...[
+                if (widget.broad) ...[
+                  column(130, r.app),
+                  column(170, r.type),
+                  column(80, event ? '' : formatSize(r.size), figure: true),
+                  column(80, event ? '' : time, figure: true, style: timeStyle),
+                ] else if (!event) ...[
                   const SizedBox(width: 10),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       SizedBox(
                         height: 18,
-                        child: Center(
-                          child: r.done
-                              ? Text(formatTime(r.duration), style: faint.merge(Type.figures))
-                              : Text(t.receiving, style: faint.copyWith(color: selected ? p.onSelection : p.accent)),
-                        ),
+                        child: Center(child: Text(time, style: timeStyle)),
                       ),
                       Text(formatSize(r.size), style: faint.merge(Type.figures)),
                     ],
