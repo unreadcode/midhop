@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../engine/condition.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
+import 'choice.dart';
 import 'palette.dart';
 
 /// The conditions for the list, one per line. There is always at least one
@@ -32,63 +33,113 @@ class _FilterFormState extends State<FilterForm> {
 
   @override
   Widget build(BuildContext context) {
-    final s = widget.session, p = Palette.of(context), lines = s.conditions;
+    final t = AppLocalizations.of(context), s = widget.session, p = Palette.of(context), lines = s.conditions;
     // Several changes may come before the next build, so each one starts from
     // what is there now.
     void replace(int id, List<Condition> Function(Condition old) by) => s.setConditions([
       for (final c in s.conditions)
         if (c.id == id) ...by(c) else c,
     ]);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ConstrainedBox(
-          // More lines than this scroll.
-          constraints: BoxConstraints(
-            maxHeight: (MediaQuery.sizeOf(context).height < 600 ? 2 : 5) * (Sizes.control + _gap),
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              children: [
-                for (final (i, c) in lines.indexed)
-                  Padding(
-                    key: ValueKey(c.id),
-                    padding: EdgeInsets.only(top: i == 0 ? 0 : _gap),
-                    child: _Line(
-                      session: s,
-                      condition: c,
-                      focus: i == 0 ? widget.focus : null,
-                      autofocus: c.id == _added,
-                      onChange: (c) => replace(c.id, (_) => [c]),
-                      onAdd: () {
-                        final added = Condition();
-                        _added = added.id;
-                        replace(c.id, (old) => [old, added]);
-                      },
-                      onRemove: lines.length == 1 && c.isBlank ? null : () => replace(c.id, (_) => const []),
-                      onDone: widget.onDone,
+    final blank = lines.length == 1 && lines[0].isBlank;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 8, 6, 4),
+      decoration: BoxDecoration(
+        color: p.band,
+        border: Border(bottom: BorderSide(color: p.line)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ConstrainedBox(
+            // More lines than this scroll.
+            constraints: BoxConstraints(
+              maxHeight: (MediaQuery.sizeOf(context).height < 600 ? 2 : 5) * (Sizes.control + _gap),
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  for (final (i, c) in lines.indexed)
+                    Padding(
+                      key: ValueKey(c.id),
+                      padding: EdgeInsets.only(top: i == 0 ? 0 : _gap),
+                      child: _Line(
+                        session: s,
+                        condition: c,
+                        focus: i == 0 ? widget.focus : null,
+                        autofocus: c.id == _added,
+                        onChange: (c) => replace(c.id, (_) => [c]),
+                        onRemove: lines.length == 1 && c.isBlank ? null : () => replace(c.id, (_) => const []),
+                        onDone: widget.onDone,
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
-        if (s.filterError.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(left: 30, top: 4),
-            child: Text(
-              s.filterError,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Type.small.copyWith(color: p.danger),
+          if (s.filterError.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(left: 24, top: 4),
+              child: Text(
+                s.filterError,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Type.small.copyWith(color: p.danger),
+              ),
             ),
+          Row(
+            children: [
+              _Link(
+                t.addCondition,
+                icon: CupertinoIcons.plus,
+                color: p.accent,
+                onTap: () {
+                  final added = Condition();
+                  _added = added.id;
+                  s.setConditions([...s.conditions, added]);
+                },
+              ),
+              const Spacer(),
+              if (!blank) _Link(t.clearConditions, color: p.faint, onTap: () => s.setConditions(const [])),
+            ],
           ),
-      ],
+        ],
+      ),
     );
   }
 }
 
 const _gap = 6.0;
+
+/// Text that can be clicked.
+class _Link extends StatelessWidget {
+  const _Link(this.label, {this.icon, required this.color, required this.onTap});
+
+  final String label;
+  final IconData? icon;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: InkWell(
+      onTap: onTap,
+      hoverColor: Palette.of(context).hover,
+      borderRadius: Sizes.innerRadius,
+      mouseCursor: SystemMouseCursors.basic,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[Icon(icon, size: 13, color: color), const SizedBox(width: 5)],
+            Text(label, style: Type.small.copyWith(color: color)),
+          ],
+        ),
+      ),
+    ),
+  );
+}
 
 class _Line extends StatefulWidget {
   const _Line({
@@ -97,7 +148,6 @@ class _Line extends StatefulWidget {
     required this.focus,
     required this.autofocus,
     required this.onChange,
-    required this.onAdd,
     required this.onRemove,
     required this.onDone,
   });
@@ -107,7 +157,7 @@ class _Line extends StatefulWidget {
   final FocusNode? focus;
   final bool autofocus;
   final ValueChanged<Condition> onChange;
-  final VoidCallback onAdd, onDone;
+  final VoidCallback onDone;
   final VoidCallback? onRemove;
 
   @override
@@ -249,85 +299,68 @@ class _LineState extends State<_Line> {
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context), p = Palette.of(context), c = widget.condition;
-    Widget button(String tip, IconData icon, VoidCallback? run) => IconButton(
-      tooltip: tip,
-      constraints: const BoxConstraints.tightFor(width: 26, height: Sizes.control),
-      padding: EdgeInsets.zero,
-      icon: Icon(icon, size: 15, color: run == null ? p.line : p.faint),
-      onPressed: run,
-    );
-    return LayoutBuilder(
-      builder: (context, box) {
-        final width = box.maxWidth < 480 ? 88.0 : 118.0;
-        return Row(
-          children: [
-            SizedBox(
-              width: 24,
-              height: Sizes.control,
-              child: Tooltip(
-                message: t.conditionOn,
-                child: Checkbox(
-                  value: c.on,
-                  activeColor: p.accent,
-                  checkColor: p.onAccent,
-                  side: BorderSide(color: p.faint),
-                  shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(4))),
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  onChanged: (on) => widget.onChange(_now.copyWith(on: on)),
-                ),
+    return SizedBox(
+      height: Sizes.control,
+      child: Row(
+        children: [
+          Tooltip(
+            message: t.conditionOn,
+            child: SizedBox(
+              width: 18,
+              child: Checkbox(
+                value: c.on,
+                onChanged: (on) => widget.onChange(_now.copyWith(on: on)),
               ),
             ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: DecoratedBox(
-                decoration: BoxDecoration(color: p.sheet, borderRadius: Sizes.radius),
-                child: Opacity(
-                  opacity: c.on ? 1 : .55,
-                  child: Row(
-                    children: [
-                      _Choice(
-                        width: width,
-                        tooltip: t.conditionField,
-                        value: c.field,
-                        options: [for (final f in FilterField.values) (f, _fieldName(t, f))],
-                        onChoose: (f) => widget.onChange(_now.about(f)),
-                      ),
-                      _Choice(
-                        width: width,
-                        tooltip: t.conditionOp,
-                        value: c.op,
-                        options: [for (final o in c.field.kind.ops) (o, _opName(t, o, c.field.kind))],
-                        onChoose: (o) => widget.onChange(_now.copyWith(op: o)),
-                      ),
-                      if (c.field.kind == Kind.state)
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: _Choice(
-                              width: 140,
-                              tooltip: t.conditionValue,
-                              value: c.value,
-                              options: [for (final v in states) (v, _stateName(t, v))],
-                              onChoose: (v) => widget.onChange(c.copyWith(value: v)),
-                            ),
-                          ),
-                        )
-                      else
-                        Expanded(child: _field(t, p, c)),
-                    ],
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Opacity(
+              opacity: c.on ? 1 : .55,
+              child: Row(
+                children: [
+                  Choice(
+                    filled: true,
+                    width: 78,
+                    tooltip: t.conditionField,
+                    value: c.field,
+                    options: [for (final f in FilterField.values) (f, _fieldName(t, f))],
+                    onChoose: (f) => widget.onChange(_now.about(f)),
                   ),
-                ),
+                  const SizedBox(width: 5),
+                  Choice(
+                    filled: true,
+                    width: 70,
+                    tooltip: t.conditionOp,
+                    value: c.op,
+                    options: [for (final o in c.field.kind.ops) (o, _opName(t, o, c.field.kind))],
+                    onChoose: (o) => widget.onChange(_now.copyWith(op: o)),
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: c.field.kind == Kind.state
+                        ? Choice(
+                            filled: true,
+                            width: double.infinity,
+                            tooltip: t.conditionValue,
+                            value: c.value,
+                            options: [for (final v in states) (v, _stateName(t, v))],
+                            onChoose: (v) => widget.onChange(c.copyWith(value: v)),
+                          )
+                        : _field(t, p, c),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(width: 4),
-            button(t.removeCondition, CupertinoIcons.minus_circle, widget.onRemove),
-            button(t.addCondition, CupertinoIcons.plus_circle, () {
-              _apply();
-              widget.onAdd();
-            }),
-          ],
-        );
-      },
+          ),
+          IconButton(
+            tooltip: t.removeCondition,
+            style: IconButton.styleFrom(fixedSize: const Size(24, 26)),
+            icon: const Icon(CupertinoIcons.minus, size: 13),
+            onPressed: widget.onRemove,
+          ),
+        ],
+      ),
     );
   }
 
@@ -356,16 +389,18 @@ class _LineState extends State<_Line> {
               hintText: _hint(t, c),
               hintStyle: Type.body.copyWith(color: p.faint),
               hintMaxLines: 1,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-              suffixIcon: c.field.kind == Kind.text ? _case(t, p, c) : null,
+              filled: true,
+              fillColor: p.field,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              suffixIcon: c.field.kind == Kind.text && _value.text.isNotEmpty ? _case(t, p, c) : null,
               suffixIconConstraints: const BoxConstraints(maxWidth: 34, maxHeight: Sizes.control),
-              enabledBorder: const OutlineInputBorder(
+              enabledBorder: OutlineInputBorder(
                 borderRadius: Sizes.radius,
-                borderSide: BorderSide(color: Colors.transparent),
+                borderSide: BorderSide(color: p.edge),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: Sizes.radius,
-                borderSide: BorderSide(color: p.accent, width: 2),
+                borderSide: BorderSide(color: p.accent),
               ),
             ),
           ),
@@ -382,7 +417,7 @@ class _LineState extends State<_Line> {
         toggled: c.matchCase,
         button: true,
         child: Material(
-          color: c.matchCase ? p.selection : Colors.transparent,
+          color: c.matchCase ? p.raised : Colors.transparent,
           borderRadius: Sizes.innerRadius,
           child: InkWell(
             canRequestFocus: false,
@@ -410,14 +445,14 @@ class _LineState extends State<_Line> {
       child: TextFieldTapRegion(
         groupId: this,
         child: Material(
-          color: p.sheet,
+          color: p.band,
           shape: RoundedRectangleBorder(
-            borderRadius: Sizes.radius,
-            side: BorderSide(color: p.line),
+            borderRadius: Sizes.panel,
+            side: BorderSide(color: p.edge),
           ),
           clipBehavior: Clip.antiAlias,
           child: SizedBox(
-            width: width.clamp(0, 420),
+            width: width.clamp(220, 420),
             height: _row * _offers.length.clamp(1, 10) + 8,
             child: ListView.builder(
               padding: const EdgeInsets.all(4),
@@ -435,7 +470,12 @@ class _LineState extends State<_Line> {
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: Text(_offers[i], maxLines: 1, overflow: TextOverflow.ellipsis),
+                      child: Text(
+                        _offers[i],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: i == _at ? p.onSelection : p.ink),
+                      ),
                     ),
                   ),
                 ),
@@ -446,75 +486,6 @@ class _LineState extends State<_Line> {
       ),
     ),
   );
-}
-
-/// A menu to choose one of several values from.
-class _Choice<T> extends StatelessWidget {
-  const _Choice({
-    required this.width,
-    required this.tooltip,
-    required this.value,
-    required this.options,
-    required this.onChoose,
-  });
-
-  final double width;
-  final String tooltip;
-  final T value;
-  final List<(T, String)> options;
-  final ValueChanged<T> onChoose;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    return MenuAnchor(
-      consumeOutsideTap: true,
-      alignmentOffset: const Offset(0, 4),
-      menuChildren: [
-        for (final (v, name) in options)
-          MenuItemButton(
-            onPressed: () => onChoose(v),
-            trailingIcon: v == value ? Icon(CupertinoIcons.checkmark, size: 12, color: p.accent) : null,
-            child: Text(name),
-          ),
-      ],
-      builder: (context, menu, _) => Tooltip(
-        message: tooltip,
-        child: Semantics(
-          button: true,
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              onTap: () => menu.isOpen ? menu.close() : menu.open(),
-              hoverColor: p.hover,
-              borderRadius: Sizes.radius,
-              mouseCursor: SystemMouseCursors.basic,
-              child: SizedBox(
-                width: width,
-                height: Sizes.control,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          options.where((o) => o.$1 == value).firstOrNull?.$2 ?? '',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Icon(CupertinoIcons.chevron_down, size: 9, color: p.faint),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 String _fieldName(AppLocalizations t, FilterField f) => switch (f) {

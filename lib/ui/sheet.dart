@@ -36,7 +36,6 @@ class Sheet extends StatelessWidget {
     final p = Palette.of(context), t = AppLocalizations.of(context);
     return Dialog(
       insetPadding: const EdgeInsets.all(24),
-      backgroundColor: p.sheet,
       clipBehavior: Clip.antiAlias,
       child: SizedBox(
         width: width,
@@ -44,8 +43,13 @@ class Sheet extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 10, 8),
+            Container(
+              height: 40,
+              padding: const EdgeInsets.only(left: 20, right: 8),
+              decoration: BoxDecoration(
+                color: p.band,
+                border: Border(bottom: BorderSide(color: p.line)),
+              ),
               child: Row(
                 children: [
                   Expanded(child: Text(title, style: Type.title)),
@@ -63,11 +67,11 @@ class Sheet extends StatelessWidget {
                 decoration: BoxDecoration(
                   border: Border(top: BorderSide(color: p.line)),
                 ),
-                padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
                 child: Row(
                   children: [
                     ?leading,
-                    const SizedBox(width: 8),
+                    if (leading != null) const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         error,
@@ -149,12 +153,12 @@ InputDecoration fieldDecoration(Palette p, {String hint = '', bool mono = false}
   return InputDecoration(
     isDense: true,
     filled: true,
-    fillColor: p.sheet,
+    fillColor: p.field,
     hintText: hint,
     hintStyle: (mono ? Type.mono : Type.body).copyWith(color: p.faint),
     contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-    enabledBorder: border(p.line, 1),
-    focusedBorder: border(p.accent, 2),
+    enabledBorder: border(p.edge, 1),
+    focusedBorder: border(p.accent, 1),
   );
 }
 
@@ -163,11 +167,9 @@ InputDecoration fieldDecoration(Palette p, {String hint = '', bool mono = false}
 InputDecoration searchDecoration(
   Palette p, {
   required String hint,
-  required Color fill,
   required String clearTip,
   required VoidCallback? onClear,
 }) => fieldDecoration(p, hint: hint).copyWith(
-  fillColor: fill,
   hintMaxLines: 1,
   contentPadding: const EdgeInsets.symmetric(vertical: 7),
   prefixIcon: Icon(CupertinoIcons.search, size: 14, color: p.faint),
@@ -180,8 +182,4 @@ InputDecoration searchDecoration(
           onPressed: onClear,
         ),
   suffixIconConstraints: const BoxConstraints(maxWidth: 28, maxHeight: Sizes.control),
-  enabledBorder: const OutlineInputBorder(
-    borderRadius: Sizes.radius,
-    borderSide: BorderSide(color: Colors.transparent),
-  ),
 );

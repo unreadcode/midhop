@@ -1,8 +1,9 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
-/// All colours of the app. Neutral like a system utility: grey around the
-/// content, one accent, and colour for the state of a request.
+/// All colours of the app. The interface itself is grey, and a colour always
+/// means something: green for what is on, trusted, chosen or arriving, yellow
+/// and red for requests that failed.
 class Palette extends ThemeExtension<Palette> {
   const Palette({
     required this.chrome,
@@ -12,6 +13,11 @@ class Palette extends ThemeExtension<Palette> {
     required this.faint,
     required this.line,
     required this.raised,
+    required this.faintOnSelection,
+    required this.onSelection,
+    required this.hint,
+    required this.field,
+    required this.edge,
     required this.hover,
     required this.accent,
     required this.onAccent,
@@ -31,74 +37,96 @@ class Palette extends ThemeExtension<Palette> {
     required this.onExecutable,
   });
 
-  // Every text colour reaches a contrast of 4.5 on chrome, band, sheet and
-  // selection.
+  // Every text colour reaches a contrast of 4.5 on chrome, band and sheet, and
+  // the two for a selection on that.
   static const light = Palette(
-    chrome: Color(0xFFE8E8EC),
-    band: Color(0xFFF4F4F6),
+    chrome: Color(0xFFDEDEDE),
+    band: Color(0xFFF5F5F5),
     sheet: Color(0xFFFFFFFF),
-    ink: Color(0xFF1D1D1F),
-    faint: Color(0xFF62626A),
-    line: Color(0xFFCDCDD3),
-    raised: Color(0xFFFFFFFF),
-    hover: Color(0x0A000000),
-    accent: Color(0xFF0A60D0),
+    ink: Color(0xFF1C1C1C),
+    faint: Color(0xFF5C5C5C),
+    hint: Color(0xFF6E6E6E),
+    line: Color(0xFFDCDCDC),
+    edge: Color(0xFFB0B0B0),
+    raised: Color(0xFFE6E6E6),
+    field: Color(0xFFFFFFFF),
+    hover: Color(0x0D000000),
+    accent: Color(0xFF14713C),
     onAccent: Color(0xFFFFFFFF),
-    selection: Color(0xFFD8E7FC),
-    success: Color(0xFF16703A),
-    warning: Color(0xFF8F5600),
-    danger: Color(0xFFC4281C),
-    codeName: Color(0xFF7A3E9D),
-    codeText: Color(0xFF0B6E75),
-    codeValue: Color(0xFF0A60D0),
+    selection: Color(0xFFD6D6D6),
+    onSelection: Color(0xFF111111),
+    faintOnSelection: Color(0xFF474747),
+    success: Color(0xFF14713C),
+    warning: Color(0xFF7E4B00),
+    danger: Color(0xFFB3251B),
+    codeName: Color(0xFF1C1C1C),
+    codeText: Color(0xFF14713C),
+    codeValue: Color(0xFF8F4A00),
     found: Color(0xFFFFE9A3),
-    removed: Color(0xFFFDEEEC),
-    removedWord: Color(0xFFF9CFCA),
-    added: Color(0xFFEAF6ED),
-    addedWord: Color(0xFFBFE5CA),
-    executable: Color(0xFF6B6C75),
+    removed: Color(0xFFFBEDEB),
+    removedWord: Color(0xFFF6CFCA),
+    added: Color(0xFFEAF5ED),
+    addedWord: Color(0xFFBFE3CA),
+    executable: Color(0xFF5F5F5F),
     onExecutable: Color(0xFFFFFFFF),
   );
 
   // Greys rather than black.
   static const dark = Palette(
-    chrome: Color(0xFF3C3D42),
-    band: Color(0xFF323337),
-    sheet: Color(0xFF28292C),
-    ink: Color(0xFFF2F2F4),
-    faint: Color(0xFFB4B5BC),
-    line: Color(0xFF54555C),
-    raised: Color(0xFF6A6B73),
-    hover: Color(0x0DFFFFFF),
-    accent: Color(0xFF7DB8FF),
-    onAccent: Color(0xFF0B1E36),
-    selection: Color(0xFF30465F),
-    success: Color(0xFF6FD492),
-    warning: Color(0xFFF2B95F),
-    danger: Color(0xFFFFA49C),
-    codeName: Color(0xFFD3B5F5),
-    codeText: Color(0xFF8AD8D0),
-    codeValue: Color(0xFF9AC6FF),
-    found: Color(0xFF574710),
-    removed: Color(0xFF4A3231),
-    removedWord: Color(0xFF6E3833),
-    added: Color(0xFF2F4536),
-    addedWord: Color(0xFF2D5A41),
-    executable: Color(0xFF55565D),
-    onExecutable: Color(0xFFE6E6EA),
+    chrome: Color(0xFF434343),
+    band: Color(0xFF333333),
+    sheet: Color(0xFF2A2A2A),
+    ink: Color(0xFFF2F2F2),
+    faint: Color(0xFFBEBEBE),
+    hint: Color(0xFF979797),
+    line: Color(0xFF414141),
+    edge: Color(0xFF6A6A6A),
+    raised: Color(0xFF4C4C4C),
+    field: Color(0xFF222222),
+    hover: Color(0x12FFFFFF),
+    accent: Color(0xFF7CE0A3),
+    onAccent: Color(0xFF12301F),
+    selection: Color(0xFF565656),
+    onSelection: Color(0xFFFFFFFF),
+    faintOnSelection: Color(0xFFE2E2E2),
+    success: Color(0xFF7CE0A3),
+    warning: Color(0xFFF2C868),
+    danger: Color(0xFFFF9A92),
+    codeName: Color(0xFFE0E0E0),
+    codeText: Color(0xFF9AD6B0),
+    codeValue: Color(0xFFF0C38E),
+    found: Color(0xFF5C4A12),
+    removed: Color(0xFF4A3230),
+    removedWord: Color(0xFF703A34),
+    added: Color(0xFF2C4434),
+    addedWord: Color(0xFF2F5F43),
+    executable: Color(0xFF5A5A5A),
+    onExecutable: Color(0xFFF2F2F2),
   );
 
-  /// The frame around the content: the sidebar, the toolbar and the footer.
+  /// The frame that the panels lie on.
   final Color chrome;
 
-  /// What heads the content: the headings of the list and the top of the detail.
+  /// The head of a panel.
   final Color band;
 
-  /// The content itself, and the fields in the frame.
+  /// A panel, and the controls that lie on the frame.
   final Color sheet;
 
-  /// The selected one of several segments. Always lighter than [line] around it.
+  /// Buttons on a panel, and the chosen one of several tabs.
   final Color raised;
+
+  /// Inside of fields.
+  final Color field;
+
+  /// Around menus, dialogs and fields.
+  final Color edge;
+
+  /// Line numbers, which nobody has to read.
+  final Color hint;
+
+  /// Text on the selected row.
+  final Color onSelection, faintOnSelection;
 
   /// Laid over the line under the pointer.
   final Color hover;
@@ -126,23 +154,44 @@ class Palette extends ThemeExtension<Palette> {
   Palette lerp(Palette? other, double t) => t < .5 || other == null ? this : other;
 }
 
+/// How the outcome of a request is shown.
+Color signalColor(Palette p, {required int status, required bool failed}) {
+  if (failed || status >= 500) return p.danger;
+  return status >= 400 ? p.warning : p.success;
+}
+
 /// All sizes that more than one place uses, in logical pixels.
 abstract final class Sizes {
-  static const toolbar = 52.0;
-  static const row = 30.0;
-  static const header = 28.0;
+  /// The bar at the top. MainFlutterWindow.swift places the traffic lights in it.
+  static const toolbar = 42.0;
 
-  /// The line under the list.
-  static const footer = 30.0;
+  /// The icons at the left edge.
+  static const rail = 46.0;
 
-  /// Height of fields, segments and sidebar entries.
+  /// Between two panels, and around them.
+  static const gap = 6.0;
+
+  /// The head of a panel.
+  static const head = 36.0;
+
+  /// A request in the list, with two lines.
+  static const row = 44.0;
+
+  /// The line under the panels.
+  static const footer = 26.0;
+
+  /// Height of fields, buttons and entries.
   static const control = 28.0;
 
-  /// Corners of fields, buttons, selected rows and segment groups.
-  static const radius = BorderRadius.all(Radius.circular(7));
-  static const innerRadius = BorderRadius.all(Radius.circular(5));
+  /// Height of tabs and buttons in the head of a panel.
+  static const tab = 24.0;
 
-  static const gap = 12.0;
+  /// Corners of panels, menus and dialogs.
+  static const panel = BorderRadius.all(Radius.circular(8));
+
+  /// Corners of fields, buttons and selected rows.
+  static const radius = BorderRadius.all(Radius.circular(6));
+  static const innerRadius = BorderRadius.all(Radius.circular(5));
 }
 
 /// All text sizes. Colours come from the palette.
@@ -150,15 +199,15 @@ abstract final class Type {
   static const caption = TextStyle(fontSize: 11);
   static const small = TextStyle(fontSize: 12);
   static const body = TextStyle(fontSize: 13, letterSpacing: 0);
-  static const title = TextStyle(fontSize: 15, fontWeight: FontWeight.w600);
-  static const heading = TextStyle(fontSize: 18, fontWeight: FontWeight.w600);
+  static const title = TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
+  static const heading = TextStyle(fontSize: 16, fontWeight: FontWeight.w600);
   static const strong = TextStyle(fontWeight: FontWeight.w600);
   static const figures = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
   static const mono = TextStyle(
     fontFamily: '.AppleSystemUIFontMonospaced',
     fontFamilyFallback: ['Menlo', 'Consolas', 'monospace'],
     fontSize: 12,
-    height: 1.6,
+    height: 20 / 12,
   );
 }
 
@@ -175,10 +224,25 @@ ThemeData buildTheme(Brightness brightness) {
   );
   final base = ThemeData(colorScheme: scheme, visualDensity: VisualDensity.compact, extensions: [p]);
   const shape = RoundedRectangleBorder(borderRadius: Sizes.radius);
-  final button = ButtonStyle(
+  ButtonStyle button(Color ground, Color text) => ButtonStyle(
     shape: const WidgetStatePropertyAll(shape),
+    elevation: const WidgetStatePropertyAll(0),
+    minimumSize: const WidgetStatePropertyAll(Size(0, Sizes.control)),
+    padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12)),
+    visualDensity: VisualDensity.standard,
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     textStyle: WidgetStatePropertyAll(base.textTheme.bodyMedium!.merge(Type.body)),
+    iconSize: const WidgetStatePropertyAll(14),
+    backgroundColor: WidgetStateProperty.resolveWith(
+      (s) => s.contains(WidgetState.disabled) ? ground.withValues(alpha: .5) : ground,
+    ),
+    foregroundColor: WidgetStateProperty.resolveWith(
+      (s) => s.contains(WidgetState.disabled) ? text.withValues(alpha: .5) : text,
+    ),
+    iconColor: WidgetStatePropertyAll(text),
+    overlayColor: WidgetStatePropertyAll(text.withValues(alpha: .1)),
   );
+  final plain = button(p.raised, p.ink);
   return base.copyWith(
     scaffoldBackgroundColor: p.chrome,
     splashFactory: NoSplash.splashFactory,
@@ -186,26 +250,59 @@ ThemeData buildTheme(Brightness brightness) {
     textTheme: base.textTheme
         .copyWith(bodyMedium: base.textTheme.bodyMedium!.merge(Type.body))
         .apply(bodyColor: p.ink, displayColor: p.ink),
-    filledButtonTheme: FilledButtonThemeData(style: button),
-    textButtonTheme: TextButtonThemeData(style: button),
+    // The one that finishes a dialog stands out by its brightness.
+    filledButtonTheme: FilledButtonThemeData(style: button(p.ink, p.sheet)),
+    textButtonTheme: TextButtonThemeData(style: plain),
     outlinedButtonTheme: OutlinedButtonThemeData(
-      style: button.copyWith(side: WidgetStatePropertyAll(BorderSide(color: p.line))),
+      style: plain.copyWith(side: const WidgetStatePropertyAll(BorderSide.none)),
     ),
-    iconButtonTheme: const IconButtonThemeData(style: ButtonStyle(shape: WidgetStatePropertyAll(shape))),
-    dialogTheme: const DialogThemeData(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+    iconButtonTheme: IconButtonThemeData(
+      style: ButtonStyle(
+        shape: const WidgetStatePropertyAll(shape),
+        visualDensity: VisualDensity.standard,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+        fixedSize: const WidgetStatePropertyAll(Size(Sizes.control, 26)),
+        minimumSize: const WidgetStatePropertyAll(Size.zero),
+        iconSize: const WidgetStatePropertyAll(15),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.disabled) ? p.faint.withValues(alpha: .4) : p.faint,
+        ),
+      ),
+    ),
+    checkboxTheme: CheckboxThemeData(
+      fillColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? p.accent : Colors.transparent,
+      ),
+      checkColor: WidgetStatePropertyAll(p.onAccent),
+      side: BorderSide(color: p.faint),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(4))),
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? p.onAccent : p.faint),
+      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? p.accent : p.raised),
+      trackOutlineColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? p.accent : p.edge),
+    ),
+    dialogTheme: DialogThemeData(
+      elevation: 0,
+      backgroundColor: p.sheet,
+      shape: RoundedRectangleBorder(
+        borderRadius: Sizes.panel,
+        side: BorderSide(color: p.edge),
+      ),
     ),
     // A line instead of a shadow sets menus off from what is below them.
     menuTheme: MenuThemeData(
       submenuIcon: WidgetStatePropertyAll(Icon(CupertinoIcons.chevron_right, size: 10, color: p.faint)),
       style: MenuStyle(
-        backgroundColor: WidgetStatePropertyAll(p.sheet),
+        backgroundColor: WidgetStatePropertyAll(p.band),
         elevation: const WidgetStatePropertyAll(0),
         padding: const WidgetStatePropertyAll(EdgeInsets.all(5)),
         shape: WidgetStatePropertyAll(
           RoundedRectangleBorder(
-            borderRadius: Sizes.radius,
-            side: BorderSide(color: p.line),
+            borderRadius: Sizes.panel,
+            side: BorderSide(color: p.edge),
           ),
         ),
       ),
@@ -213,13 +310,13 @@ ThemeData buildTheme(Brightness brightness) {
     menuButtonTheme: MenuButtonThemeData(
       style: ButtonStyle(
         visualDensity: VisualDensity.standard,
-        minimumSize: const WidgetStatePropertyAll(Size(180, 26)),
-        maximumSize: const WidgetStatePropertyAll(Size(360, 26)),
+        minimumSize: const WidgetStatePropertyAll(Size(180, Sizes.control)),
+        maximumSize: const WidgetStatePropertyAll(Size(360, Sizes.control)),
         padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10)),
         shape: const WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: Sizes.innerRadius)),
         textStyle: WidgetStatePropertyAll(base.textTheme.bodyMedium!.merge(Type.body)),
         foregroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.disabled) ? p.faint : p.ink),
-        overlayColor: WidgetStatePropertyAll(p.accent.withValues(alpha: .14)),
+        overlayColor: WidgetStatePropertyAll(p.ink.withValues(alpha: .12)),
       ),
     ),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating, width: 420),

@@ -147,7 +147,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
       ],
       child: SingleChildScrollView(
         controller: _scroll,
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

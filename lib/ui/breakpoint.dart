@@ -174,7 +174,7 @@ class _BreakpointState extends State<_Breakpoint> {
         child: h == null
             ? const SizedBox()
             : Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [

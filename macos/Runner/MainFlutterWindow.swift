@@ -4,8 +4,8 @@ import FlutterMacOS
 /// The app draws up to the top edge of the window; the traffic lights sit in
 /// the bar that it draws there.
 class MainFlutterWindow: NSWindow {
-  private static let barHeight: CGFloat = 52  // Sizes.toolbar in lib/ui/palette.dart
-  private static let lightsLeft: CGFloat = 18
+  private static let barHeight: CGFloat = 42  // Sizes.toolbar in lib/ui/palette.dart
+  private static let lightsLeft: CGFloat = 15
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()

@@ -383,23 +383,38 @@ class Page {
 
 /// How many requests went to one host or came from one program.
 class Group {
-  Group(this.name, this.count, [this.path = '']);
+  Group(this.name, this.count, {this.path = '', this.hosts = const [], this.alone = false});
   final String name;
   final int count;
 
   /// Where the program is, if this is one.
   final String path;
 
+  /// Where a program sent its requests.
+  final List<Group> hosts;
+
+  /// Whether some of the requests to a host came from no known program.
+  final bool alone;
+
   @override
-  bool operator ==(Object other) => other is Group && other.name == name && other.count == count && other.path == path;
+  bool operator ==(Object other) =>
+      other is Group &&
+      other.name == name &&
+      other.count == count &&
+      other.path == path &&
+      other.alone == alone &&
+      listEquals(other.hosts, hosts);
 
   @override
   int get hashCode => Object.hash(name, count, path);
 }
 
 class Groups {
-  const Groups({this.total = 0, this.marked = 0, this.hosts = const [], this.apps = const []});
+  const Groups({this.total = 0, this.marked = 0, this.bytes = 0, this.hosts = const [], this.apps = const []});
   final int total, marked;
+
+  /// The size of all responses in the list.
+  final int bytes;
   final List<Group> hosts;
   final List<Group> apps;
 
@@ -408,6 +423,7 @@ class Groups {
       other is Groups &&
       other.total == total &&
       other.marked == marked &&
+      other.bytes == bytes &&
       listEquals(other.hosts, hosts) &&
       listEquals(other.apps, apps);
 

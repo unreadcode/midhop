@@ -5,6 +5,7 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../engine/format.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
 import 'actions.dart';
@@ -12,8 +13,11 @@ import 'breakpoint.dart';
 import 'commands.dart';
 import 'compose.dart';
 import 'detail.dart';
+import 'list_head.dart';
 import 'memo.dart';
 import 'palette.dart';
+import 'panel.dart';
+import 'rail.dart';
 import 'record_list.dart';
 import 'rules.dart';
 import 'settings.dart';
@@ -32,7 +36,7 @@ class Home extends StatefulWidget {
 
 class _HomeState extends State<Home> {
   bool _restoredSeen = false;
-  final _query = FocusNode(), _list = FocusNode();
+  final _query = FocusNode(), _focus = FocusNode();
 
   @override
   void initState() {
@@ -48,7 +52,7 @@ class _HomeState extends State<Home> {
     widget.session.removeListener(_openHeld);
     FocusManager.instance.removeListener(_keepFocus);
     _query.dispose();
-    _list.dispose();
+    _focus.dispose();
     widget.session.prefs.saveNow();
     super.dispose();
   }
@@ -57,13 +61,13 @@ class _HomeState extends State<Home> {
   /// the arrow keys always work.
   void _keepFocus() {
     if (!mounted || FocusManager.instance.primaryFocus is! FocusScopeNode) return;
-    if ((ModalRoute.of(context)?.isCurrent ?? true) && _list.context != null) _list.requestFocus();
+    if ((ModalRoute.of(context)?.isCurrent ?? true) && _focus.context != null) _focus.requestFocus();
   }
 
   void _toggleFilter() {
     final open = !widget.session.filtering;
     // Leaving the field first applies what was just typed.
-    open ? _query.requestFocus() : _list.requestFocus();
+    open ? _query.requestFocus() : _focus.requestFocus();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) widget.session.showFilter(open);
     });
@@ -72,7 +76,7 @@ class _HomeState extends State<Home> {
 
   /// Goes back to the list. A form without conditions has no use then.
   void _leaveFilter() {
-    _list.requestFocus();
+    _focus.requestFocus();
     if (widget.session.conditions.every((c) => c.isBlank)) widget.session.showFilter(false);
   }
 
@@ -152,136 +156,174 @@ class _HomeState extends State<Home> {
   );
 
   Widget _ready(BuildContext context) {
-    final s = widget.session, p = Palette.of(context), t = AppLocalizations.of(context);
-    final main = ColoredBox(
-      color: p.sheet,
-      child: Column(
-        children: [
-          Memo(
-            on: [
-              s.filter,
-              s.conditions,
-              s.filtering,
-              s.filterError,
-              s.status,
-              s.capturing,
-              s.certificate,
-              s.total == 0,
-              s.count <= s.filter.after,
-            ],
-            builder: () => Toolbar(session: s, query: _query, onQueryDone: _leaveFilter, onFilter: _toggleFilter),
-          ),
-          if (s.status?.systemProxy == 'lost') _Notice(t.lost),
-          if (s.held.isNotEmpty)
-            _Notice(t.heldNow(s.held.length), action: t.reviewHeld, onAction: () => unawaited(showHeld(context, s))),
-          if (s.status case final status? when status.upstreamDown)
-            _Notice(
-              t.upstreamDown(status.upstream.replaceFirst('http://', '')),
-              action: t.goDirect,
-              onAction: () => unawaited(s.client?.goDirect().catchError((Object _) {})),
-            ),
-          if (s.status case final status? when status.restored > 0 && !_restoredSeen)
-            _Notice(t.restored(status.restored), action: t.close, onAction: () => setState(() => _restoredSeen = true)),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, box) {
-                final open = s.selected != null;
-                final width = (box.maxWidth * s.prefs.detail).clamp(
-                  min<double>(320, box.maxWidth / 2),
-                  max<double>(box.maxWidth - 320, box.maxWidth / 2),
-                );
-                final row = Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: RecordList(session: s, focus: _list),
-                    ),
-                    if (open) ...[
-                      Container(width: 1, color: p.line),
-                      SizedBox(
-                        width: width,
-                        child: DetailPane(session: s, id: s.selected!),
-                      ),
-                    ],
-                  ],
-                );
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    row,
-                    if (open)
-                      _Handle(
-                        right: width - 3,
-                        onDrag: (by) => setState(() {
-                          s.prefs
-                            ..detail = (s.prefs.detail - by / box.maxWidth).clamp(.2, .8)
-                            ..save();
-                        }),
-                      ),
-                  ],
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-    // The list and the detail need 320 each.
-    final broad = (MediaQuery.sizeOf(context).width - 641).clamp(_narrow, _broad);
-    final sidebar = s.prefs.sidebar.clamp(_narrow, broad);
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Row(
+    final s = widget.session, t = AppLocalizations.of(context);
+    void prefer(VoidCallback change) => setState(() {
+      change();
+      s.prefs.save();
+    });
+    final panels = LayoutBuilder(
+      builder: (context, box) {
+        final prefs = s.prefs, room = box.maxWidth;
+        final broad = max(_narrow, room - _list - _detail - 2 * Sizes.gap);
+        final sidebar = prefs.sidebar.clamp(_narrow, min(broad, 400.0)).toDouble();
+        final left = room - (prefs.sources ? sidebar + Sizes.gap : 0);
+        final list = prefs.list.clamp(_list, max(_list, left - _detail - Sizes.gap)).toDouble();
+        return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (prefs.sources) ...[
+              SizedBox(
+                width: sidebar,
+                child: Memo(
+                  on: [s.filter, s.groups],
+                  builder: () => Sidebar(session: s, onDone: _focus.requestFocus),
+                ),
+              ),
+              Gutter(onDrag: (by) => prefer(() => prefs.sidebar = sidebar + by)),
+            ],
             SizedBox(
-              width: sidebar,
-              child: Memo(
-                on: [s.filter, s.groups],
-                builder: () => Sidebar(session: s, onDone: _list.requestFocus),
+              width: list,
+              child: Panel(
+                child: Column(
+                  children: [
+                    Memo(
+                      on: [s.filter, s.conditions, s.filtering, s.filterError, s.count <= s.filter.after],
+                      builder: () =>
+                          ListHead(session: s, query: _query, onQueryDone: _leaveFilter, onFilter: _toggleFilter),
+                    ),
+                    Expanded(
+                      child: RecordList(session: s, focus: _focus),
+                    ),
+                  ],
+                ),
               ),
             ),
-            Container(width: 1, color: p.line),
-            Expanded(child: main),
+            Gutter(onDrag: (by) => prefer(() => prefs.list = list + by)),
+            Expanded(
+              child: s.selected != null
+                  ? DetailPane(session: s, id: s.selected!)
+                  : Panel(
+                      child: Center(
+                        child: Text(s.total == 0 ? '' : t.pickOne, style: TextStyle(color: Palette.of(context).faint)),
+                      ),
+                    ),
+            ),
           ],
+        );
+      },
+    );
+    return Column(
+      children: [
+        Memo(
+          on: [s.status, s.capturing, s.certificate, s.total == 0],
+          builder: () => Toolbar(session: s),
         ),
-        _Handle(
-          left: sidebar - 3,
-          onDrag: (by) => setState(() {
-            s.prefs
-              ..sidebar = (min(s.prefs.sidebar, broad) + by).clamp(_narrow, broad)
-              ..save();
-          }),
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Rail(session: s, onSources: () => prefer(() => s.prefs.sources = !s.prefs.sources)),
+              Expanded(
+                child: Column(
+                  children: [
+                    if (s.status?.systemProxy == 'lost') _Notice(t.lost),
+                    if (s.held.isNotEmpty)
+                      _Notice(
+                        t.heldNow(s.held.length),
+                        action: t.reviewHeld,
+                        onAction: () => unawaited(showHeld(context, s)),
+                      ),
+                    if (s.status case final status? when status.upstreamDown)
+                      _Notice(
+                        t.upstreamDown(status.upstream.replaceFirst('http://', '')),
+                        action: t.goDirect,
+                        onAction: () => unawaited(s.client?.goDirect().catchError((Object _) {})),
+                      ),
+                    if (s.status case final status? when status.restored > 0 && !_restoredSeen)
+                      _Notice(
+                        t.restored(status.restored),
+                        action: t.close,
+                        onAction: () => setState(() => _restoredSeen = true),
+                      ),
+                    Expanded(child: panels),
+                  ],
+                ),
+              ),
+              const SizedBox(width: Sizes.gap),
+            ],
+          ),
         ),
+        _Footer(session: s),
       ],
     );
   }
 }
 
-// For the sidebar. The traffic lights need some room.
-const _narrow = 180.0, _broad = 400.0;
+/// The least widths of the panels.
+const _narrow = 160.0, _list = 290.0, _detail = 320.0;
 
-/// Where the line between two panes can be grabbed, which is wider than the
-/// line itself.
-class _Handle extends StatelessWidget {
-  const _Handle({this.left, this.right, required this.onDrag});
+/// What the list shows, and what can be done with the chosen requests.
+class _Footer extends StatelessWidget {
+  const _Footer({required this.session});
 
-  final double? left, right;
-  final ValueChanged<double> onDrag;
+  final EngineSession session;
 
   @override
-  Widget build(BuildContext context) => Positioned(
-    left: left,
-    right: right,
-    top: 0,
-    bottom: 0,
-    width: 7,
-    child: MouseRegion(
-      cursor: SystemMouseCursors.resizeColumn,
-      child: GestureDetector(behavior: HitTestBehavior.opaque, onHorizontalDragUpdate: (d) => onDrag(d.delta.dx)),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final s = session, t = AppLocalizations.of(context), p = Palette.of(context), ids = s.picked;
+    Widget action(String label, VoidCallback run) => Padding(
+      padding: const EdgeInsets.only(left: 6),
+      child: TextButton(
+        style: ButtonStyle(
+          backgroundColor: WidgetStatePropertyAll(p.sheet),
+          textStyle: WidgetStatePropertyAll(Theme.of(context).textTheme.bodyMedium!.merge(Type.small)),
+          padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)),
+          minimumSize: const WidgetStatePropertyAll(Size(0, 20)),
+          maximumSize: const WidgetStatePropertyAll(Size(double.infinity, 20)),
+        ),
+        onPressed: run,
+        child: Text(label),
+      ),
+    );
+    // Marked requests are listed even if they were cleared.
+    final all = s.count - s.filter.after;
+    final text = Type.small.merge(Type.figures).copyWith(color: p.ink);
+    return Container(
+      height: Sizes.footer,
+      padding: const EdgeInsets.only(left: Sizes.rail + 4, right: 14),
+      child: Row(
+        children: [
+          Expanded(
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    [
+                      if (ids.length > 1)
+                        t.chosenCount(ids.length, s.total)
+                      else if (s.filter.isActive && !s.filter.marked && all >= s.total)
+                        t.shownOf(s.total, all)
+                      else
+                        t.requestCount(s.total),
+                      if (s.searching) t.searching,
+                      if (s.status?.paused ?? false) t.pausedNow,
+                    ].join('   '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text,
+                  ),
+                ),
+                if (ids.length == 2) action(t.compare, () => unawaited(RequestActions(context, s).compare(ids))),
+                if (ids.length > 1 && hasFileDialogs)
+                  action(t.exportChosen, () => unawaited(RequestActions(context, s).export(ids))),
+              ],
+            ),
+          ),
+          if (s.groups.bytes > 0) Text(t.receivedAll(formatSize(s.groups.bytes)), style: text),
+        ],
+      ),
+    );
+  }
 }
 
 class _Notice extends StatelessWidget {
@@ -294,11 +336,12 @@ class _Notice extends StatelessWidget {
     final p = Palette.of(context);
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(14, 4, 8, 4),
-      constraints: const BoxConstraints(minHeight: 36),
+      margin: const EdgeInsets.only(bottom: Sizes.gap),
+      padding: const EdgeInsets.fromLTRB(12, 4, 6, 4),
+      constraints: const BoxConstraints(minHeight: Sizes.head),
       decoration: BoxDecoration(
-        color: p.warning.withValues(alpha: .14),
-        border: Border(bottom: BorderSide(color: p.line)),
+        color: Color.alphaBlend(p.warning.withValues(alpha: .14), p.sheet),
+        borderRadius: Sizes.panel,
       ),
       child: Row(
         children: [

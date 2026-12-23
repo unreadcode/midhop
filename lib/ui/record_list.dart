@@ -16,13 +16,11 @@ import 'commands.dart';
 import 'context_menu.dart';
 import 'memo.dart';
 import 'palette.dart';
-import 'track.dart';
-import 'window.dart';
 
 const _rowHeight = Sizes.row;
 
-/// Which columns there is room for.
-enum _Columns { few, most, all }
+/// Above the first row and below the last one.
+const _margin = 4.0;
 
 class RecordList extends StatefulWidget {
   const RecordList({super.key, required this.session, required this.focus});
@@ -86,13 +84,13 @@ class _RecordListState extends State<RecordList> {
   void _bring(int index) {
     if (!_scroll.hasClients) return;
     final pos = _scroll.position, view = pos.viewportDimension, top = index * _rowHeight;
-    if (top >= pos.pixels && top + _rowHeight <= pos.pixels + view) return;
+    if (top >= pos.pixels && top + _rowHeight + 2 * _margin <= pos.pixels + view) return;
     final near = top >= pos.pixels - view && top <= pos.pixels + 2 * view;
     final to = !near
         ? top - view / 2
         : top < pos.pixels
         ? top
-        : top + _rowHeight - view;
+        : top + _rowHeight + 2 * _margin - view;
     _scroll.jumpTo(to.clamp(0, max(pos.maxScrollExtent, 0)));
   }
 
@@ -208,7 +206,6 @@ class _RecordListState extends State<RecordList> {
 
   @override
   Widget build(BuildContext context) {
-    final p = Palette.of(context);
     if (s.filter != _filter) {
       final sorted = s.filter.sort != _filter.sort;
       _filter = s.filter;
@@ -232,275 +229,82 @@ class _RecordListState extends State<RecordList> {
         if (mounted && reveal && _index != null) _bring(_index!);
       });
     }
-    return ColoredBox(
-      color: p.sheet,
-      child: Focus(
-        focusNode: widget.focus,
-        autofocus: true,
-        onKeyEvent: _key,
-        child: Column(
-          children: [
-            Expanded(
-              child: s.total == 0
-                  ? _Empty(session: s)
-                  : LayoutBuilder(
-                      builder: (context, box) => _table(
-                        box.maxWidth > 720
-                            ? _Columns.all
-                            : box.maxWidth > 440
-                            ? _Columns.most
-                            : _Columns.few,
+    return Focus(
+      focusNode: widget.focus,
+      autofocus: true,
+      onKeyEvent: _key,
+      child: s.total == 0
+          ? _Empty(session: s)
+          : Stack(
+              fit: StackFit.expand,
+              children: [
+                _rows(),
+                if (!_follow && s.filter.sort.isEmpty)
+                  Positioned(
+                    bottom: 10,
+                    left: 0,
+                    right: 0,
+                    child: Center(
+                      child: TextButton.icon(
+                        style: ButtonStyle(side: WidgetStatePropertyAll(BorderSide(color: Palette.of(context).edge))),
+                        icon: const Icon(CupertinoIcons.arrow_down, size: 12),
+                        label: Text(AppLocalizations.of(context).toNewest),
+                        onPressed: _toEnd,
                       ),
                     ),
+                  ),
+              ],
             ),
-            _Footer(session: s, toEnd: _follow || s.filter.sort.isNotEmpty || s.total == 0 ? null : _toEnd),
-          ],
-        ),
-      ),
     );
   }
 
-  Widget _table(_Columns columns) => Column(
-    children: [
-      _Header(session: s, columns: columns),
-      Expanded(
-        child: ContextMenu(
-          key: _menu,
-          byClick: false,
-          onClose: () => setState(() => _clicked = null),
-          items: () {
-            final r = _menuFor!;
-            return requestMenu(context, s, r, s.picked.contains(r.id) ? s.picked : {r.id});
+  Widget _rows() => ContextMenu(
+    key: _menu,
+    byClick: false,
+    onClose: () => setState(() => _clicked = null),
+    items: () {
+      final r = _menuFor!;
+      return requestMenu(context, s, r, s.picked.contains(r.id) ? s.picked : {r.id});
+    },
+    child: Scrollbar(
+      controller: _scroll,
+      child: NotificationListener<ScrollMetricsNotification>(
+        onNotification: (_) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => _afterLayout());
+          return false;
+        },
+        child: ListView.builder(
+          controller: _scroll,
+          padding: const EdgeInsets.all(_margin),
+          itemExtent: _rowHeight,
+          itemCount: s.total,
+          itemBuilder: (context, i) {
+            final r = s.row(i);
+            return r == null
+                ? const SizedBox()
+                : Memo(
+                    key: ValueKey(r.id),
+                    on: [i, r, s.picked.contains(r.id), r.id == _clicked, s.pathOf(r.app)],
+                    builder: () => _Row(
+                      record: r,
+                      appPath: s.pathOf(r.app),
+                      selected: s.picked.contains(r.id),
+                      clicked: r.id == _clicked,
+                      onTap: () => _tap(i, r),
+                      onMenu: (at) => _openMenu(i, r, at),
+                    ),
+                  );
           },
-          child: Scrollbar(
-            controller: _scroll,
-            child: NotificationListener<ScrollMetricsNotification>(
-              onNotification: (_) {
-                WidgetsBinding.instance.addPostFrameCallback((_) => _afterLayout());
-                return false;
-              },
-              child: ListView.builder(
-                controller: _scroll,
-                itemExtent: _rowHeight,
-                itemCount: s.total,
-                itemBuilder: (context, i) {
-                  final r = s.row(i);
-                  return r == null
-                      ? const SizedBox()
-                      : Memo(
-                          key: ValueKey(r.id),
-                          on: [
-                            i,
-                            r,
-                            columns,
-                            s.filter.host.isEmpty,
-                            s.picked.contains(r.id),
-                            r.id == _clicked,
-                            s.pathOf(r.app),
-                          ],
-                          builder: () => _Row(
-                            record: r,
-                            appPath: s.pathOf(r.app),
-                            columns: columns,
-                            showHost: s.filter.host.isEmpty,
-                            selected: s.picked.contains(r.id),
-                            clicked: r.id == _clicked,
-                            onTap: () => _tap(i, r),
-                            onMenu: (at) => _openMenu(i, r, at),
-                          ),
-                        );
-                },
-              ),
-            ),
-          ),
         ),
       ),
-    ],
-  );
-}
-
-/// What the list shows, and what can be done with the chosen requests.
-class _Footer extends StatelessWidget {
-  const _Footer({required this.session, required this.toEnd});
-
-  final EngineSession session;
-
-  /// Null while the list already follows the newest request.
-  final VoidCallback? toEnd;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = session, t = AppLocalizations.of(context), p = Palette.of(context), ids = s.picked;
-    final faint = Type.small.copyWith(color: p.faint);
-    Widget action(String label, VoidCallback run) => TextButton(
-      style: ButtonStyle(
-        textStyle: WidgetStatePropertyAll(Theme.of(context).textTheme.bodyMedium!.merge(Type.small)),
-        padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)),
-        minimumSize: const WidgetStatePropertyAll(Size(0, 24)),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
-      onPressed: run,
-      child: Text(label),
-    );
-    final paused = s.status?.paused ?? false;
-    return Container(
-      height: Sizes.footer,
-      padding: const EdgeInsets.only(left: 14, right: 6),
-      decoration: BoxDecoration(
-        color: p.chrome,
-        border: Border(top: BorderSide(color: p.line)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              [
-                if (ids.length > 1) t.chosenCount(ids.length, s.total) else t.requestCount(s.total),
-                if (s.searching) t.searching,
-                if (paused) t.pausedNow,
-              ].join('   '),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Type.figures.merge(faint),
-            ),
-          ),
-          if (ids.length == 2) action(t.compare, () => unawaited(RequestActions(context, s).compare(ids))),
-          if (ids.length > 1 && hasFileDialogs)
-            action(t.exportChosen, () => unawaited(RequestActions(context, s).export(ids))),
-          if (toEnd != null && ids.length < 2) action(t.toNewest, toEnd!),
-        ],
-      ),
-    );
-  }
-}
-
-/// Lays out one line of the list, so that headings and rows agree.
-class _Cells extends StatelessWidget {
-  const _Cells({
-    required this.columns,
-    required this.status,
-    required this.method,
-    required this.address,
-    required this.type,
-    required this.size,
-    required this.time,
-  });
-
-  final _Columns columns;
-  final Widget status, method, address, type, size, time;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 8),
-    child: Row(
-      children: [
-        SizedBox(width: 68, child: status),
-        SizedBox(width: 60, child: method),
-        Expanded(child: address),
-        if (columns != _Columns.few) ...[
-          const SizedBox(width: 12),
-          if (columns == _Columns.all) SizedBox(width: 130, child: type),
-          SizedBox(
-            width: 64,
-            child: Align(alignment: Alignment.centerRight, child: size),
-          ),
-          const SizedBox(width: 16),
-          SizedBox(width: columns == _Columns.all ? 170 : 72, child: time),
-        ],
-      ],
     ),
   );
-}
-
-class _Header extends StatelessWidget {
-  const _Header({required this.session, required this.columns});
-  final EngineSession session;
-  final _Columns columns;
-
-  /// First the way that is usually wanted, then the other, then the order of
-  /// arrival again.
-  void _sort(String column, bool down) {
-    final f = session.filter, ways = down ? ['-$column', column] : [column, '-$column'];
-    final at = ways.indexOf(f.sort);
-    session.setFilter(
-      f.copyWith(
-        sort: at < 0
-            ? ways[0]
-            : at == 0
-            ? ways[1]
-            : '',
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = AppLocalizations.of(context), p = Palette.of(context);
-    Widget label(String s, String column, {bool down = false}) {
-      final sort = session.filter.sort, on = sort == column || sort == '-$column';
-      return Semantics(
-        button: true,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => _sort(column, down),
-            child: SizedBox(
-              height: Sizes.header,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      s,
-                      style: Type.caption.copyWith(color: on ? p.accent : p.faint),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  if (on)
-                    Icon(
-                      sort == column ? CupertinoIcons.chevron_up : CupertinoIcons.chevron_down,
-                      size: 9,
-                      color: p.accent,
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      height: Sizes.header,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      decoration: BoxDecoration(
-        color: p.band,
-        border: Border(bottom: BorderSide(color: p.line)),
-      ),
-      child: _Cells(
-        columns: columns,
-        status: label(t.status, 'status'),
-        method: label(t.method, 'method'),
-        address: Align(alignment: Alignment.centerLeft, child: label(t.address, 'url')),
-        type: label(t.type, 'type'),
-        size: label(t.size, 'size', down: true),
-        time: Align(
-          alignment: columns == _Columns.all ? Alignment.centerLeft : Alignment.centerRight,
-          child: Tooltip(message: t.timeHelp, child: label(t.time, 'time', down: true)),
-        ),
-      ),
-    );
-  }
 }
 
 class _Row extends StatefulWidget {
   const _Row({
     required this.record,
-    required this.columns,
     required this.appPath,
-    required this.showHost,
     required this.selected,
     required this.clicked,
     required this.onTap,
@@ -509,8 +313,7 @@ class _Row extends StatefulWidget {
 
   final Summary record;
   final String appPath;
-  final _Columns columns;
-  final bool showHost, selected;
+  final bool selected;
 
   /// The open menu belongs to this row.
   final bool clicked;
@@ -526,14 +329,25 @@ class _RowState extends State<_Row> {
 
   @override
   Widget build(BuildContext context) {
-    final p = Palette.of(context), r = widget.record;
-    final wide = widget.columns == _Columns.all, selected = widget.selected;
-    final color = signalColor(p, status: r.status, failed: r.error.isNotEmpty, done: r.done);
+    final p = Palette.of(context), t = AppLocalizations.of(context), r = widget.record, selected = widget.selected;
     final (host, path) = splitUrl(r.url);
-    final time = Text(
-      r.kind == 'event' ? '' : formatTime(r.duration),
-      style: Type.small.merge(Type.figures).copyWith(color: p.faint),
-      maxLines: 1,
+    final query = path.indexOf('?');
+    final failed = r.error.isNotEmpty, bad = failed || r.status >= 400;
+    final faint = Type.small.copyWith(color: selected ? p.faintOnSelection : p.faint);
+    final status = Type.small
+        .merge(bad ? Type.strong : null)
+        .merge(Type.figures)
+        .copyWith(
+          color: selected
+              ? p.onSelection
+              : bad
+              ? signalColor(p, status: r.status, failed: failed)
+              : p.faint,
+        );
+    final event = r.kind == 'event';
+    Widget sign(IconData icon, [String? label]) => Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: Icon(icon, size: 12, color: selected ? p.onSelection : p.faint, semanticLabel: label),
     );
     return Semantics(
       selected: selected,
@@ -546,7 +360,7 @@ class _RowState extends State<_Row> {
           onTapDown: (_) => widget.onTap(),
           onSecondaryTapDown: (d) => widget.onMenu(d.globalPosition),
           child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 6),
+            padding: const EdgeInsets.fromLTRB(9, 4, 10, 4),
             decoration: BoxDecoration(
               color: selected
                   ? p.selection
@@ -558,112 +372,100 @@ class _RowState extends State<_Row> {
             foregroundDecoration: widget.clicked
                 ? BoxDecoration(
                     borderRadius: Sizes.radius,
-                    border: Border.all(color: p.accent),
+                    border: Border.all(color: p.faint),
                   )
                 : null,
-            child: _Cells(
-              columns: widget.columns,
-              status: Row(
-                children: [
-                  Container(
-                    width: 7,
-                    height: 7,
-                    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 35,
+                  height: 18,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: r.status == 0 && failed && r.done
+                        ? Icon(
+                            CupertinoIcons.exclamationmark_circle,
+                            size: 14,
+                            color: status.color,
+                            semanticLabel: t.failed,
+                          )
+                        : Text(r.status > 0 ? '${r.status}' : '', style: status),
                   ),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Text(
-                      r.status > 0
-                          ? '${r.status}'
-                          : r.done && r.error.isNotEmpty
-                          ? AppLocalizations.of(context).failed
-                          : '',
-                      style: Type.figures,
-                      maxLines: 1,
-                      softWrap: false,
-                    ),
-                  ),
-                ],
-              ),
-              method: Text(
-                r.method,
-                style: Type.small.copyWith(color: p.faint),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              address: Row(
-                children: [
-                  // Requests of other devices have no program.
-                  if (r.app.isEmpty)
-                    const SizedBox(width: 16)
-                  else
-                    Tooltip(message: r.app, child: AppIcon(widget.appPath)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text.rich(
-                      TextSpan(
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         children: [
-                          if (widget.showHost || path.isEmpty)
-                            TextSpan(
-                              text: host,
-                              style: TextStyle(color: p.faint),
+                          Expanded(
+                            child: Text.rich(
+                              TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: path.isEmpty
+                                        ? host
+                                        : query < 0
+                                        ? path
+                                        : path.substring(0, query),
+                                    style: TextStyle(color: selected ? p.onSelection : p.ink),
+                                  ),
+                                  if (query >= 0)
+                                    TextSpan(
+                                      text: path.substring(query),
+                                      style: TextStyle(color: faint.color),
+                                    ),
+                                ],
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                          TextSpan(text: path),
+                          ),
+                          if (r.held) sign(CupertinoIcons.pause_circle_fill),
+                          if (r.changed) sign(CupertinoIcons.slider_horizontal_3, t.stateChanged),
+                          if (r.marked) sign(CupertinoIcons.bookmark_fill, t.markedOnes),
                         ],
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  if (r.held)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: Icon(CupertinoIcons.pause_circle_fill, size: 13, color: p.accent),
-                    ),
-                  if (r.changed) Icon(CupertinoIcons.slider_horizontal_3, size: 12, color: p.accent),
-                  if (r.marked)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 4),
-                      child: Icon(
-                        CupertinoIcons.bookmark_fill,
-                        size: 12,
-                        color: p.warning,
-                        semanticLabel: AppLocalizations.of(context).markedOnes,
+                      Row(
+                        children: [
+                          // Requests of other devices have no program.
+                          if (r.app.isNotEmpty) ...[
+                            Tooltip(message: r.app, child: AppIcon(widget.appPath, size: 13)),
+                            const SizedBox(width: 6),
+                          ],
+                          if (r.method.isNotEmpty) ...[Text(r.method, style: faint), const SizedBox(width: 6)],
+                          Expanded(
+                            child: Text(
+                              path.isEmpty ? '' : host,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: faint,
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
+                    ],
+                  ),
+                ),
+                if (!event) ...[
+                  const SizedBox(width: 10),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      SizedBox(
+                        height: 18,
+                        child: Center(
+                          child: r.done
+                              ? Text(formatTime(r.duration), style: faint.merge(Type.figures))
+                              : Text(t.receiving, style: faint.copyWith(color: selected ? p.onSelection : p.accent)),
+                        ),
+                      ),
+                      Text(formatSize(r.size), style: faint.merge(Type.figures)),
+                    ],
+                  ),
                 ],
-              ),
-              type: Text(
-                switch (r.kind) {
-                  'http' => r.type,
-                  'websocket' => 'WebSocket',
-                  'event' => '',
-                  final kind => kind,
-                },
-                style: Type.small.copyWith(color: p.faint),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              size: Text(
-                r.kind == 'event' ? '' : formatSize(r.size),
-                style: Type.small.merge(Type.figures).copyWith(color: p.faint),
-                maxLines: 1,
-              ),
-              time: wide
-                  ? Row(
-                      children: [
-                        Expanded(
-                          child: r.kind == 'event'
-                              ? const SizedBox()
-                              : Track(wait: r.firstByte, total: r.duration, color: color, running: !r.done),
-                        ),
-                        SizedBox(
-                          width: 70,
-                          child: Align(alignment: Alignment.centerRight, child: time),
-                        ),
-                      ],
-                    )
-                  : Align(alignment: Alignment.centerRight, child: time),
+              ],
             ),
           ),
         ),

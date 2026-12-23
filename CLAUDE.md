@@ -41,7 +41,7 @@ FLUTTER_XCODE_ARCHS=arm64 flutter build macos --release   # 不指定单一架�
 | `engine/internal/proc` | 按连接端口反查来源程序，不用 cgo |
 | `engine/internal/control` | 给 UI 的本地接口（Unix socket 上的 HTTP），见架构 §3.9 |
 | `lib/engine` | UI 侧：接口客户端、拉起引擎、会话状态、格式化 |
-| `lib/ui` | 界面：工具栏、列表、详情、配色 |
+| `lib/ui` | 界面：顶栏、图标栏、来源、列表、详情、配色 |
 | `.github/workflows` | `check.yml` 检查，`release.yml` 从标签构建并生成来源证明 |
 | `lib/l10n` | 三语文案（ARB），`app_localizations*.dart` 由工具生成，不提交 |
 

@@ -13,10 +13,11 @@ import 'actions.dart';
 import 'app_icon.dart';
 import 'context_menu.dart';
 import 'palette.dart';
+import 'panel.dart';
 import 'sheet.dart';
-import 'window.dart';
 
-/// Narrows the list to one program, one host or both.
+/// Where the requests come from: the programs, below each the hosts that it
+/// talked to. Narrows the list to one of them.
 class Sidebar extends StatefulWidget {
   const Sidebar({super.key, required this.session, required this.onDone});
 
@@ -31,6 +32,7 @@ class Sidebar extends StatefulWidget {
 
 class _SidebarState extends State<Sidebar> {
   final _search = TextEditingController();
+  bool _searching = false;
 
   @override
   void dispose() {
@@ -38,63 +40,79 @@ class _SidebarState extends State<Sidebar> {
     super.dispose();
   }
 
-  void _fold(String group) => setState(() {
+  void _fold(String app) => setState(() {
     final folded = widget.session.prefs.folded;
-    folded.contains(group) ? folded.remove(group) : folded.add(group);
+    folded.contains(app) ? folded.remove(app) : folded.add(app);
     widget.session.prefs.save();
   });
 
   void _clear() => setState(_search.clear);
 
+  void _toggleSearch() => setState(() {
+    _searching = !_searching;
+    if (!_searching) _search.clear();
+  });
+
   KeyEventResult _key(FocusNode _, KeyEvent e) {
     if (e is KeyUpEvent || e.logicalKey != LogicalKeyboardKey.escape || _search.value.composing.isValid) {
       return KeyEventResult.ignored;
     }
-    _search.text.isEmpty ? widget.onDone() : _clear();
+    if (_search.text.isNotEmpty) {
+      _clear();
+    } else {
+      _toggleSearch();
+      widget.onDone();
+    }
     return KeyEventResult.handled;
+  }
+
+  /// The programs with their hosts, and the hosts of requests without a program.
+  (List<Group>, List<Group>) _tree() {
+    final s = widget.session, f = s.filter, wanted = _search.text.trim().toLowerCase();
+    // The chosen one stays visible after the list was cleared, so that the
+    // choice can be undone.
+    List<Group> with_(List<Group> found, String chosen) => [
+      if (chosen.isNotEmpty && !found.any((g) => g.name == chosen)) Group(chosen, 0),
+      ...found,
+    ];
+    final loose = [
+      for (final g in s.groups.hosts)
+        if (g.alone || f.app.isEmpty && g.name == f.host) g,
+    ];
+    bool matches(Group g) => g.name.toLowerCase().contains(wanted);
+    final apps = <Group>[];
+    for (final a in with_(s.groups.apps, f.app)) {
+      final hosts = with_(a.hosts, a.name == f.app ? f.host : '');
+      final some = matches(a) ? hosts : hosts.where(matches).toList();
+      if (some.isEmpty && !matches(a)) continue;
+      // A search looks into closed programs, too. The chosen host always shows.
+      final closed = wanted.isEmpty && s.prefs.folded.contains(a.name);
+      apps.add(
+        Group(
+          a.name,
+          a.count,
+          path: a.path,
+          hosts: closed ? some.where((h) => a.name == f.app && h.name == f.host).toList() : some,
+        ),
+      );
+    }
+    return (apps, with_(loose, f.app.isEmpty ? f.host : '').where(matches).toList());
   }
 
   @override
   Widget build(BuildContext context) {
     final s = widget.session, t = AppLocalizations.of(context), p = Palette.of(context);
-    final f = s.filter;
-    // The chosen one stays visible after the list was cleared, so that the
-    // choice can be undone.
-    List<Group> entries(List<Group> found, String chosen) => [
-      if (chosen.isNotEmpty && !found.any((g) => g.name == chosen)) Group(chosen, 0),
-      ...found,
-    ];
-    final apps = entries(s.groups.apps, f.app), hosts = entries(s.groups.hosts, f.host);
-    final wanted = _search.text.trim().toLowerCase();
-    // A search looks into closed groups, too. The chosen one always shows.
-    List<Group> shown(String group, List<Group> all, String chosen) => wanted.isNotEmpty
-        ? [
-            for (final g in all)
-              if (g.name.toLowerCase().contains(wanted)) g,
-          ]
-        : s.prefs.folded.contains(group)
-        ? [
-            for (final g in all)
-              if (g.name == chosen) g,
-          ]
-        : all;
-    // A second click takes the choice back.
-    final a = RequestActions(context, s);
+    final f = s.filter, a = RequestActions(context, s);
+    final (apps, loose) = _tree();
     Widget item(String label, VoidCallback run) => MenuItemButton(onPressed: run, child: Text(label));
-    Widget sign(IconData icon) => Icon(icon, size: 14, color: p.faint);
-    Widget app(Group g) => _Entry(
-      icon: AppIcon(g.path.isEmpty ? s.pathOf(g.name) : g.path),
-      label: g.name,
-      count: g.count,
-      menu: () => [
-        item(t.showOnly(g.name), () => a.only(app: g.name)),
-        item(t.hideAll(g.name), () => a.hide(FilterField.app, g.name)),
-      ],
-      selected: g.name == f.app,
-      onTap: () => s.setFilter(f.copyWith(app: g.name == f.app ? '' : g.name)),
-    );
-    Widget host(Group g) => _Entry(
-      icon: sign(CupertinoIcons.globe),
+    // A second click takes the choice back.
+    void choose(String app, String host) {
+      final same = f.app == app && f.host == host;
+      s.setFilter(f.copyWith(app: same ? '' : app, host: same ? '' : host));
+    }
+
+    Widget host(Group g, String app) => _Entry(
+      icon: app.isEmpty ? CupertinoIcons.globe : null,
       label: g.name,
       count: g.count,
       menu: () => [
@@ -103,151 +121,84 @@ class _SidebarState extends State<Sidebar> {
         const Divider(height: 9),
         item(t.dontDecrypt(hostWithoutPort(g.name)), () => unawaited(a.dontDecrypt(hostWithoutPort(g.name)))),
       ],
-      selected: g.name == f.host,
-      onTap: () => s.setFilter(f.copyWith(host: g.name == f.host ? '' : g.name)),
+      selected: g.name == f.host && app == f.app,
+      onTap: () => choose(app, g.name),
     );
-    final groups = [
-      ('apps', t.apps, apps, shown('apps', apps, f.app), app),
-      ('hosts', t.hosts, hosts, shown('hosts', hosts, f.host), host),
+    Widget app(Group g) => _Entry(
+      image: AppIcon(g.path.isEmpty ? s.pathOf(g.name) : g.path),
+      label: g.name,
+      count: g.count,
+      menu: () => [
+        item(t.showOnly(g.name), () => a.only(app: g.name)),
+        item(t.hideAll(g.name), () => a.hide(FilterField.app, g.name)),
+      ],
+      selected: g.name == f.app && f.host.isEmpty,
+      onTap: () => choose(g.name, ''),
+      // There is nothing to close while a search is on.
+      open: _search.text.trim().isEmpty ? !s.prefs.folded.contains(g.name) : null,
+      onFold: () => _fold(g.name),
+    );
+    final entries = <Widget Function()>[
+      () => _Entry(
+        icon: CupertinoIcons.tray,
+        label: t.allRequests,
+        count: s.groups.total,
+        selected: f.host.isEmpty && f.app.isEmpty,
+        onTap: () => s.setFilter(f.copyWith(host: '', app: '')),
+      ),
+      for (final g in apps) ...[() => app(g), for (final h in g.hosts) () => host(h, g.name)],
+      for (final h in loose) () => host(h, ''),
     ];
-    return Container(
-      color: p.chrome,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Room for the traffic lights.
-          if (drawsTitleBar) const SizedBox(height: Sizes.toolbar, child: WindowBar()),
-          Padding(
-            padding: EdgeInsets.fromLTRB(10, drawsTitleBar ? 0 : 12, 10, 0),
-            child: Column(
-              children: [
-                _Entry(
-                  icon: sign(CupertinoIcons.tray),
-                  label: t.allRequests,
-                  count: f.marked ? null : s.groups.total,
-                  selected: f.host.isEmpty && f.app.isEmpty && !f.marked,
-                  onTap: () => s.setFilter(f.copyWith(host: '', app: '', marked: false)),
-                ),
-                if (s.groups.marked > 0 || f.marked)
-                  _Entry(
-                    icon: sign(CupertinoIcons.bookmark),
-                    label: t.markedOnes,
-                    count: s.groups.marked,
-                    selected: f.marked,
-                    onTap: () => s.setFilter(f.copyWith(marked: !f.marked)),
-                  ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: CustomScrollView(
-              slivers: [
-                for (final (group, title, all, list, entry) in groups)
-                  if (wanted.isEmpty ? all.isNotEmpty : list.isNotEmpty) ...[
-                    SliverToBoxAdapter(
-                      child: _Heading(
-                        title,
-                        count: all.length,
-                        // There is nothing to close while a search is on.
-                        open: wanted.isNotEmpty ? null : !s.prefs.folded.contains(group),
-                        onTap: () => _fold(group),
-                      ),
-                    ),
-                    SliverPadding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      sliver: SliverFixedExtentList.builder(
-                        itemExtent: Sizes.control,
-                        itemCount: list.length,
-                        itemBuilder: (_, i) => entry(list[i]),
-                      ),
-                    ),
-                  ],
-                if (wanted.isNotEmpty && groups.every((g) => g.$4.isEmpty))
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                      child: Text(t.noMatch, style: TextStyle(color: p.faint)),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(10),
-            child: Focus(
-              canRequestFocus: false,
-              skipTraversal: true,
-              onKeyEvent: _key,
-              child: TextField(
-                controller: _search,
-                onChanged: (_) => setState(() {}),
-                style: Type.body,
-                decoration: searchDecoration(
-                  p,
-                  hint: t.narrowGroups,
-                  fill: p.sheet,
-                  clearTip: t.clearFilter,
-                  onClear: _search.text.isEmpty ? null : _clear,
-                ),
-              ),
-            ),
+    return Panel(
+      head: PanelHead(
+        title: t.sources,
+        tools: [
+          IconButton(
+            tooltip: t.narrowGroups,
+            style: _searching ? IconButton.styleFrom(backgroundColor: p.raised) : null,
+            icon: const Icon(CupertinoIcons.search),
+            onPressed: _toggleSearch,
           ),
         ],
       ),
-    );
-  }
-}
-
-/// Names a group, and opens or closes it.
-class _Heading extends StatelessWidget {
-  const _Heading(this.title, {required this.count, required this.open, required this.onTap});
-
-  final String title;
-  final int count;
-
-  /// Null if it cannot be closed now.
-  final bool? open;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.of(context), style = Type.caption.merge(Type.strong).copyWith(color: p.faint);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 2),
-      child: Semantics(
-        button: open != null,
-        expanded: open,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            onTap: open == null ? null : onTap,
-            hoverColor: p.hover,
-            borderRadius: Sizes.radius,
-            mouseCursor: SystemMouseCursors.basic,
-            child: SizedBox(
-              height: 24,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
-                    ),
-                    if (open == false) Text('$count', style: style.merge(Type.figures)),
-                    if (open != null) ...[
-                      const SizedBox(width: 6),
-                      Icon(
-                        open! ? CupertinoIcons.chevron_down : CupertinoIcons.chevron_right,
-                        size: 10,
-                        color: p.faint,
-                      ),
-                    ],
-                  ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_searching)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 6, 6, 2),
+              child: Focus(
+                canRequestFocus: false,
+                skipTraversal: true,
+                onKeyEvent: _key,
+                child: TextField(
+                  controller: _search,
+                  autofocus: true,
+                  onChanged: (_) => setState(() {}),
+                  style: Type.body,
+                  decoration: searchDecoration(
+                    p,
+                    hint: t.narrowGroups,
+                    clearTip: t.clearFilter,
+                    onClear: _search.text.isEmpty ? null : _clear,
+                  ),
                 ),
               ),
             ),
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.all(4),
+              itemExtent: 26,
+              itemCount: entries.length,
+              itemBuilder: (_, i) => entries[i](),
+            ),
           ),
-        ),
+          if (_search.text.trim().isNotEmpty && entries.length == 1)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(t.noMatch, style: TextStyle(color: p.faint)),
+            ),
+        ],
       ),
     );
   }
@@ -255,18 +206,27 @@ class _Heading extends StatelessWidget {
 
 class _Entry extends StatelessWidget {
   const _Entry({
-    required this.icon,
+    this.icon,
+    this.image,
     required this.label,
     required this.count,
     required this.selected,
     required this.onTap,
     this.menu,
+    this.open,
+    this.onFold,
   });
 
-  final Widget icon;
+  /// Without either, the entry belongs to the one above it.
+  final IconData? icon;
+  final Widget? image;
   final String label;
-  final int? count;
+  final int count;
   final bool selected;
+
+  /// Whether what belongs to this entry is shown, or null if that is fixed.
+  final bool? open;
+  final VoidCallback? onFold;
 
   /// Builds the items for a click with the other button.
   final List<Widget> Function()? menu;
@@ -274,31 +234,69 @@ class _Entry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = Palette.of(context);
+    final p = Palette.of(context), t = AppLocalizations.of(context);
+    final below = icon == null && image == null;
+    final ink = selected
+        ? p.onSelection
+        : below
+        ? p.faint
+        : p.ink;
+    final faint = selected ? p.faintOnSelection : p.faint;
     final entry = Semantics(
       selected: selected,
       button: true,
       child: Material(
         color: selected ? p.selection : Colors.transparent,
-        borderRadius: Sizes.radius,
+        borderRadius: Sizes.innerRadius,
         child: InkWell(
           onTap: onTap,
           hoverColor: p.hover,
-          borderRadius: Sizes.radius,
+          borderRadius: Sizes.innerRadius,
           mouseCursor: SystemMouseCursors.basic,
-          child: SizedBox(
-            height: Sizes.control,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Row(
-                children: [
-                  SizedBox(width: 16, child: Center(child: icon)),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                  const SizedBox(width: 8),
-                  Text(count == null ? '' : '$count', style: Type.small.merge(Type.figures).copyWith(color: p.faint)),
-                ],
-              ),
+          child: Padding(
+            padding: const EdgeInsets.only(left: 8, right: 8),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 16,
+                  child: Center(child: image ?? (icon == null ? null : Icon(icon, size: 14, color: ink))),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: ink),
+                        ),
+                      ),
+                      if (open case final open?)
+                        Semantics(
+                          button: true,
+                          label: open ? t.fold : t.unfold,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: onFold,
+                            child: SizedBox(
+                              width: 20,
+                              height: 26,
+                              child: Icon(
+                                open ? CupertinoIcons.chevron_down : CupertinoIcons.chevron_right,
+                                size: 9,
+                                color: faint,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text('$count', style: Type.small.merge(Type.figures).copyWith(color: faint)),
+              ],
             ),
           ),
         ),

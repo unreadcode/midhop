@@ -10,21 +10,32 @@ import '../engine/client.dart';
 import '../engine/format.dart';
 import '../engine/models.dart';
 import '../l10n/app_localizations.dart';
+import 'choice.dart';
 import 'commands.dart';
 import 'copy_button.dart';
 import 'palette.dart';
-import 'segments.dart';
 import 'sheet.dart';
 
 enum _Mode { formatted, text, hex }
 
 class BodyView extends StatefulWidget {
-  const BodyView({super.key, required this.info, required this.data, required this.header, required this.running});
+  const BodyView({
+    super.key,
+    required this.info,
+    required this.data,
+    required this.header,
+    required this.running,
+    this.head,
+  });
 
   final BodyInfo info;
   final BodyData data;
   final String header;
   final bool running;
+
+  /// Puts the buttons of this view into the head of a panel. Without it, they
+  /// have a line of their own.
+  final Widget Function(List<Widget> tools)? head;
 
   @override
   State<BodyView> createState() => _BodyViewState();
@@ -203,13 +214,53 @@ class _BodyViewState extends State<BodyView> {
   Widget _line(BuildContext context, int i, _Mode mode) {
     if (mode == _Mode.hex) return Text(hexLine(widget.data.bytes, i), style: Type.mono, maxLines: 1, softWrap: false);
     final p = Palette.of(context), lines = _lines!, text = lines[i];
-    if (mode == _Mode.text) return Text.rich(TextSpan(children: _marked(p, i, [(null, text)])), style: Type.mono);
-    final close = lines.folds[i], folded = _folded.contains(i);
+    final json = mode == _Mode.formatted, close = json ? lines.folds[i] : null, folded = _folded.contains(i);
+    final content = !json
+        ? Text.rich(TextSpan(children: _marked(p, i, [(null, text)])), style: Type.mono)
+        : CustomPaint(
+            painter: _Guides((text.length - text.trimLeft().length) ~/ 2, p.line),
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  ..._marked(p, i, [
+                    for (final (part, text) in jsonParts(text))
+                      (
+                        switch (part) {
+                          JsonPart.name => p.codeName,
+                          JsonPart.text => p.codeText,
+                          JsonPart.value => p.codeValue,
+                          JsonPart.mark => p.faint,
+                        },
+                        text,
+                      ),
+                  ]),
+                  if (folded)
+                    TextSpan(
+                      text: ' … ${lines[close!].trimLeft()}',
+                      style: TextStyle(color: p.faint),
+                    ),
+                ],
+              ),
+              style: Type.mono,
+            ),
+          );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Numbers are not copied along with the text.
+        SelectionContainer.disabled(
+          child: SizedBox(
+            width: max(3, '${lines.length}'.length) * _Guides.char + 4,
+            child: Text(
+              '${i + 1}',
+              textAlign: TextAlign.right,
+              maxLines: 1,
+              style: Type.mono.copyWith(color: p.hint),
+            ),
+          ),
+        ),
         SizedBox(
-          width: 14,
+          width: 20,
           child: close == null
               ? null
               : Semantics(
@@ -229,32 +280,7 @@ class _BodyViewState extends State<BodyView> {
                   ),
                 ),
         ),
-        Expanded(
-          child: Text.rich(
-            TextSpan(
-              children: [
-                ..._marked(p, i, [
-                  for (final (part, text) in jsonParts(text))
-                    (
-                      switch (part) {
-                        JsonPart.name => p.codeName,
-                        JsonPart.text => p.codeText,
-                        JsonPart.value => p.codeValue,
-                        JsonPart.mark => p.faint,
-                      },
-                      text,
-                    ),
-                ]),
-                if (folded)
-                  TextSpan(
-                    text: ' … ${lines[close!].trimLeft()}',
-                    style: TextStyle(color: p.faint),
-                  ),
-              ],
-            ),
-            style: Type.mono,
-          ),
-        ),
+        Expanded(child: content),
       ],
     );
   }
@@ -307,7 +333,7 @@ class _BodyViewState extends State<BodyView> {
   }
 
   Widget _finder(AppLocalizations t, Palette p) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 6, 10, 0),
+    padding: const EdgeInsets.fromLTRB(8, 6, 5, 0),
     child: Row(
       children: [
         Expanded(
@@ -355,7 +381,7 @@ class _BodyViewState extends State<BodyView> {
     final count = mode == _Mode.hex ? (widget.data.bytes.length + 15) ~/ 16 : _visible?.length ?? _lines!.length;
     final anchor = min(_anchor, max(0, count - 1));
     Widget line(BuildContext context, int i) => _line(context, mode == _Mode.hex ? i : _visible?[i] ?? i, mode);
-    final left = mode == _Mode.formatted ? 4.0 : 16.0;
+    final left = mode == _Mode.hex ? 14.0 : 0.0;
     const center = ValueKey('anchor');
     return SelectionArea(
       child: Scrollbar(
@@ -384,17 +410,32 @@ class _BodyViewState extends State<BodyView> {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context), p = Palette.of(context);
     final info = widget.info, bytes = widget.data.bytes;
+    Widget framed(List<Widget> tools, List<Widget> body) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        widget.head?.call(tools) ??
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 5, 5, 0),
+              child: Row(mainAxisAlignment: MainAxisAlignment.end, children: tools),
+            ),
+        ...body,
+      ],
+    );
     if (bytes.isEmpty) {
-      return Center(
-        child: Text(
-          widget.data.problem.isNotEmpty
-              ? widget.data.problem
-              : widget.running
-              ? t.waiting
-              : t.noBody,
-          style: TextStyle(color: p.faint),
+      return framed(const [], [
+        Expanded(
+          child: Center(
+            child: Text(
+              widget.data.problem.isNotEmpty
+                  ? widget.data.problem
+                  : widget.running
+                  ? t.waiting
+                  : t.noBody,
+              style: TextStyle(color: p.faint),
+            ),
+          ),
         ),
-      );
+      ]);
     }
     final notes = [
       if (widget.data.encoding.isNotEmpty) t.encoded(widget.data.encoding),
@@ -403,51 +444,43 @@ class _BodyViewState extends State<BodyView> {
       if (bytes.length >= (widget.running ? liveLimit : shownLimit)) t.partShown(formatSize(bytes.length)),
     ];
     final mode = _mode;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 8, 10, 0),
-          child: Row(
-            children: [
-              Expanded(
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Segments(
-                    quiet: true,
-                    options: [
-                      for (final m in _options)
-                        (
-                          m,
-                          switch (m) {
-                            _Mode.formatted => t.formatted,
-                            _Mode.text => t.text,
-                            _Mode.hex => t.hex,
-                          },
-                        ),
-                    ],
-                    selected: mode,
-                    onSelect: (m) => setState(() {
-                      _chosen = m;
-                      _anchor = 0;
-                      _folded.clear();
-                      _visible = null;
-                      _search();
-                    }),
-                  ),
+    final options = _options;
+    return framed(
+      [
+        if (options.length > 1)
+          Choice(
+            tooltip: t.showAs,
+            value: mode,
+            options: [
+              for (final m in options)
+                (
+                  m,
+                  switch (m) {
+                    _Mode.formatted => t.formatted,
+                    _Mode.text => t.text,
+                    _Mode.hex => t.hex,
+                  },
                 ),
-              ),
-              // An image has no text to copy.
-              if (_lines != null && (mode == _Mode.text || _form == null) && mode != _Mode.hex)
-                IconButton(
-                  tooltip: t.findInBody,
-                  icon: Icon(CupertinoIcons.search, size: 14, color: p.faint),
-                  onPressed: () => _find(!_finding),
-                ),
-              if (mode != _Mode.formatted || _body?.json != null || _form != null) CopyButton(_shown),
             ],
+            onChoose: (m) => setState(() {
+              _chosen = m;
+              _anchor = 0;
+              _folded.clear();
+              _visible = null;
+              _search();
+            }),
           ),
-        ),
+        // An image has no text to copy.
+        if (_lines != null && (mode == _Mode.text || _form == null) && mode != _Mode.hex)
+          IconButton(
+            tooltip: t.findInBody,
+            style: _finding ? IconButton.styleFrom(backgroundColor: p.raised) : null,
+            icon: const Icon(CupertinoIcons.search),
+            onPressed: () => _find(!_finding),
+          ),
+        if (mode != _Mode.formatted || _body?.json != null || _form != null) CopyButton(_shown),
+      ],
+      [
         if (_finding && _lines != null && mode != _Mode.hex) _finder(t, p),
         for (final n in notes)
           Padding(
@@ -480,42 +513,73 @@ class _BodyViewState extends State<BodyView> {
   }
 }
 
+/// Lines that lead from an opening bracket down to its closing one.
+class _Guides extends CustomPainter {
+  const _Guides(this.levels, this.color);
+
+  final int levels;
+  final Color color;
+
+  /// The width of one character.
+  static final char = () {
+    final painter = TextPainter(
+      text: TextSpan(text: '0' * 100, style: Type.mono),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final width = painter.width / 100;
+    painter.dispose();
+    return width;
+  }();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pen = Paint()..color = color;
+    for (var i = 0; i < levels; i++) {
+      canvas.drawRect(Rect.fromLTWH((i * 2 * char + 1).roundToDouble(), 0, 1, size.height), pen);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Guides old) => old.levels != levels || old.color != color;
+}
+
 /// Names and values side by side, such as headers or the fields of a form.
 class FieldTable extends StatelessWidget {
-  const FieldTable(this.rows, {super.key, this.clear = 0});
+  const FieldTable(this.rows, {super.key});
 
   /// A row without a name is a line of its own.
   final List<(String, String)> rows;
-
-  /// Kept free at the end of the first line, for a button.
-  final double clear;
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
     return SelectionArea(
-      child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-        itemCount: rows.length,
-        itemBuilder: (context, i) {
-          final (name, value) = rows[i];
-          return Padding(
-            padding: EdgeInsets.only(bottom: 6, right: i == 0 ? clear : 0),
-            child: name.isEmpty
-                ? Text(value, style: Type.mono.copyWith(color: p.faint))
-                : Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: 150,
-                        child: Text(name, style: Type.mono.copyWith(color: p.codeName)),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(child: Text(value, style: Type.mono)),
-                    ],
-                  ),
-          );
-        },
+      child: LayoutBuilder(
+        builder: (context, box) => ListView.builder(
+          itemCount: rows.length,
+          itemBuilder: (context, i) {
+            final (name, value) = rows[i];
+            return Container(
+              padding: const EdgeInsets.fromLTRB(12, 5, 12, 5),
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: p.line)),
+              ),
+              child: name.isEmpty
+                  ? Text(value, style: TextStyle(color: p.faint))
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: (box.maxWidth * .38).clamp(90, 180),
+                          child: Text(name, style: TextStyle(color: p.faint)),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(child: Text(value)),
+                      ],
+                    ),
+            );
+          },
+        ),
       ),
     );
   }

@@ -110,15 +110,22 @@ class EngineClient {
   /// filter's own choice in it, and the total disregards both.
   Future<Groups> groups(Filter filter) async {
     final j = await _json('GET', _uri('/groups', _query(filter)));
-    List<Group> read(String list, String name) => [
-      for (final g in (j[list] as List).cast<Map<String, dynamic>>())
-        Group(g[name] as String, g['count'] as int, g['path'] as String? ?? ''),
+    List<Group> read(Object? list, String name) => [
+      for (final g in (list as List? ?? const []).cast<Map<String, dynamic>>())
+        Group(
+          g[name] as String,
+          g['count'] as int,
+          path: g['path'] as String? ?? '',
+          hosts: read(g['hosts'], 'host'),
+          alone: g['alone'] as bool? ?? false,
+        ),
     ];
     return Groups(
       total: j['total'] as int,
       marked: j['marked'] as int,
-      hosts: read('hosts', 'host'),
-      apps: read('apps', 'app'),
+      bytes: j['bytes'] as int? ?? 0,
+      hosts: read(j['hosts'], 'host'),
+      apps: read(j['apps'], 'app'),
     );
   }
 

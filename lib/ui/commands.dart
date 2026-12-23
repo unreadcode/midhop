@@ -60,7 +60,7 @@ int? tabOf(KeyEvent e) {
     return null;
   }
   final i = e.logicalKey.keyId - LogicalKeyboardKey.digit1.keyId;
-  return i >= 0 && i < 5 ? i : null;
+  return i >= 0 && i < 6 ? i : null;
 }
 
 String _name(AppLocalizations t, Command c) => switch (c) {
@@ -88,7 +88,7 @@ Future<void> showShortcuts(BuildContext context) => showDialog<void>(
     final mac = Command._mac;
     final rows = [
       for (final c in Command.values) (c.keys, _name(t, c)),
-      (mac ? '⌘1 – ⌘5' : 'Ctrl+1 – 5', t.tabsKey),
+      (mac ? '⌘1 – ⌘6' : 'Ctrl+1 – 6', t.tabsKey),
       ('↑ ↓', t.moveKey),
       (mac ? '⇧ / ⌘' : 'Shift / Ctrl', t.pickKey),
       ('Esc', t.escapeKey),
@@ -98,7 +98,7 @@ Future<void> showShortcuts(BuildContext context) => showDialog<void>(
       width: 460,
       height: 600,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
         children: [
           for (final (keys, name) in rows)
             SizedBox(

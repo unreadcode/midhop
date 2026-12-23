@@ -21,7 +21,6 @@
   },
   "directly": "connecting directly",
   "allRequests": "All requests",
-  "hosts": "Hosts",
   "all": "All",
   "json": "JSON",
   "streams": "Streams",
@@ -33,7 +32,6 @@
   "type": "Type",
   "size": "Size",
   "time": "Time",
-  "timeHelp": "Thin line: waiting for the server. Thick line: receiving.",
   "failed": "Failed",
   "emptyTitle": "Nothing captured yet",
   "emptyHelp": "Click “Start capturing” to see the requests of all apps, or set a program’s HTTP proxy to {addr}.",
@@ -111,10 +109,7 @@
   "engineCrashed": "The engine stopped several times in a row, even after restarting. The system proxy has been given back.",
   "waited": "Waiting",
   "receivedIn": "Receiving",
-  "protocol": "Protocol",
   "clearFilter": "Clear filter",
-  "apps": "Apps",
-  "app": "App",
   "compose": "New request",
   "resend": "Send again",
   "editResend": "Edit and send again",
@@ -146,7 +141,6 @@
   "rulesEmpty": "Rules change what matching requests get or where they go.",
   "addLocal": "Answer from a file",
   "addHeader": "Change a header",
-  "mapThis": "Answer from a file…",
   "ruleName": "Name",
   "ruleUrl": "Address, * stands for any text",
   "ruleMethod": "Any method",
@@ -155,7 +149,6 @@
   "statusCode": "Status code",
   "contentType": "Content type",
   "byFile": "By the file’s name",
-  "applyTo": "Change",
   "opSet": "Set",
   "opAdd": "Add",
   "opRemove": "Remove",
@@ -459,5 +452,40 @@
   "addressGone": "Not available now",
   "noNetwork": "No network address was found.",
   "shareHelp": "With another address, every device in that network can use this proxy, until you change it back or quit.",
-  "sharedNow": "Other devices can use it"
+  "sharedNow": "Other devices can use it",
+  "requests": "Requests",
+  "sources": "Sources",
+  "showSources": "Show or hide sources",
+  "sortBy": "Sort",
+  "byArrival": "Order of arrival",
+  "sideBySide": "Side by side",
+  "oneAboveOther": "One above the other",
+  "shownOf": "{shown} of {total} requests",
+  "@shownOf": {
+    "placeholders": {
+      "shown": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "receivedAll": "{size} received",
+  "@receivedAll": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "clearConditions": "Remove all",
+  "pickOne": "Choose a request to see it here",
+  "resendShort": "Resend",
+  "editShort": "Edit",
+  "requestPart": "Headers",
+  "responsePart": "Headers",
+  "query": "Query",
+  "showAs": "Show as",
+  "bodyTab": "Body"
 }

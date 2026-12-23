@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -56,11 +57,11 @@ void main() {
     final s = await open(tester, 2);
     await tester.tap(tip('Edit and send again'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).at(2), 'https://api.example.com/refused');
+    await tester.enterText(find.byType(TextField).at(1), 'https://api.example.com/refused');
     await tester.tap(find.text('Send'));
     await tester.pumpAndSettle();
     expect(find.text('refused'), findsOneWidget, reason: 'the dialog stays open with the reason');
-    await tester.enterText(find.byType(TextField).at(2), 'https://api.example.com/x');
+    await tester.enterText(find.byType(TextField).at(1), 'https://api.example.com/x');
     await tester.enterText(find.byType(TextField).last, 'name=Bob');
     await tester.tap(find.text('Send'));
     await tester.pumpAndSettle();
@@ -93,8 +94,12 @@ void main() {
 
   testWidgets('a rule starts from a captured request', (tester) async {
     final s = await open(tester, 1);
-    await tester.tap(tip('Answer from a file…'));
+    await tester.tap(find.textContaining('/v1/items/1?').first, buttons: kSecondaryButton);
     await tester.pumpAndSettle();
+    for (final item in ['New rule', 'Answer from a file']) {
+      await tester.tap(find.text(item).last);
+      await tester.pumpAndSettle();
+    }
     await tester.enterText(
       find.descendant(of: find.byType(Dialog), matching: find.byType(TextField)).at(3),
       '/tmp/a.json',
@@ -133,7 +138,7 @@ void main() {
       findsOneWidget,
       reason: 'the chosen one is formatted',
     );
-    await tester.tap(find.text('Response'));
+    await tester.tap(find.text('Body').last);
     s.select(4);
     await tester.pumpAndSettle();
     expect(find.textContaining('message 0'), findsNothing, reason: 'the choice of the raw response is kept');
@@ -171,7 +176,7 @@ void main() {
     final s = await open(tester, 1);
     await tester.tap(tip('New request'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).at(2), command);
+    await tester.enterText(find.byType(TextField).at(1), command);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Send'));
     await tester.pumpAndSettle();
@@ -218,8 +223,8 @@ void main() {
     s.fake.evicted = true;
     s.select(1);
     await tester.pumpAndSettle();
-    expect(find.text('this body was removed'), findsOneWidget);
-    await tester.tap(find.text('Response headers'));
+    expect(find.text('this body was removed'), findsNWidgets(2));
+    await tester.tap(find.textContaining(RegExp(r'^Headers \d+$')).last);
     await tester.pumpAndSettle();
     expect(find.textContaining('application/json'), findsWidgets);
   });

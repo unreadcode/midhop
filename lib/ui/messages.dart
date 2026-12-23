@@ -107,7 +107,7 @@ class _MessagesViewState extends State<MessagesView> {
       children: [
         Expanded(
           child: ListView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            padding: const EdgeInsets.all(4),
             itemExtent: Sizes.control,
             itemCount: _total,
             itemBuilder: (_, i) {
@@ -164,6 +164,7 @@ class _Line extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context), p = Palette.of(context), m = message;
+    final faint = selected ? p.faintOnSelection : p.faint;
     final head = m.data.length > 400 ? m.data.sublist(0, 400) : m.data;
     final text = looksBinary(head) ? '' : utf8.decode(head, allowMalformed: true).replaceAll(RegExp(r'\s+'), ' ');
     return Semantics(
@@ -184,7 +185,11 @@ class _Line extends StatelessWidget {
                   Icon(
                     m.fromClient ? CupertinoIcons.arrow_up : CupertinoIcons.arrow_down,
                     size: 12,
-                    color: m.fromClient ? p.accent : p.success,
+                    color: selected
+                        ? p.onSelection
+                        : m.fromClient
+                        ? p.faint
+                        : p.success,
                     semanticLabel: m.fromClient ? t.sent : t.received,
                   ),
                   const SizedBox(width: 8),
@@ -197,24 +202,24 @@ class _Line extends StatelessWidget {
                         if (m.opcode != 1 && (m.opcode != 0 || m.event.isNotEmpty))
                           TextSpan(
                             text: '${m.kind}  ',
-                            style: TextStyle(color: p.codeName),
+                            style: TextStyle(color: faint),
                           ),
                         TextSpan(text: text),
                       ],
                     ),
-                    style: Type.mono.copyWith(height: 1.2),
+                    style: Type.mono.copyWith(height: 1.2, color: selected ? p.onSelection : null),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 const SizedBox(width: 12),
-                Text(formatSize(m.size), style: Type.small.merge(Type.figures).copyWith(color: p.faint)),
+                Text(formatSize(m.size), style: Type.small.merge(Type.figures).copyWith(color: faint)),
                 SizedBox(
                   width: 72,
                   child: Text(
                     m.at.isNegative ? '' : formatTime(m.at),
                     textAlign: TextAlign.end,
-                    style: Type.small.merge(Type.figures).copyWith(color: p.faint),
+                    style: Type.small.merge(Type.figures).copyWith(color: faint),
                   ),
                 ),
               ],

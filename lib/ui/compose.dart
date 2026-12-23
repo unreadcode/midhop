@@ -186,7 +186,7 @@ class _ComposeState extends State<_Compose> {
           FilledButton(onPressed: _sending ? null : () => unawaited(_send()), child: Text(t.send)),
         ],
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

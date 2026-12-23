@@ -34,7 +34,7 @@ void main() {
 
   testWidgets('objects fold and unfold', (tester) async {
     await show(tester, '{"a":{"inner":1},"b":2}');
-    await tester.tap(find.byIcon(CupertinoIcons.chevron_down).at(1));
+    await tester.tap(find.byIcon(CupertinoIcons.chevron_down).at(2));
     await tester.pump();
     expect(line('inner'), findsNothing);
     expect(line('"a": { … },'), findsOneWidget);
@@ -53,7 +53,7 @@ void main() {
         ],
       }),
     );
-    await tester.tap(find.byIcon(CupertinoIcons.chevron_down).at(1));
+    await tester.tap(find.byIcon(CupertinoIcons.chevron_down).at(2));
     await tester.pump();
     expect(line('"id": 0,'), findsNothing);
     await tester.tap(find.byTooltip('Find in content'));
@@ -82,7 +82,7 @@ void main() {
 
   testWidgets('a match in the last line of a folded part is shown', (tester) async {
     await show(tester, '{"a":[${List.filled(300, 1).join(',')}],"b":2}');
-    await tester.tap(find.byIcon(CupertinoIcons.chevron_down).at(1));
+    await tester.tap(find.byIcon(CupertinoIcons.chevron_down).at(2));
     await tester.pump();
     await tester.tap(find.byTooltip('Find in content'));
     await tester.pump();

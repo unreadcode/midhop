@@ -57,6 +57,6 @@ void main() {
     expect((Prefs(path).sidebar, Prefs(path).recent.length), (300.0, 6));
     expect(p.recent, ['g', 'f', 'e', 'd', 'c', 'a']);
     File(path).writeAsStringSync('{"sidebar": "wide"');
-    expect(Prefs(path).sidebar, 212);
+    expect(Prefs(path).sidebar, 204);
   });
 }

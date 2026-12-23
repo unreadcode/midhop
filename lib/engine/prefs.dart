@@ -11,7 +11,10 @@ class Prefs {
     try {
       final j = jsonDecode(File(_path).readAsStringSync()) as Map<String, dynamic>;
       sidebar = (j['sidebar'] as num?)?.toDouble() ?? sidebar;
-      detail = (j['detail'] as num?)?.toDouble() ?? detail;
+      list = (j['list'] as num?)?.toDouble() ?? list;
+      request = (j['request'] as num?)?.toDouble() ?? request;
+      sources = j['sources'] as bool? ?? sources;
+      stacked = j['stacked'] as bool? ?? stacked;
       if (j['appearance'] case final String a when appearances.contains(a)) appearance.value = a;
       folded = (j['folded'] as List? ?? const []).cast<String>().toSet();
       recent = (j['values'] as List? ?? const []).cast<String>().take(_mostRecent).toList();
@@ -29,13 +32,20 @@ class Prefs {
 
   final appearance = ValueNotifier('dark');
 
-  /// The width of the sidebar.
-  double sidebar = 212;
+  /// Whether the panel with the sources is open, and its width.
+  bool sources = false;
+  double sidebar = 204;
 
-  /// The share of the detail in the rest of the window.
-  double detail = .42;
+  /// The width of the list.
+  double list = 356;
 
-  /// The groups of the sidebar that are closed: "apps", "hosts".
+  /// The share of the request beside its response.
+  double request = .41;
+
+  /// Whether the request is above its response instead.
+  bool stacked = false;
+
+  /// The programs whose hosts are not shown.
   Set<String> folded = {};
 
   /// Texts that were filtered by, the latest first.
@@ -63,7 +73,10 @@ class Prefs {
         jsonEncode({
           'appearance': appearance.value,
           'sidebar': sidebar,
-          'detail': detail,
+          'list': list,
+          'request': request,
+          'sources': sources,
+          'stacked': stacked,
           'folded': folded.toList(),
           'values': recent,
         }),

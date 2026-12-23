@@ -115,7 +115,7 @@ class _RulesSheetState extends State<RulesSheet> {
               children: [
                 Expanded(
                   child: ListView.builder(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    padding: const EdgeInsets.all(6),
                     itemCount: _rules.length,
                     itemBuilder: (_, i) => _entry(p, i),
                   ),
@@ -208,13 +208,19 @@ class _RulesSheetState extends State<RulesSheet> {
                       title.isEmpty ? '…' : title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: r.on ? p.ink : p.faint),
+                      style: TextStyle(
+                        color: selected
+                            ? p.onSelection
+                            : r.on
+                            ? p.ink
+                            : p.faint,
+                      ),
                     ),
                     Text(
                       ruleName(t, r.kind),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Type.caption.copyWith(color: p.faint),
+                      style: Type.caption.copyWith(color: selected ? p.faintOnSelection : p.faint),
                     ),
                   ],
                 ),
@@ -224,11 +230,7 @@ class _RulesSheetState extends State<RulesSheet> {
                 child: FittedBox(
                   child: Semantics(
                     label: title,
-                    child: Switch.adaptive(
-                      value: r.on,
-                      activeTrackColor: p.accent,
-                      onChanged: (v) => setState(() => r.on = v),
-                    ),
+                    child: Switch(value: r.on, onChanged: (v) => setState(() => r.on = v)),
                   ),
                 ),
               ),
@@ -317,7 +319,7 @@ class _RuleFormState extends State<_RuleForm> {
 
     const gap = SizedBox(height: 12), space = SizedBox(width: 10);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
       children: [
         field(t.ruleName, _name, (v) => r.name = v),
         gap,

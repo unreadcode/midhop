@@ -185,7 +185,15 @@ class FakeSession extends EngineSession {
     groups = Groups(
       total: rows.length,
       hosts: [if (rows.isNotEmpty) Group('api.example.com', rows.length)],
-      apps: [if (rows.isNotEmpty) Group('Safari', rows.length, '/Applications/Safari.app')],
+      apps: [
+        if (rows.isNotEmpty)
+          Group(
+            'Safari',
+            rows.length,
+            path: '/Applications/Safari.app',
+            hosts: [Group('api.example.com', rows.length)],
+          ),
+      ],
     );
     names = groups;
     status = EngineStatus.fromJson(const {

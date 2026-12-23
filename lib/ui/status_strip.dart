@@ -128,8 +128,8 @@ class _StatusStripState extends State<StatusStrip> {
         ? t.directly
         : t.through(status.upstream.replaceFirst('http://', ''));
     return Container(
-      height: _height,
-      padding: const EdgeInsets.symmetric(horizontal: 4),
+      height: Sizes.control,
+      padding: const EdgeInsets.symmetric(horizontal: 3),
       decoration: BoxDecoration(color: p.sheet, borderRadius: Sizes.radius),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -169,7 +169,13 @@ class _StatusStripState extends State<StatusStrip> {
                         ? CupertinoIcons.pause_fill
                         : CupertinoIcons.circle_fill,
                     size: _copied || paused ? 11 : 8,
-                    color: paused && !_copied ? p.warning : p.success,
+                    color: _copied
+                        ? p.success
+                        : paused
+                        ? p.warning
+                        : status?.systemProxy == 'on'
+                        ? p.success
+                        : p.faint,
                   ),
                   const SizedBox(width: 6),
                   Flexible(child: _text(address, Type.figures)),
@@ -207,8 +213,6 @@ class _StatusStripState extends State<StatusStrip> {
   Widget _text(String text, TextStyle style) => Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
 }
 
-const _height = 32.0;
-
 /// A piece of the strip that can be clicked.
 class _Part extends StatelessWidget {
   const _Part({required this.tooltip, required this.onTap, required this.children});
@@ -230,9 +234,9 @@ class _Part extends StatelessWidget {
           borderRadius: Sizes.innerRadius,
           mouseCursor: SystemMouseCursors.basic,
           child: SizedBox(
-            height: _height - 8,
+            height: 22,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 7),
               child: Row(mainAxisSize: MainAxisSize.min, children: children),
             ),
           ),

@@ -92,9 +92,18 @@ void main() {
         p.codeText,
         p.codeValue,
       ]) {
-        for (final on in [p.chrome, p.band, p.sheet, p.selection]) {
+        for (final on in [p.chrome, p.band, p.sheet, p.field]) {
           expect(contrast(text, on), greaterThanOrEqualTo(4.5), reason: '$text on $on');
         }
+      }
+      for (final (text, on) in [
+        (p.onSelection, p.selection),
+        (p.faintOnSelection, p.selection),
+        (p.ink, p.raised),
+        (p.onAccent, p.accent),
+        (p.hint, p.sheet),
+      ]) {
+        expect(contrast(text, on), greaterThanOrEqualTo(4.5), reason: '$text on $on');
       }
       for (final on in [p.found, p.removed, p.removedWord, p.added, p.addedWord]) {
         expect(contrast(p.ink, on), greaterThanOrEqualTo(4.5), reason: '$on');
