@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -144,6 +146,14 @@ func Load(dir string) (*Journal, error) {
 	return j, nil
 }
 
+func (j *Journal) save(dir string) error {
+	data, err := json.MarshalIndent(j, "", "  ")
+	if err != nil {
+		return err
+	}
+	return home.WriteAtomic(Path(dir), data)
+}
+
 // Take journals the change, then applies and verifies it.
 func Take(b Backend, dir, id, addr string) error {
 	cur, err := b.Get()
@@ -159,11 +169,7 @@ func Take(b Backend, dir, id, addr string) error {
 		}
 	}
 	j := Journal{ID: id, Addr: addr, Started: time.Now(), Orig: cur, Ours: Takeover(cur, addr)}
-	data, err := json.MarshalIndent(j, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := home.WriteAtomic(Path(dir), data); err != nil {
+	if err := j.save(dir); err != nil {
 		return err
 	}
 	err = b.Set(j.Ours)
@@ -178,6 +184,103 @@ func Take(b Backend, dir, id, addr string) error {
 		return errors.Join(err, rerr)
 	}
 	return nil
+}
+
+// Extend takes over the network services that appeared since Take, such as an
+// Ethernet adapter that was plugged in, and returns their names. A service
+// that brings a proxy of its own is left alone: its traffic may need that
+// proxy, which is not the upstream in use. If it fails, the takeover stays as
+// it was.
+func Extend(b Backend, dir, id string) ([]string, error) {
+	j, err := Load(dir)
+	if err != nil || j == nil || j.ID != id {
+		return nil, err
+	}
+	now, err := b.Get()
+	if err != nil {
+		return nil, err
+	}
+	if !Holds(now, j.Ours) {
+		return nil, nil // someone else is changing the settings
+	}
+	orig := added(now, j)
+	if len(orig) == 0 {
+		return nil, nil
+	}
+	ours := Takeover(orig, j.Addr)
+	wider := *j
+	wider.Orig, wider.Ours = maps.Clone(j.Orig), maps.Clone(j.Ours)
+	maps.Copy(wider.Orig, orig)
+	maps.Copy(wider.Ours, ours)
+	if err := wider.save(dir); err != nil {
+		return nil, err
+	}
+	err = b.Set(ours)
+	if err == nil {
+		if now, err = b.Get(); err == nil && !Holds(now, ours) {
+			err = errors.New("the system did not keep the new proxy settings")
+		}
+	}
+	if err != nil {
+		return nil, errors.Join(err, undo(b, dir, j, orig, ours))
+	}
+	var names []string
+	for _, k := range keys(orig) {
+		if n := service(k); !slices.Contains(names, n) {
+			names = append(names, n)
+		}
+	}
+	return names, nil
+}
+
+// undo gives back a failed extension and returns to the journal before it.
+// That journal is only written once the settings are back.
+func undo(b Backend, dir string, before *Journal, orig, ours State) error {
+	now, err := b.Get()
+	if err != nil {
+		return err
+	}
+	plan, _ := Plan(now, &Journal{Orig: orig, Ours: ours}, listening)
+	if len(plan) > 0 {
+		if err := b.Set(plan); err != nil {
+			return err
+		}
+	}
+	return before.save(dir)
+}
+
+// added returns the entries of services the journal does not know and that may
+// be taken over.
+func added(now State, j *Journal) State {
+	known, foreign := map[string]bool{}, map[string]bool{}
+	for _, e := range j.Orig {
+		if e.On {
+			known[strings.ToLower(e.Value)] = true
+		}
+	}
+	out := State{}
+	for k, e := range now {
+		if _, ok := j.Ours[k]; ok {
+			continue
+		}
+		if e.On && strings.EqualFold(e.Value, j.Addr) {
+			e.On = false // left from an earlier takeover; never give this back
+		}
+		if e.On && (e.Auth || !known[strings.ToLower(e.Value)]) {
+			foreign[service(k)] = true
+		}
+		out[k] = e
+	}
+	maps.DeleteFunc(out, func(k string, _ Entry) bool { return foreign[service(k)] })
+	return out
+}
+
+// service is the part of a setting's name before the kind.
+func service(key string) string {
+	if i := strings.LastIndex(key, "/"); i >= 0 {
+		return key[:i]
+	}
+	return key
 }
 
 // Holds reports whether every entry we set is still in place.

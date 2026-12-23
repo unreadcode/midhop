@@ -161,7 +161,7 @@ func (t *takeover) off() error {
 }
 
 // watch replaces a guardian that died and notices when another program takes
-// the settings.
+// the settings. It also takes over network services that appear later.
 func (t *takeover) watch(g *guard, quit chan struct{}) {
 	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()
@@ -189,7 +189,13 @@ func (t *takeover) watch(g *guard, quit chan struct{}) {
 				continue
 			}
 			j, _ := sysproxy.Load(t.dir)
-			if j == nil || !w.Lost(j.Ours, now) {
+			if j == nil {
+				continue
+			}
+			if !w.Lost(j.Ours, now) {
+				if w.Added(j.Ours) {
+					t.extend(quit)
+				}
 				continue
 			}
 			t.mu.Lock()
@@ -200,6 +206,24 @@ func (t *takeover) watch(g *guard, quit chan struct{}) {
 			fmt.Fprintln(os.Stderr, "tapira: another program changed the system proxy. Not fighting over it. "+
 				"Turn off that program's \"system proxy guard\" and restart, or use \"tapira run\".")
 		}
+	}
+}
+
+// extend takes over new network services, unless the takeover ended.
+func (t *takeover) extend(quit chan struct{}) {
+	t.op.Lock()
+	defer t.op.Unlock()
+	select {
+	case <-quit:
+		return
+	default:
+	}
+	names, err := sysproxy.Extend(t.backend, t.dir, t.e.ID)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "tapira: take over a new network service:", err)
+	}
+	for _, n := range names {
+		fmt.Fprintf(os.Stderr, "tapira: system proxy taken over for %s too\n", n)
 	}
 }
 

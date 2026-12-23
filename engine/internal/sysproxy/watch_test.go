@@ -83,3 +83,21 @@ func TestWatchRetriesAfterFailure(t *testing.T) {
 		t.Errorf("%d complete reads without a summary, want 2", c.gets)
 	}
 }
+
+func TestWatchSeesNewService(t *testing.T) {
+	c, w, ours := watched(t)
+	now := time.Now()
+	if w.Lost(ours, now); w.Added(ours) {
+		t.Error("reported a service that is not new")
+	}
+	c.mem["USB LAN/web"] = Entry{Scheme: "http"}
+	if w.Lost(ours, now.Add(fullEvery)) {
+		t.Error("a new service was taken for a lost takeover")
+	}
+	if !w.Added(ours) {
+		t.Error("a new service was not seen")
+	}
+	if w.Lost(ours, now.Add(fullEvery+2*time.Second)); w.Added(ours) {
+		t.Error("reported again without a new read")
+	}
+}

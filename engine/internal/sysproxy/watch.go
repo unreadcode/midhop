@@ -18,6 +18,7 @@ type Watch struct {
 	b     Backend
 	probe string
 	full  time.Time // last complete read; zero before the first
+	cur   State     // what it found, until Added has looked at it
 }
 
 // NewWatch returns a watch on b.
@@ -41,6 +42,19 @@ func (w *Watch) Lost(ours State, now time.Time) bool {
 		w.full = time.Time{}
 		return false
 	}
-	w.probe, w.full = probe, now
+	w.probe, w.full, w.cur = probe, now, cur
 	return !Holds(cur, ours)
+}
+
+// Added reports whether the last call to Lost read settings that ours does not
+// have, which means a network service appeared. It answers once per read.
+func (w *Watch) Added(ours State) bool {
+	cur := w.cur
+	w.cur = nil
+	for k := range cur {
+		if _, ok := ours[k]; !ok {
+			return true
+		}
+	}
+	return false
 }

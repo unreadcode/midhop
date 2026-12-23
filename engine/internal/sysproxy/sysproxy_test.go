@@ -1,6 +1,8 @@
 package sysproxy
 
 import (
+	"errors"
+	"slices"
 	"testing"
 )
 
@@ -133,5 +135,104 @@ func TestUpstream(t *testing.T) {
 		if got != c.want || (err != nil) != c.bad {
 			t.Errorf("%v: got %q, %v", c.s, got, err)
 		}
+	}
+}
+
+func TestExtendTakesNewService(t *testing.T) {
+	m := clashOn()
+	dir, _ := take(t, m)
+	m["Ethernet/web"] = Entry{Scheme: "http"}
+	m["Ethernet/socks"] = Entry{On: true, Value: "127.0.0.1:7890", Scheme: "socks5"} // the upstream we already use
+	names, err := Extend(m, dir, "id")
+	if err != nil || !slices.Equal(names, []string{"Ethernet"}) {
+		t.Fatal(names, err)
+	}
+	if e := m["Ethernet/web"]; !e.On || e.Value != ours || m["Ethernet/socks"].On {
+		t.Errorf("not taken over: %+v", m)
+	}
+	if names, err := Extend(m, dir, "id"); err != nil || len(names) != 0 {
+		t.Errorf("took it twice: %v, %v", names, err)
+	}
+	j, _ := Load(dir)
+	plan, _ := Plan(State(m), j, up)
+	m.Set(plan)
+	if m["Ethernet/web"].On || !m["Ethernet/socks"].On || m["Wi-Fi/web"].Value != "127.0.0.1:7890" {
+		t.Errorf("not given back: %+v", m)
+	}
+}
+
+func TestExtendLeavesForeignProxyAlone(t *testing.T) {
+	for name, e := range map[string]Entry{
+		"another proxy": {On: true, Value: "proxy.corp:8080", Scheme: "https"},
+		"a password":    {On: true, Value: "127.0.0.1:7890", Scheme: "https", Auth: true},
+	} {
+		m := clashOn()
+		dir, _ := take(t, m)
+		m["VPN/web"], m["VPN/secureweb"] = Entry{Scheme: "http"}, e
+		if names, err := Extend(m, dir, "id"); err != nil || len(names) != 0 {
+			t.Errorf("%s: %v, %v", name, names, err)
+		}
+		if m["VPN/web"].On || m["VPN/secureweb"] != e {
+			t.Errorf("%s: changed to %+v", name, m)
+		}
+	}
+}
+
+func TestExtendDoesNotFight(t *testing.T) {
+	m := clashOn()
+	dir, _ := take(t, m)
+	m["Wi-Fi/web"] = Entry{On: true, Value: "127.0.0.1:1111", Scheme: "http"}
+	m["Ethernet/web"] = Entry{Scheme: "http"}
+	if names, err := Extend(m, dir, "id"); err != nil || len(names) != 0 || m["Ethernet/web"].On {
+		t.Errorf("%v, %v, %+v", names, err, m)
+	}
+	m = clashOn()
+	dir, _ = take(t, m)
+	m["Ethernet/web"] = Entry{Scheme: "http"}
+	if names, err := Extend(m, dir, "someone-else"); err != nil || len(names) != 0 || m["Ethernet/web"].On {
+		t.Errorf("foreign journal: %v, %v, %+v", names, err, m)
+	}
+}
+
+// A service that was away during an earlier rollback may still point at us.
+func TestExtendNeverRestoresOurOwnAddress(t *testing.T) {
+	m := clashOn()
+	dir, _ := take(t, m)
+	m["Ethernet/web"] = Entry{On: true, Value: ours, Scheme: "http"}
+	if _, err := Extend(m, dir, "id"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Rollback(m, dir, "id"); err != nil {
+		t.Fatal(err)
+	}
+	if m["Ethernet/web"].On {
+		t.Error("left pointing at a stopped engine")
+	}
+}
+
+// refusing changes the first entry and then fails for a new service.
+type refusing struct{ mem }
+
+func (r refusing) Set(s State) error {
+	if e, ok := s["Ethernet/web"]; ok && e.On {
+		r.mem["Ethernet/web"] = e
+		return errors.New("refused")
+	}
+	return r.mem.Set(s)
+}
+
+func TestExtendFailureKeepsTheTakeover(t *testing.T) {
+	m := clashOn()
+	dir, before := take(t, m)
+	m["Ethernet/web"], m["Ethernet/secureweb"] = Entry{Scheme: "http"}, Entry{Scheme: "https"}
+	if _, err := Extend(refusing{m}, dir, "id"); err == nil {
+		t.Fatal("failure not reported")
+	}
+	j, err := Load(dir)
+	if err != nil || j == nil || len(j.Ours) != len(before.Ours) {
+		t.Fatalf("journal %+v, %v", j, err)
+	}
+	if m["Ethernet/web"].On || !Holds(State(m), j.Ours) {
+		t.Errorf("half taken over: %+v", m)
 	}
 }

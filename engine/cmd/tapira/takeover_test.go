@@ -179,3 +179,21 @@ func TestDeadUpstreamIsRefused(t *testing.T) {
 		t.Errorf("something was left changed: %+v, %s", v, to.State())
 	}
 }
+
+func TestNewServiceIsTakenOver(t *testing.T) {
+	to, sys, _ := newTakeover(t, "")
+	if err := to.Set(true); err != nil {
+		t.Fatal(err)
+	}
+	_ = sys.Set(sysproxy.State{"Ethernet/web": {Scheme: "http"}})
+	waitFor(t, func() bool { s, _ := sys.Get(); return s["Ethernet/web"].Value == to.e.Addr() })
+	if to.State() != "on" {
+		t.Errorf("state %s", to.State())
+	}
+	if err := to.Set(false); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := sys.Get(); s["Ethernet/web"].On || s["Wi-Fi/web"].On {
+		t.Errorf("not given back: %+v", s)
+	}
+}
