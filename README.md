@@ -33,7 +33,7 @@ open build/macos/Build/Products/Debug/Tapira.app
 
 The app captures all apps as soon as it is open: it sets the system proxy, and gives it back when you quit. There is no switch for it: pause recording, or quit. On the first start it asks to trust its certificate, without which HTTPS cannot be read. With `TAPIRA_HOME` set to another directory, the app leaves the system proxy alone until you click “Start capturing”.
 
-Native Go and Swift programs on macOS ignore `SSL_CERT_FILE`, so they need `bin/tapira ca install` first.
+Some programs need more than `tapira run`, which says so when it ends: native Mac apps ignore proxy variables and are captured only through the system proxy, and programs built with Go before 1.27 need `bin/tapira ca install` first.
 
 Captured sessions contain cookies and tokens. They stay on your machine, readable only by you. The app deletes its session when you quit; export a HAR file to keep it. The last sessions of the command line are kept, up to 2 GB.
 

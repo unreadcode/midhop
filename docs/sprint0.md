@@ -22,6 +22,8 @@ macOS 与 Windows 的系统代理代码只通过了编译和静态检查，**从
 
 | 项 | 结果 |
 |---|---|
+| A1 | 通过，但没有经过上游代理端口（当时 sing-box 开 TUN、系统代理关闭）。系统 `curl`、Node `fetch`、Python `requests` 均返回 200；SSE 6 秒收到 192 条，最大间隔 0.2 s；新建连接的中位耗时 742 → 748 ms。另试了 git、npm、pip、gh、bun、Node `https` 与 WebSocket，都正常 |
+| A5a | 部分通过：TUN 开启、上游为 `direct` 时能抓取、不成环。该 TUN 返回真实地址，**未测 fake-ip** |
 | 识别来源程序 | 能认出 curl 等程序，每次约 0.25 ms |
 | A6 | 2 GB 下载，堆内存增量 HTTP/1.1 12 MB、HTTP/2 37 MB |
 | 崩溃续用 | `kill -9` 引擎后重启，记录仍在；正常退出后会话被删除 |

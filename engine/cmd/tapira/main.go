@@ -326,6 +326,10 @@ func run(args []string) (int, error) {
 		}
 	}()
 	err = c.Wait()
+	settled(e.Store)
+	if h := hint(e.Store); h != "" {
+		fmt.Fprintln(os.Stderr, "tapira:", h)
+	}
 	var ee *exec.ExitError
 	if err != nil && !errors.As(err, &ee) {
 		return 1, err

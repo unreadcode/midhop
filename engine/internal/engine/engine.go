@@ -36,6 +36,10 @@ const PingPath = "/__tapira/ping"
 
 const maxHeader = 64 << 10
 
+// RefusedByClient begins the error of a connection whose client did not
+// accept the certificate.
+const RefusedByClient = "client rejected the TLS handshake"
+
 // Engine accepts proxy connections on this machine and, if asked to, from
 // other devices.
 type Engine struct {
@@ -561,7 +565,7 @@ func (s *session) intercept(up net.Conn, upErr error, host, addr string) {
 	if err != nil {
 		tx := s.begin("event", "TLS", "https://"+addr+"/")
 		// A client that pins certificates or lacks the CA ends up here.
-		tx.End(fmt.Errorf("client rejected the TLS handshake for %s (certificate pinning or CA not trusted; consider --passthrough %s): %w", name, name, err))
+		tx.End(fmt.Errorf(RefusedByClient+" for %s (certificate pinning or CA not trusted; consider --passthrough %s): %w", name, name, err))
 		return
 	}
 	st := down.ConnectionState()

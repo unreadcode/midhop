@@ -164,8 +164,11 @@ CLI ─────────┼─ 本地 IPC（UDS / Named Pipe）─► 引
 
 **边界（须写进用户文档）：**
 
-- macOS 上的 Go 与 Swift 原生二进制（如 `gh`）使用系统信任库，忽略 `SSL_CERT_FILE`。它们会走代理，但证书校验失败，需先 `tapira ca install`。Windows 原生程序同理。
-- 不读代理变量或做了证书固定的程序抓不到。
+- Go 程序从 Go 1.27 起在 macOS 和 Windows 上也认 `SSL_CERT_FILE`（实测 `gh` 2.108 可抓）。更早版本编译的只信系统信任库，会走代理但证书校验失败，需先 `tapira ca install`。
+- 使用 `URLSession` 的原生程序（Swift、Objective-C）不读代理变量，直接绕过 Tapira，只能靠系统代理抓取。
+- macOS 自带的 `/usr/bin/ruby` 与 `/usr/bin/python3` 用 LibreSSL，不认 `SSL_CERT_FILE`，会拒绝证书；Homebrew 等版本正常。
+- 做了证书固定的程序抓不到。
+- 程序结束时，如果一条请求都没经过，或有连接因证书被拒，`run` 会在标准错误里说明原因和办法，不改变退出码。
 
 ### 3.7 v0.1 改包规则
 
