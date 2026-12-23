@@ -353,7 +353,7 @@ func (e *Engine) groups(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g := e.Store.Groups(f)
-	send(w, map[string]any{"total": g.Total, "marked": g.Marked, "hosts": g.Hosts, "apps": g.Apps})
+	send(w, map[string]any{"total": g.Total, "marked": g.Marked, "hosts": g.Hosts, "apps": g.Apps, "bytes": g.Bytes})
 }
 
 func (e *Engine) find(w http.ResponseWriter, r *http.Request) (rec capture.Record, done, ok bool) {

@@ -225,7 +225,7 @@ Go 与 Dart 的标准库都不直接支持 Named Pipe，Windows 通道以 C0 的
 |---|---|
 | `GET /status` | 协议版本、监听地址、上游、系统代理状态（`off` / `on` / `lost`） |
 | `GET /records?after=&offset=&limit=&where=&only=&host=&app=&marked=&sort=` | 取一页列表摘要；`only` 为 `json` / `stream` / `error`，`host`（含端口）与 `app` 须完全一致；`where` 是条件的 JSON 数组（`field`、`op`、`not`、`value`、`case`），条件有误时返回 400，它与 `sort` 见 §3.7.1。`searching` 表示正文还在查找，结果可能增加；`find=` 给出某条记录在整个列表里的位置，用来在条件变化后保持选中的行可见 |
-| `GET /groups?after=&where=&only=&host=&app=` | 符合过滤条件的请求按域名、来源程序计数，按字母排序，供侧栏使用；域名计数忽略 `host`，程序计数忽略 `app` |
+| `GET /groups?after=&where=&only=&host=&app=` | 符合过滤条件的请求按来源程序（各带自己的域名）和域名计数，按字母排序，供来源面板使用；计数忽略 `host` 和 `app`，所以每个数字就是选中它会看到的条数。没有来源程序的域名带 `alone`。`bytes` 是按 `host`、`app` 筛选后的响应总大小 |
 | `GET /records/{id}` | 单条记录的 Header 与元数据 |
 | `GET /records/{id}/request`、`…/response` | 以原始字节流返回 body，支持 `offset` / `limit`；`decode=1` 解开 gzip、deflate、br 与 zstd，解不开的编码写在 `X-Encoding` |
 | `GET /records/{id}/messages?offset=&limit=` | SSE 事件或 WebSocket 消息，含到达时间；合并分片并解开 permessage-deflate，单条最多返回 64 KB |

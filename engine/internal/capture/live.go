@@ -176,13 +176,17 @@ func hostOf(url string) string {
 type HostCount struct {
 	Host  string `json:"host"`
 	Count int    `json:"count"`
+
+	// Alone means that some of them came from no known program.
+	Alone bool `json:"alone,omitempty"`
 }
 
-// AppCount is how many records came from one program.
+// AppCount is how many records came from one program, and where they went.
 type AppCount struct {
-	App   string `json:"app"`
-	Path  string `json:"path"`
-	Count int    `json:"count"`
+	App   string      `json:"app"`
+	Path  string      `json:"path"`
+	Count int         `json:"count"`
+	Hosts []HostCount `json:"hosts"`
 }
 
 // Groups counts requests for the sidebar.
@@ -191,14 +195,39 @@ type Groups struct {
 	Apps   []AppCount
 	Total  int
 	Marked int
+
+	// Bytes is the size of the responses that the filter's host and program
+	// leave.
+	Bytes int64
 }
 
-// Groups counts the matching records by host and by program. Each count tells
-// what choosing that entry would show: hosts are counted whatever host the
-// filter names, programs whatever program. The order is alphabetical, so that
-// the lists do not jump around while requests arrive.
+// Groups counts the matching records by program and by host. Each count tells
+// what choosing that entry would show, so the host and the program that the
+// filter names do not matter. The order is alphabetical, so that the lists do
+// not jump around while requests arrive.
 func (s *Store) Groups(f Filter) (g Groups) {
-	byHost, byApp := map[string]int{}, map[string]*AppCount{}
+	type app struct {
+		AppCount
+		hosts map[string]*HostCount
+	}
+	byHost, byApp := map[string]*HostCount{}, map[string]*app{}
+	count := func(in map[string]*HostCount, host string) *HostCount {
+		h := in[host]
+		if h == nil {
+			h = &HostCount{Host: host}
+			in[host] = h
+		}
+		h.Count++
+		return h
+	}
+	sorted := func(in map[string]*HostCount) []HostCount {
+		out := make([]HostCount, 0, len(in))
+		for _, h := range in {
+			out = append(out, *h)
+		}
+		slices.SortFunc(out, func(a, b HostCount) int { return strings.Compare(a.Host, b.Host) })
+		return out
+	}
 	after := f.After
 	marked := f.Marked
 	f.After, f.Marked = 0, false
@@ -211,26 +240,27 @@ func (s *Store) Groups(f Filter) (g Groups) {
 		}
 		g.Total++
 		host := hostOf(sum.URL)
-		if f.App == "" || sum.App == f.App {
-			byHost[host]++
+		if (f.Host == "" || f.Host == host) && (f.App == "" || f.App == sum.App) {
+			g.Bytes += sum.RespSize
 		}
-		if sum.App != "" && (f.Host == "" || host == f.Host) {
-			a := byApp[sum.App]
-			if a == nil {
-				a = &AppCount{App: sum.App, Path: sum.appPath}
-				byApp[sum.App] = a
-			}
-			a.Count++
+		h := count(byHost, host)
+		if sum.App == "" {
+			h.Alone = true
+			return
 		}
+		a := byApp[sum.App]
+		if a == nil {
+			a = &app{AppCount{App: sum.App, Path: sum.appPath}, map[string]*HostCount{}}
+			byApp[sum.App] = a
+		}
+		a.Count++
+		count(a.hosts, host)
 	})
-	g.Hosts, g.Apps = make([]HostCount, 0, len(byHost)), make([]AppCount, 0, len(byApp))
-	for h, n := range byHost {
-		g.Hosts = append(g.Hosts, HostCount{h, n})
-	}
+	g.Hosts, g.Apps = sorted(byHost), make([]AppCount, 0, len(byApp))
 	for _, a := range byApp {
-		g.Apps = append(g.Apps, *a)
+		a.Hosts = sorted(a.hosts)
+		g.Apps = append(g.Apps, a.AppCount)
 	}
-	slices.SortFunc(g.Hosts, func(a, b HostCount) int { return strings.Compare(a.Host, b.Host) })
 	slices.SortFunc(g.Apps, func(a, b AppCount) int {
 		return cmp.Or(strings.Compare(strings.ToLower(a.App), strings.ToLower(b.App)), strings.Compare(a.App, b.App))
 	})

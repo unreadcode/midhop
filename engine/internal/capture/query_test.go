@@ -5,6 +5,8 @@ import (
 	"compress/gzip"
 	"context"
 	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -332,6 +334,37 @@ func TestPauseAndMarks(t *testing.T) {
 	}
 	defer s.Close()
 	check(s)
+}
+
+// The counts by program and host are what a click on them would show, whatever
+// is chosen now.
+func TestGroups(t *testing.T) {
+	s, err := Open(t.TempDir(), DefaultLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for _, r := range [][3]string{
+		{"b", "https://x.test/1", "12"}, {"b", "https://y.test/2", "345"}, {"A", "https://x.test/3", "6789"}, {"", "https://x.test/4", "0"},
+	} {
+		tx := s.Begin("http", "c", "GET", r[1])
+		tx.Edit(func(rec *Record) { rec.App = r[0] })
+		_, _ = tx.RespBody().Write([]byte(r[2]))
+		tx.End(nil)
+	}
+	x, y := HostCount{Host: "x.test", Count: 1}, HostCount{Host: "y.test", Count: 1}
+	for _, c := range []struct {
+		f     Filter
+		bytes int64
+	}{{Filter{}, 10}, {Filter{App: "b"}, 5}, {Filter{App: "b", Host: "y.test"}, 3}, {Filter{Host: "x.test"}, 7}} {
+		g := s.Groups(c.f)
+		if want := []AppCount{{"A", "", 1, []HostCount{x}}, {"b", "", 2, []HostCount{x, y}}}; !reflect.DeepEqual(g.Apps, want) {
+			t.Errorf("%+v: %+v", c.f, g.Apps)
+		}
+		if want := []HostCount{{"x.test", 3, true}, y}; !slices.Equal(g.Hosts, want) || g.Total != 4 || g.Bytes != c.bytes {
+			t.Errorf("%+v: %+v", c.f, g)
+		}
+	}
 }
 
 func BenchmarkFilter(b *testing.B) {

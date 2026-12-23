@@ -127,15 +127,15 @@ func TestGroups(t *testing.T) {
 		add(s, "GET", u, "", "", status).End(nil)
 	}
 	for q, want := range map[string]string{
-		"":         `{"apps":[],"hosts":[{"host":"a.test:8080","count":1},{"host":"b.test","count":2},{"host":"c.test","count":1}],"marked":0,"total":4}`,
-		"?after=2": `{"apps":[],"hosts":[{"host":"b.test","count":1},{"host":"c.test","count":1}],"marked":0,"total":2}`,
-		"?after=9": `{"apps":[],"hosts":[],"marked":0,"total":0}`,
+		"":         `{"apps":[],"bytes":0,"hosts":[{"host":"a.test:8080","count":1,"alone":true},{"host":"b.test","count":2,"alone":true},{"host":"c.test","count":1,"alone":true}],"marked":0,"total":4}`,
+		"?after=2": `{"apps":[],"bytes":0,"hosts":[{"host":"b.test","count":1,"alone":true},{"host":"c.test","count":1,"alone":true}],"marked":0,"total":2}`,
+		"?after=9": `{"apps":[],"bytes":0,"hosts":[],"marked":0,"total":0}`,
 		// The counts tell what choosing a host would show. The chosen host
 		// itself must not hide the others.
-		"?only=error": `{"apps":[],"hosts":[{"host":"b.test","count":1}],"marked":0,"total":1}`,
-		"?" + where("contains", "GET http://a.test"): `{"apps":[],"hosts":[{"host":"a.test:8080","count":1}],"marked":0,"total":1}`,
-		"?host=c.test&" + where("contains", "b."):    `{"apps":[],"hosts":[{"host":"b.test","count":2}],"marked":0,"total":2}`,
-		"?only=json&after=1":                         `{"apps":[],"hosts":[],"marked":0,"total":0}`,
+		"?only=error": `{"apps":[],"bytes":0,"hosts":[{"host":"b.test","count":1,"alone":true}],"marked":0,"total":1}`,
+		"?" + where("contains", "GET http://a.test"): `{"apps":[],"bytes":0,"hosts":[{"host":"a.test:8080","count":1,"alone":true}],"marked":0,"total":1}`,
+		"?host=c.test&" + where("contains", "b."):    `{"apps":[],"bytes":0,"hosts":[{"host":"b.test","count":2,"alone":true}],"marked":0,"total":2}`,
+		"?only=json&after=1":                         `{"apps":[],"bytes":0,"hosts":[],"marked":0,"total":0}`,
 	} {
 		if got, _ := get(t, srv.URL+"/groups"+q); strings.TrimSpace(got) != want {
 			t.Errorf("%q: got %s, want %s", q, got, want)
