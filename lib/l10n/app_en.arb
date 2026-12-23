@@ -494,7 +494,6 @@
   "serverAddress": "Server address",
   "location": "Path",
   "processId": "Process ID",
-  "clientAddress": "Client address",
   "timing": "Time",
   "totalTime": "Total",
   "sentToName": "Sent to",
@@ -511,5 +510,38 @@
   "media": "Media",
   "binary": "Binary",
   "serverIp": "Server IP",
-  "viaUpstream": "Via upstream"
+  "viaUpstream": "Via upstream",
+  "connection": "Connection",
+  "frontSide": "From the client",
+  "backSide": "To the server",
+  "clientEnd": "Client",
+  "serverEnd": "Server",
+  "tlsVersion": "Version",
+  "chosenAlpn": "Chosen ALPN",
+  "cipherList": "Ciphers offered",
+  "cipherCount": "{count}",
+  "@cipherCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chosenCipher": "Chosen cipher",
+  "withClient": "With the client",
+  "withServer": "With the server",
+  "serverCertificate": "Server certificate",
+  "certSubject": "Subject",
+  "certIssuer": "Issuer",
+  "certCommon": "Common name",
+  "certCountry": "Country or region",
+  "certState": "State or province",
+  "certLocality": "Locality",
+  "certOrg": "Organization",
+  "certUnit": "Organizational unit",
+  "certNames": "Valid for",
+  "certFrom": "Not before",
+  "certUntil": "Not after",
+  "certSerial": "Serial number",
+  "certAlgorithm": "Signature algorithm"
 }

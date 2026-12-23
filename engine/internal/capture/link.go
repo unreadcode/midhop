@@ -1,0 +1,51 @@
+package capture
+
+import "time"
+
+// Link is what carried a request: the client's connection, and the one it
+// went out on. It is shared by the requests of a connection, so it must not
+// be changed once a record has it.
+type Link struct {
+	ID    int64     `json:"id"` // counts the connections of clients
+	At    time.Time `json:"at"`
+	Local string    `json:"local"`         // where the client connected to
+	Out   string    `json:"out,omitempty"` // this end of the connection to the server or the upstream
+	TLS   *TLS      `json:"tls,omitempty"`
+}
+
+// TLS tells what the client offered, and what was agreed on with it and with
+// the server. These are two connections.
+type TLS struct {
+	SNI           string   `json:"sni,omitempty"`
+	ALPN          []string `json:"alpn,omitempty"`
+	Ciphers       []string `json:"ciphers,omitempty"`
+	ClientVersion string   `json:"client_version,omitempty"`
+	ClientCipher  string   `json:"client_cipher,omitempty"`
+
+	Version string `json:"version,omitempty"`
+	Cipher  string `json:"cipher,omitempty"`
+	Proto   string `json:"proto,omitempty"`
+	Cert    *Cert  `json:"cert,omitempty"`
+}
+
+// Cert is the server's own certificate, not the one that the client was shown.
+type Cert struct {
+	Subject   CertName  `json:"subject"`
+	Issuer    CertName  `json:"issuer"`
+	Names     []string  `json:"names,omitempty"` // hosts and addresses that it is for
+	NotBefore time.Time `json:"not_before"`
+	NotAfter  time.Time `json:"not_after"`
+	Serial    string    `json:"serial"`
+	Algorithm string    `json:"algorithm"`
+	SHA256    string    `json:"sha256"`
+}
+
+// CertName has the usual parts of a distinguished name.
+type CertName struct {
+	Common   string `json:"cn,omitempty"`
+	Country  string `json:"c,omitempty"`
+	State    string `json:"st,omitempty"`
+	Locality string `json:"l,omitempty"`
+	Org      string `json:"o,omitempty"`
+	Unit     string `json:"ou,omitempty"`
+}

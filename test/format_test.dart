@@ -76,6 +76,12 @@ void main() {
     expect(headerParts(status).map((p) => p.$2).join(), status);
   });
 
+  test('bytes are grouped by four', () {
+    final b = Uint8List.fromList([0x41, 0, 0xe9, 0x7f, 0x5a, 0xad]);
+    expect(hexGroups(b, 0, 8), ('41 00 E9 7F  5A AD', 'A.é.Z.'));
+    expect(hexGroups(b, 4, 4), ('5A AD', 'Z.'));
+  });
+
   test('formats have the names that the engine filters by', () {
     for (final (type, want) in [
       ('application/problem+json', 'json'),

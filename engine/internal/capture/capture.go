@@ -70,6 +70,7 @@ type Record struct {
 	Proto      string    `json:"proto,omitempty"`
 	Server     string    `json:"server,omitempty"` // the address that was connected to, unless Via has it
 	Via        string    `json:"via,omitempty"`    // the upstream proxy, which alone knows the server
+	Link       *Link     `json:"link,omitempty"`
 	Status     int       `json:"status,omitempty"`
 	ReqHeader  string    `json:"req_header,omitempty"`
 	RespHeader string    `json:"resp_header,omitempty"`

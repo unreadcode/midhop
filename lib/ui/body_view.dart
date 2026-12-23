@@ -213,7 +213,6 @@ class _BodyViewState extends State<BodyView> {
   }
 
   Widget _line(BuildContext context, int i, _Mode mode) {
-    if (mode == _Mode.hex) return Text(hexLine(widget.data.bytes, i), style: Type.mono, maxLines: 1, softWrap: false);
     final p = Palette.of(context), lines = _lines!, text = lines[i];
     final json = mode == _Mode.formatted, close = json ? lines.folds[i] : null, folded = _folded.contains(i);
     final content = !json
@@ -407,10 +406,53 @@ class _BodyViewState extends State<BodyView> {
     ),
   );
 
-  Widget _list(_Mode mode) {
-    final count = mode == _Mode.hex ? (widget.data.bytes.length + 15) ~/ 16 : _visible?.length ?? _lines!.length;
+  /// As many bytes in a line as there is room for.
+  Widget _hex() => LayoutBuilder(
+    builder: (context, box) {
+      final p = Palette.of(context), bytes = widget.data.bytes, char = _Guides.char;
+      final digits = max(4, (bytes.length - 1).toRadixString(16).length);
+      // Each group has eleven characters and two between it and the next, and
+      // its text takes four.
+      final room = (box.maxWidth - 14 - 16) / char - digits - 2;
+      final each = ((room - 1) ~/ 17).clamp(1, 8) * 4;
+      return _list(
+        _Mode.hex,
+        count: (bytes.length + each - 1) ~/ each,
+        line: (i) {
+          final (hex, text) = hexGroups(bytes, i * each, each);
+          return Row(
+            children: [
+              SelectionContainer.disabled(
+                child: SizedBox(
+                  width: (digits + 2) * char,
+                  child: Text(
+                    (i * each).toRadixString(16).toUpperCase().padLeft(digits, '0'),
+                    maxLines: 1,
+                    style: Type.mono.copyWith(color: p.hint),
+                  ),
+                ),
+              ),
+              CustomPaint(
+                painter: _Groups(each ~/ 4, p.line),
+                child: SizedBox(
+                  width: (each ~/ 4 * 13 + 1) * char,
+                  child: Text(hex, maxLines: 1, softWrap: false, style: Type.mono),
+                ),
+              ),
+              Expanded(
+                child: Text(text, maxLines: 1, softWrap: false, style: Type.mono.copyWith(color: p.codeText)),
+              ),
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  Widget _list(_Mode mode, {int? count, Widget Function(int)? line}) {
+    count ??= _visible?.length ?? _lines!.length;
+    line ??= (i) => _line(context, _visible?[i] ?? i, mode);
     final anchor = min(_anchor, max(0, count - 1));
-    Widget line(BuildContext context, int i) => _line(context, mode == _Mode.hex ? i : _visible?[i] ?? i, mode);
     final left = mode == _Mode.hex ? 14.0 : 0.0;
     const center = ValueKey('anchor');
     return SelectionArea(
@@ -423,12 +465,12 @@ class _BodyViewState extends State<BodyView> {
           slivers: [
             SliverPadding(
               padding: EdgeInsets.fromLTRB(left, 8, 16, 0),
-              sliver: SliverList.builder(itemCount: anchor, itemBuilder: (c, i) => line(c, anchor - 1 - i)),
+              sliver: SliverList.builder(itemCount: anchor, itemBuilder: (_, i) => line!(anchor - 1 - i)),
             ),
             SliverPadding(
               key: center,
               padding: EdgeInsets.fromLTRB(left, anchor == 0 ? 8 : 0, 16, 12),
-              sliver: SliverList.builder(itemCount: count - anchor, itemBuilder: (c, i) => line(c, anchor + i)),
+              sliver: SliverList.builder(itemCount: count - anchor, itemBuilder: (_, i) => line!(anchor + i)),
             ),
           ],
         ),
@@ -537,11 +579,32 @@ class _BodyViewState extends State<BodyView> {
                     ),
                   ),
                 )
+              : mode == _Mode.hex
+              ? _hex()
               : _list(mode),
         ),
       ],
     );
   }
+}
+
+/// Lines between the groups of bytes.
+class _Groups extends CustomPainter {
+  const _Groups(this.count, this.color);
+
+  final int count;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pen = Paint()..color = color;
+    for (var i = 1; i <= count; i++) {
+      canvas.drawRect(Rect.fromLTWH(((i * 13 - 1) * _Guides.char).roundToDouble(), 0, 1, size.height), pen);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Groups old) => old.count != count || old.color != color;
 }
 
 /// Lines that lead from an opening bracket down to its closing one.

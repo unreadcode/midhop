@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -249,5 +250,42 @@ func TestServerAddress(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// The record tells what both connections agreed on, and shows the server's own
+// certificate.
+func TestLink(t *testing.T) {
+	for _, h2 := range []bool{false, true} {
+		t.Run(fmt.Sprintf("h2=%v", h2), func(t *testing.T) {
+			l := newLab(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}), h2, false, capture.DefaultLimits)
+			for range 2 { // each on a connection of its own
+				c := l.client(h2)
+				resp, err := c.Get(l.srv.URL)
+				if err != nil {
+					t.Fatal(err)
+				}
+				resp.Body.Close()
+				c.CloseIdleConnections()
+			}
+			proto := map[bool]string{false: "http/1.1", true: "h2"}[h2]
+			for i, r := range l.records(t) {
+				k := r.Link
+				if k == nil || k.TLS == nil || k.TLS.Cert == nil {
+					t.Fatalf("record %d: %+v", r.ID, k)
+				}
+				if k.ID != int64(i+1) || k.Local != l.e.Addr() || k.Out == "" || k.At.IsZero() {
+					t.Errorf("%+v", k)
+				}
+				if v := k.TLS; v.Version != "TLS 1.3" || v.ClientVersion != "TLS 1.3" || v.Cipher == "" || v.ClientCipher == "" ||
+					len(v.Ciphers) == 0 || h2 && v.Proto != proto {
+					t.Errorf("%+v", v)
+				}
+				if c, want := k.TLS.Cert, l.srv.Certificate(); c.Subject.Org != "Acme Co" || c.Serial != want.SerialNumber.Text(16) ||
+					len(c.SHA256) != 64 || !slices.Contains(c.Names, "example.com") {
+					t.Errorf("%+v", c)
+				}
+			}
+		})
 	}
 }

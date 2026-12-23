@@ -29,6 +29,7 @@ type session struct {
 	br     *bufio.Reader
 	client string
 	origin *proc.Origin
+	link   *capture.Link
 
 	// Set inside a CONNECT tunnel; empty for a plain proxy connection.
 	scheme, addr, sni string
@@ -63,7 +64,9 @@ func (w *clientWatch) attach(up net.Conn) {
 type target struct{ scheme, addr, sni string }
 
 func (s *session) begin(kind, method, url string) *capture.Tx {
-	return s.e.begin(kind, s.client, method, url).From(s.origin)
+	tx := s.e.begin(kind, s.client, method, url).From(s.origin)
+	tx.Edit(func(r *capture.Record) { r.Link = s.link })
+	return tx
 }
 
 // watchClient starts to look out for the client while a message is pending.
@@ -376,7 +379,7 @@ func (s *session) exchange(raw []byte, req *http.Request) bool {
 		}
 		reused := s.reused
 		s.reused = true
-		s.e.noteServer(tx, to.addr, s.up)
+		s.e.noteServer(tx, s.link, to.addr, s.up)
 		_, err = s.up.Write(head)
 		if err == nil {
 			if sent == nil {

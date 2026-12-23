@@ -67,6 +67,12 @@ String formatClock(DateTime t) {
   return '${two(t.hour)}:${two(t.minute)}:${two(t.second)}.${t.millisecond.toString().padLeft(3, '0')}';
 }
 
+/// The day and the time, to the second.
+String formatDate(DateTime t) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}:${two(t.second)}';
+}
+
 String decodeText(Uint8List bytes) => utf8.decode(bytes, allowMalformed: true);
 
 /// A name for saving what an address returned.
@@ -244,6 +250,19 @@ String hexLine(Uint8List b, int line) {
     if (i < to) text.write(b[i] >= 32 && b[i] < 127 ? String.fromCharCode(b[i]) : '.');
   }
   return '${from.toRadixString(16).padLeft(8, '0')}  $hex $text';
+}
+
+/// Up to [count] bytes from [from] on, in groups of four, and what they are as
+/// Latin-1 characters.
+(String, String) hexGroups(Uint8List b, int from, int count) {
+  final hex = StringBuffer(), text = StringBuffer();
+  for (var i = from; i < min(from + count, b.length); i++) {
+    if (i > from) hex.write((i - from) % 4 == 0 ? '  ' : ' ');
+    hex.write(b[i].toRadixString(16).toUpperCase().padLeft(2, '0'));
+    final c = b[i];
+    text.writeCharCode(c >= 32 && c < 127 || c > 160 && c != 173 ? c : 0x2e);
+  }
+  return (hex.toString(), text.toString());
 }
 
 /// Text cut into lines short enough to lay out one at a time. It holds offsets

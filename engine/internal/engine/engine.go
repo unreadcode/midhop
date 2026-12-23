@@ -61,6 +61,7 @@ type Engine struct {
 	remote   *http.Transport
 	replayed sync.Map // client addresses of requests sent from here
 
+	links atomic.Int64 // connections of clients so far
 	loop  loopGuard
 	holds holds
 	procs proc.Finder
@@ -380,7 +381,7 @@ func (e *Engine) isProbe(host string) bool {
 }
 
 func (e *Engine) serve(c net.Conn) {
-	s := &session{e: e, conn: c, br: bufio.NewReaderSize(c, maxHeader), client: c.RemoteAddr().String()}
+	s := &session{e: e, conn: c, br: bufio.NewReaderSize(c, maxHeader), client: c.RemoteAddr().String(), link: e.newLink(c)}
 	if from, ok := c.RemoteAddr().(*net.TCPAddr); ok {
 		s.origin = e.procs.Find(from.AddrPort(), c.LocalAddr().(*net.TCPAddr).AddrPort())
 	}
@@ -470,7 +471,7 @@ func (s *session) connect(req *http.Request) {
 	case first[0] == 0x16:
 		s.intercept(up, upErr, host, addr)
 	case first[0] >= 'A' && first[0] <= 'Z' && looksHTTP(s.br):
-		n := &session{e: s.e, conn: s.conn, br: s.br, client: s.client, origin: s.origin, scheme: "http", addr: addr}
+		n := &session{e: s.e, conn: s.conn, br: s.br, client: s.client, origin: s.origin, link: s.link, scheme: "http", addr: addr}
 		if up != nil {
 			n.setUp(up, target{"http", addr, ""})
 		}
@@ -520,6 +521,7 @@ func (s *session) intercept(up net.Conn, upErr error, host, addr string) {
 		name  = host
 	)
 	cfg := &tls.Config{GetConfigForClient: func(h *tls.ClientHelloInfo) (*tls.Config, error) {
+		s.link = greeted(s.link, h)
 		if h.ServerName != "" {
 			name = h.ServerName
 		}
@@ -560,8 +562,10 @@ func (s *session) intercept(up net.Conn, upErr error, host, addr string) {
 		tx.End(fmt.Errorf("client rejected the TLS handshake for %s (certificate pinning or CA not trusted; consider --passthrough %s): %w", name, name, err))
 		return
 	}
+	st := down.ConnectionState()
+	s.link.TLS.ClientVersion, s.link.TLS.ClientCipher = tls.VersionName(st.Version), tls.CipherSuiteName(st.CipherSuite)
 	if upErr != nil && !errors.Is(upErr, ErrLoop) && s.e.Rules.MayAnswer(name) {
-		n := &session{e: s.e, conn: down, br: bufio.NewReaderSize(down, maxHeader), client: s.client, origin: s.origin, scheme: "https", addr: addr, sni: name, alpn: alpn}
+		n := &session{e: s.e, conn: down, br: bufio.NewReaderSize(down, maxHeader), client: s.client, origin: s.origin, link: s.link, scheme: "https", addr: addr, sni: name, alpn: alpn}
 		defer n.closeUp()
 		defer down.Close()
 		n.serveH1()
@@ -582,7 +586,7 @@ func (s *session) intercept(up net.Conn, upErr error, host, addr string) {
 		s.serveH2(down, upTLS, name, addr, alpn)
 		return
 	}
-	n := &session{e: s.e, conn: down, br: bufio.NewReaderSize(down, maxHeader), client: s.client, origin: s.origin, scheme: "https", addr: addr, sni: name, alpn: alpn}
+	n := &session{e: s.e, conn: down, br: bufio.NewReaderSize(down, maxHeader), client: s.client, origin: s.origin, link: s.link, scheme: "https", addr: addr, sni: name, alpn: alpn}
 	n.setUp(upTLS, target{"https", addr, name})
 	defer n.closeUp()
 	defer down.Close()

@@ -274,7 +274,8 @@ class _DetailPaneState extends State<DetailPane> {
   /// The address, and what the user has to know or to decide.
   Widget _address(BuildContext context, Detail d, {required bool low}) {
     final t = AppLocalizations.of(context), p = Palette.of(context);
-    final path = splitUrl(d.url).$2;
+    final path = splitUrl(d.url).$2, query = path.indexOf('?'), scheme = d.url.indexOf('://');
+    final host = scheme < 0 ? 0 : scheme + 3;
     Widget line(Widget child) => Padding(padding: const EdgeInsets.only(top: 5, right: 7), child: child);
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 3, 5, 3),
@@ -290,11 +291,16 @@ class _DetailPaneState extends State<DetailPane> {
                 child: SelectableText.rich(
                   TextSpan(
                     children: [
-                      TextSpan(
-                        text: d.url.substring(0, d.url.length - path.length),
-                        style: TextStyle(color: p.faint),
-                      ),
-                      TextSpan(text: path),
+                      for (final (text, color) in [
+                        (d.url.substring(0, host), p.codeText),
+                        (d.url.substring(host, d.url.length - path.length), p.methods['DELETE']!.$2),
+                        (query < 0 ? path : path.substring(0, query), p.methods['GET']!.$2),
+                        (query < 0 ? '' : path.substring(query), p.codeValue),
+                      ])
+                        TextSpan(
+                          text: text,
+                          style: TextStyle(color: color),
+                        ),
                     ],
                   ),
                   maxLines: low ? 1 : 2,

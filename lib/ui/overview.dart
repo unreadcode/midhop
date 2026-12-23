@@ -7,6 +7,9 @@ import '../l10n/app_localizations.dart';
 import 'app_icon.dart';
 import 'palette.dart';
 
+/// Marks the name of a value that belongs to the row above.
+const _indent = '    ';
+
 /// Everything about a request but its headers and content, in groups that can
 /// be closed.
 class Overview extends StatefulWidget {
@@ -18,11 +21,13 @@ class Overview extends StatefulWidget {
   State<Overview> createState() => _OverviewState();
 }
 
-enum _Group { app, time, size }
+enum _Group { app, time, size, link, tls, cert, ciphers }
 
 class _OverviewState extends State<Overview> {
   // Kept while moving through the list.
-  static final _closed = <_Group>{};
+  static final _closed = <_Group>{_Group.ciphers};
+
+  void _toggle(_Group group) => setState(() => _closed.remove(group) || _closed.add(group));
 
   @override
   Widget build(BuildContext context) {
@@ -36,6 +41,8 @@ class _OverviewState extends State<Overview> {
         : d.done
         ? (t.completed, null)
         : (t.receiving, p.accent);
+    final link = d.link, tls = link?.tls;
+    (String, String, Color?) part(String name, String? value) => ('$_indent$name', value ?? '', null);
     final groups = [
       (
         _Group.app,
@@ -44,7 +51,6 @@ class _OverviewState extends State<Overview> {
           if (d.app.isNotEmpty) (t.ruleName, d.app, null),
           if (d.appPath.isNotEmpty) (t.location, d.appPath, null),
           if (d.pid > 0) (t.processId, '${d.pid}', null),
-          if (d.client.isNotEmpty) (t.clientAddress, d.client, null),
         ],
       ),
       (
@@ -67,6 +73,72 @@ class _OverviewState extends State<Overview> {
           (t.fieldResponseBody, formatSize(d.response.size), null),
         ],
       ),
+      (
+        _Group.link,
+        t.connection,
+        [
+          if (link != null) ('ID', '${link.id}', null),
+          if (link?.at case final at?) (t.timing, formatDate(at), null),
+          (t.frontSide, '', null),
+          part(t.clientEnd, d.client),
+          part(t.serverEnd, link?.local),
+          if (link != null && link.out.isNotEmpty) ...[
+            (t.backSide, '', null),
+            part(t.clientEnd, link.out),
+            part(t.serverEnd, d.via.isEmpty ? d.server : d.via),
+          ],
+        ],
+      ),
+      (
+        _Group.tls,
+        'TLS',
+        [
+          if (tls != null) ...[
+            if (tls.sni.isNotEmpty) ('SNI', tls.sni, null),
+            if (tls.alpn.isNotEmpty) ('ALPN', tls.alpn.join(', '), null),
+            if (tls.ciphers.isNotEmpty) (t.cipherList, t.cipherCount(tls.ciphers.length), null),
+            if (!_closed.contains(_Group.ciphers))
+              for (final (i, name) in tls.ciphers.indexed) part('${i + 1}', name),
+            if (tls.version.isNotEmpty) ...[
+              (t.withServer, '', null),
+              part(t.tlsVersion, tls.version),
+              if (tls.proto.isNotEmpty) part(t.chosenAlpn, tls.proto),
+              part(t.chosenCipher, tls.cipher),
+            ],
+            if (tls.clientVersion.isNotEmpty) ...[
+              (t.withClient, '', null),
+              part(t.tlsVersion, tls.clientVersion),
+              part(t.chosenCipher, tls.clientCipher),
+            ],
+          ],
+        ],
+      ),
+      (
+        _Group.cert,
+        t.serverCertificate,
+        [
+          if (tls?.cert case final cert?) ...[
+            for (final (who, name) in [(t.certSubject, cert.subject), (t.certIssuer, cert.issuer)]) ...[
+              (who, '', null),
+              for (final (what, value) in [
+                (t.certCommon, name.common),
+                (t.certCountry, name.country),
+                (t.certState, name.state),
+                (t.certLocality, name.locality),
+                (t.certOrg, name.org),
+                (t.certUnit, name.unit),
+              ])
+                if (value.isNotEmpty) part(what, value),
+            ],
+            if (cert.names.isNotEmpty) (t.certNames, cert.names.join(', '), null),
+            if (cert.from case final at?) (t.certFrom, formatDate(at), null),
+            if (cert.until case final at?) (t.certUntil, formatDate(at), at.isBefore(DateTime.now()) ? p.danger : null),
+            (t.certSerial, cert.serial, null),
+            (t.certAlgorithm, cert.algorithm, null),
+            (t.fingerprint, cert.sha256, null),
+          ],
+        ],
+      ),
     ];
     Widget row((String, String, Color?) r) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
@@ -82,9 +154,12 @@ class _OverviewState extends State<Overview> {
             Padding(padding: const EdgeInsets.only(top: 2), child: AppIcon(d.appPath, size: 14)),
             const SizedBox(width: 6),
           ],
-          Expanded(
-            child: Text(r.$2, style: Type.figures.copyWith(color: r.$3)),
-          ),
+          if (r.$1 == t.cipherList)
+            _More(r.$2, open: !_closed.contains(_Group.ciphers), onTap: () => _toggle(_Group.ciphers))
+          else
+            Expanded(
+              child: Text(r.$2, style: Type.figures.copyWith(color: r.$3)),
+            ),
         ],
       ),
     );
@@ -107,11 +182,7 @@ class _OverviewState extends State<Overview> {
             row(r),
           for (final (group, name, rows) in groups)
             if (rows.isNotEmpty) ...[
-              _GroupHead(
-                name,
-                open: !_closed.contains(group),
-                onTap: () => setState(() => _closed.remove(group) || _closed.add(group)),
-              ),
+              _GroupHead(name, open: !_closed.contains(group), onTap: () => _toggle(group)),
               if (!_closed.contains(group)) ...rows.map(row),
             ],
         ],
@@ -155,6 +226,37 @@ class _GroupHead extends StatelessWidget {
                 ),
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A value that shows the rows below it when clicked.
+class _More extends StatelessWidget {
+  const _More(this.text, {required this.open, required this.onTap});
+
+  final String text;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return SelectionContainer.disabled(
+      child: Semantics(
+        button: true,
+        expanded: open,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Row(
+            children: [
+              Text(text, style: Type.figures),
+              const SizedBox(width: 6),
+              Icon(open ? CupertinoIcons.chevron_down : CupertinoIcons.chevron_right, size: 10, color: p.faint),
+            ],
           ),
         ),
       ),

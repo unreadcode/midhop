@@ -29,6 +29,7 @@ type h2conn struct {
 	addr   string
 	client string
 	origin *proc.Origin
+	link   *capture.Link
 	closed chan struct{}
 	once   sync.Once
 }
@@ -114,7 +115,7 @@ func (s *session) serveH2(down, up *tls.Conn, name, addr string, alpn []string) 
 		},
 	}
 	defer tr.CloseIdleConnections()
-	hc := &h2conn{tr: tr, addr: addr, client: s.client, origin: s.origin, closed: make(chan struct{})}
+	hc := &h2conn{tr: tr, addr: addr, client: s.client, origin: s.origin, link: s.link, closed: make(chan struct{})}
 	s.e.h2ln.infos.Store(net.Conn(down), hc)
 	select {
 	case s.e.h2ln.ch <- down:
@@ -122,18 +123,6 @@ func (s *session) serveH2(down, up *tls.Conn, name, addr string, alpn []string) 
 	case <-s.e.h2ln.done:
 		down.Close()
 	}
-}
-
-// noteServer records where a request is sent to.
-func (e *Engine) noteServer(tx *capture.Tx, addr string, c net.Conn) {
-	up := e.Dialer.Route(addr)
-	tx.Edit(func(r *capture.Record) {
-		if up != nil {
-			r.Server, r.Via = "", up.Host
-		} else {
-			r.Server, r.Via = c.RemoteAddr().String(), ""
-		}
-	})
 }
 
 func pseudo(lines ...string) string { return strings.Join(lines, "\r\n") + "\r\n" }
@@ -151,6 +140,7 @@ func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
 	}
 	full := "https://" + r.Host + r.URL.RequestURI()
 	tx := e.begin("http", hc.client, r.Method, full).From(hc.origin)
+	tx.Edit(func(rec *capture.Record) { rec.Link = hc.link })
 	hit := e.match(r.Method, full)
 	noteRules(tx, hit)
 	out := r.Clone(r.Context())
@@ -247,7 +237,7 @@ func (e *Engine) handleH2(w http.ResponseWriter, r *http.Request) {
 		addr = net.JoinHostPort(out.URL.Hostname(), out.URL.Scheme) // only the host matters
 	}
 	out = out.WithContext(httptrace.WithClientTrace(out.Context(), &httptrace.ClientTrace{
-		GotConn: func(c httptrace.GotConnInfo) { e.noteServer(tx, addr, c.Conn) },
+		GotConn: func(c httptrace.GotConnInfo) { e.noteServer(tx, hc.link, addr, c.Conn) },
 	}))
 	resp, err := tr.RoundTrip(out)
 	if err != nil {

@@ -1,0 +1,80 @@
+package engine
+
+import (
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/hex"
+	"net"
+	"slices"
+	"strings"
+	"time"
+
+	"shunt/internal/capture"
+)
+
+const maxCertNames = 100 // some certificates are for thousands of hosts
+
+func (e *Engine) newLink(c net.Conn) *capture.Link {
+	return &capture.Link{ID: e.links.Add(1), At: time.Now(), Local: c.LocalAddr().String()}
+}
+
+// greeted adds what the client offers to the link of its connection.
+func greeted(l *capture.Link, h *tls.ClientHelloInfo) *capture.Link {
+	to := *l
+	to.TLS = &capture.TLS{SNI: h.ServerName, ALPN: slices.Clone(h.SupportedProtos)}
+	for _, id := range h.CipherSuites {
+		// Browsers mix in values without a meaning, so that servers get used
+		// to unknown ones (RFC 8701).
+		if id&0x0f0f != 0x0a0a || id>>8 != id&0xff {
+			to.TLS.Ciphers = append(to.TLS.Ciphers, tls.CipherSuiteName(id))
+		}
+	}
+	return &to
+}
+
+// noteServer records where a request is sent to, and on which connection.
+func (e *Engine) noteServer(tx *capture.Tx, l *capture.Link, addr string, c net.Conn) {
+	up := e.Dialer.Route(addr)
+	to := *l
+	to.Out = c.LocalAddr().String()
+	if t, ok := c.(*tls.Conn); ok {
+		st, both := t.ConnectionState(), capture.TLS{}
+		if l.TLS != nil {
+			both = *l.TLS
+		}
+		both.Version, both.Cipher, both.Proto = tls.VersionName(st.Version), tls.CipherSuiteName(st.CipherSuite), st.NegotiatedProtocol
+		if len(st.PeerCertificates) > 0 {
+			both.Cert = describe(st.PeerCertificates[0])
+		}
+		to.TLS = &both
+	}
+	tx.Edit(func(r *capture.Record) {
+		r.Link = &to
+		if up != nil {
+			r.Server, r.Via = "", up.Host
+		} else {
+			r.Server, r.Via = c.RemoteAddr().String(), ""
+		}
+	})
+}
+
+func describe(c *x509.Certificate) *capture.Cert {
+	name := func(n pkix.Name) capture.CertName {
+		text := func(parts []string) string { return strings.Join(parts, ", ") }
+		return capture.CertName{Common: n.CommonName, Country: text(n.Country), State: text(n.Province),
+			Locality: text(n.Locality), Org: text(n.Organization), Unit: text(n.OrganizationalUnit)}
+	}
+	sum := sha256.Sum256(c.Raw)
+	d := &capture.Cert{Subject: name(c.Subject), Issuer: name(c.Issuer), Names: slices.Clone(c.DNSNames),
+		NotBefore: c.NotBefore, NotAfter: c.NotAfter, Serial: c.SerialNumber.Text(16),
+		Algorithm: c.SignatureAlgorithm.String(), SHA256: hex.EncodeToString(sum[:])}
+	for _, ip := range c.IPAddresses {
+		d.Names = append(d.Names, ip.String())
+	}
+	if len(d.Names) > maxCertNames {
+		d.Names = d.Names[:maxCertNames]
+	}
+	return d
+}

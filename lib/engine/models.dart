@@ -271,7 +271,8 @@ class Detail {
       sentTo = j['sent_to'] as String? ?? '',
       note = j['note'] as String? ?? '',
       held = j['held'] as String? ?? '',
-      start = DateTime.tryParse(j['start'] as String? ?? '')?.toLocal();
+      start = DateTime.tryParse(j['start'] as String? ?? '')?.toLocal(),
+      link = j['link'] == null ? null : Link.fromJson(j['link'] as Map<String, dynamic>);
 
   final int id;
   final String kind;
@@ -309,6 +310,76 @@ class Detail {
   /// "request" or "response" while it waits at a breakpoint, or empty.
   final String held;
   final DateTime? start;
+  final Link? link;
+}
+
+/// The connection that a request came on, and the one it went out on.
+class Link {
+  Link.fromJson(Map<String, dynamic> j)
+    : id = j['id'] as int,
+      at = DateTime.tryParse(j['at'] as String? ?? '')?.toLocal(),
+      local = j['local'] as String? ?? '',
+      out = j['out'] as String? ?? '',
+      tls = j['tls'] == null ? null : Tls.fromJson(j['tls'] as Map<String, dynamic>);
+
+  final int id;
+  final DateTime? at;
+
+  /// Where the client connected to, and this end of the way to the server.
+  final String local, out;
+  final Tls? tls;
+}
+
+class Tls {
+  Tls.fromJson(Map<String, dynamic> j)
+    : sni = j['sni'] as String? ?? '',
+      alpn = (j['alpn'] as List? ?? const []).cast<String>(),
+      ciphers = (j['ciphers'] as List? ?? const []).cast<String>(),
+      clientVersion = j['client_version'] as String? ?? '',
+      clientCipher = j['client_cipher'] as String? ?? '',
+      version = j['version'] as String? ?? '',
+      cipher = j['cipher'] as String? ?? '',
+      proto = j['proto'] as String? ?? '',
+      cert = j['cert'] == null ? null : Cert.fromJson(j['cert'] as Map<String, dynamic>);
+
+  /// What the client offered.
+  final String sni;
+  final List<String> alpn, ciphers;
+
+  /// Agreed on with the client, and with the server.
+  final String clientVersion, clientCipher;
+  final String version, cipher, proto;
+  final Cert? cert;
+}
+
+/// The certificate of the server.
+class Cert {
+  Cert.fromJson(Map<String, dynamic> j)
+    : subject = CertName.fromJson(j['subject'] as Map<String, dynamic>),
+      issuer = CertName.fromJson(j['issuer'] as Map<String, dynamic>),
+      names = (j['names'] as List? ?? const []).cast<String>(),
+      from = DateTime.tryParse(j['not_before'] as String? ?? '')?.toLocal(),
+      until = DateTime.tryParse(j['not_after'] as String? ?? '')?.toLocal(),
+      serial = j['serial'] as String? ?? '',
+      algorithm = j['algorithm'] as String? ?? '',
+      sha256 = j['sha256'] as String? ?? '';
+
+  final CertName subject, issuer;
+  final List<String> names;
+  final DateTime? from, until;
+  final String serial, algorithm, sha256;
+}
+
+class CertName {
+  CertName.fromJson(Map<String, dynamic> j)
+    : common = j['cn'] as String? ?? '',
+      country = j['c'] as String? ?? '',
+      state = j['st'] as String? ?? '',
+      locality = j['l'] as String? ?? '',
+      org = j['o'] as String? ?? '',
+      unit = j['ou'] as String? ?? '';
+
+  final String common, country, state, locality, org, unit;
 }
 
 class EngineStatus {

@@ -44,6 +44,19 @@ void main() {
     expect(line('inner'), findsOneWidget);
   });
 
+  testWidgets('lines of bytes are as long as there is room', (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    for (final (width, second) in [(290.0, '0004'), (700.0, '0010')]) {
+      tester.view.physicalSize = Size(width, 400);
+      await show(tester, '\u0000${'x' * 99}');
+      await tester.pumpAndSettle();
+      expect(find.text('0000'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expect(find.text(second), findsOneWidget, reason: '$width');
+    }
+  });
+
   testWidgets('a search goes to matches far away and into folded parts', (tester) async {
     await show(
       tester,
