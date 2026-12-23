@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'code_layout.dart';
 import 'graphql.dart';
 
 String formatSize(int bytes) {
@@ -206,26 +207,27 @@ String? indentJson(String text) {
   return out.toString();
 }
 
-enum JsonPart { name, text, value, mark }
+/// What a piece of code is, for its colour.
+enum CodePart { name, text, value, mark, word }
 
 final _jsonToken = RegExp(r'"(?:[^"\\]|\\.)*"|-?\d[\d.eE+-]*|\b(?:true|false|null)\b');
 
 /// Splits one line of indented JSON for colouring.
-List<(JsonPart, String)> jsonParts(String line) {
-  final out = <(JsonPart, String)>[];
+List<(CodePart, String)> jsonParts(String line) {
+  final out = <(CodePart, String)>[];
   var at = 0;
   for (final m in _jsonToken.allMatches(line)) {
-    if (m.start > at) out.add((JsonPart.mark, line.substring(at, m.start)));
+    if (m.start > at) out.add((CodePart.mark, line.substring(at, m.start)));
     final token = m[0]!;
     final part = !token.startsWith('"')
-        ? JsonPart.value
+        ? CodePart.value
         : line.startsWith(':', m.end)
-        ? JsonPart.name
-        : JsonPart.text;
+        ? CodePart.name
+        : CodePart.text;
     out.add((part, token));
     at = m.end;
   }
-  if (at < line.length) out.add((JsonPart.mark, line.substring(at)));
+  if (at < line.length) out.add((CodePart.mark, line.substring(at)));
   return out;
 }
 
@@ -309,7 +311,8 @@ class Lines {
   Lines._(this.text, this._starts, this._ends, this.folds, this.columns);
 
   /// [json] must come from [indentJson] or [readGraphQL]; its lines can be folded.
-  factory Lines(String text, {bool json = false}) {
+  /// Those between [brackets] can be, too.
+  factory Lines(String text, {bool json = false, List<(int, int)> brackets = const []}) {
     const longest = 1000;
     final starts = <int>[], ends = <int>[], folds = <int, int>{}, open = <int>[];
     var columns = 0;
@@ -342,7 +345,12 @@ class Lines {
       }
       at = next;
     }
-    return Lines._(text, Int32List.fromList(starts), Int32List.fromList(ends), folds, columns);
+    final lines = Lines._(text, Int32List.fromList(starts), Int32List.fromList(ends), folds, columns);
+    for (final (from, to) in brackets) {
+      final first = lines.at(from), last = lines.at(to);
+      if (last > max(first, folds[first] ?? 0)) folds[first] = last;
+    }
+    return lines;
   }
 
   final String text;
@@ -382,25 +390,41 @@ List<int> findAll(String text, String query, {int most = 10000}) => query.isEmpt
     ? const []
     : [for (final m in RegExp(RegExp.escape(query), caseSensitive: false).allMatches(text).take(most)) m.start];
 
-/// A body as text, and indented if it is JSON. [shown] is JSON to show for a
+/// A body as text, and laid out if it is JSON or, by its [contentType], code or
+/// markup. [shown] is JSON to show for a
 /// body that is not text.
 class TextBody {
   /// Only a [request] is looked at for a GraphQL query.
-  TextBody(Uint8List bytes, {String? shown, bool request = false})
+  TextBody(Uint8List bytes, {String? shown, bool request = false, String contentType = ''})
     : plain = Lines(utf8.decode(bytes, allowMalformed: true)) {
     if (shown != null) {
-      if (indentJson(shown) case final text?) json = Lines(text, json: true);
+      if (indentJson(shown) case final text?) pretty = Lines(text, json: true);
       return;
     }
     final start = plain.text.trimLeft();
-    if (!start.startsWith('{') && !start.startsWith('[')) return;
-    if (indentJson(plain.text) case final text?) json = Lines(text, json: true);
-    if (!request || json == null) return;
+    if (start.startsWith('{') || start.startsWith('[')) {
+      if (indentJson(plain.text) case final text?) pretty = Lines(text, json: true);
+    }
+    if (pretty == null) {
+      if (syntaxOf(contentType) case final syntax?) code = layOut(plain.text, syntax);
+      if (code case final code?) pretty = Lines(code.text, brackets: code.brackets);
+      return;
+    }
+    if (!request) return;
     if (readGraphQL(plain.text) case final text?) query = Lines(text, json: true);
   }
 
   final Lines plain;
-  Lines? json, query;
+
+  /// The colours of [pretty], unless it is JSON.
+  CodeText? code;
+  Lines? pretty, query;
+
+  /// Line [i] of [pretty] in coloured parts.
+  List<(CodePart?, String)> parts(int i) => switch (code) {
+    null => jsonParts(pretty![i]),
+    final code => code.parts(pretty!.start(i), pretty!.start(i) + pretty![i].length),
+  };
 }
 
 /// How much of a body the app loads: once it is complete, while it still

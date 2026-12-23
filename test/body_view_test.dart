@@ -82,6 +82,19 @@ void main() {
     expect(find.text('GraphQL'), findsNothing);
   });
 
+  testWidgets('a page is laid out, and can be read as it was sent', (tester) async {
+    const page = '<div><p>One</p><script>if(a){b()}</script></div>';
+    await showBytes(tester, utf8.encode(page), header: 'HTTP/1.1 200 OK\nContent-Type: text/html; charset=utf-8\n');
+    expect(line('    if (a) {'), findsOneWidget);
+    await tester.tap(find.byIcon(CupertinoIcons.chevron_down).at(1));
+    await tester.pump();
+    expect(line('    if (a) {'), findsNothing);
+    expect(line('  <script> … </script>'), findsOneWidget);
+    await tester.tap(find.text('Text'));
+    await tester.pumpAndSettle();
+    expect(line(page), findsOneWidget);
+  });
+
   testWidgets('messages of gRPC show their fields, and the bytes stay at hand', (tester) async {
     const header = 'HTTP/2.0 200\ncontent-type: application/grpc\n';
     await showBytes(tester, Uint8List.fromList([0, 0, 0, 0, 4, 0x12, 2, 104, 105]), header: header);

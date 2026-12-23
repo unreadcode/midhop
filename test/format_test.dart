@@ -24,21 +24,21 @@ void main() {
     expect(
       [
         for (final (kind, text) in parts)
-          if (kind == JsonPart.name) text,
+          if (kind == CodePart.name) text,
       ],
       [r'"a\"b"'],
     );
     expect(
       [
         for (final (kind, text) in parts)
-          if (kind == JsonPart.text) text,
+          if (kind == CodePart.text) text,
       ],
       ['"x: y"', '"c"'],
     );
     expect(
       [
         for (final (kind, text) in parts)
-          if (kind == JsonPart.value) text,
+          if (kind == CodePart.value) text,
       ],
       ['-1.5e3', 'true'],
     );

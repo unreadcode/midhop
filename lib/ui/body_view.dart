@@ -154,7 +154,7 @@ class _BodyViewState extends State<BodyView> {
       _body = null;
     } else if (bytes.length < (_message && !(widget.protos?.schema.isEmpty ?? true) ? 20000 : 200000)) {
       // Finding the types that fit takes one try for each.
-      _show(_message ? _named(_protobuf(_question)) : _text((bytes, _request)));
+      _show(_message ? _named(_protobuf(_question)) : _text((bytes, _request, _contentType)));
     } else {
       _reading = bytes;
       unawaited(_readAside(bytes));
@@ -173,7 +173,7 @@ class _BodyViewState extends State<BodyView> {
 
   bool get _request => !widget.response && !widget.raw;
 
-  static TextBody _text((Uint8List, bool) q) => TextBody(q.$1, request: q.$2);
+  static TextBody _text((Uint8List, bool, String) q) => TextBody(q.$1, request: q.$2, contentType: q.$3);
 
   static (TextBody, List<String>) _protobuf(_Question q) {
     final (contentType, encoding, bytes, schema, type, known) = q;
@@ -196,7 +196,7 @@ class _BodyViewState extends State<BodyView> {
   Future<void> _readAside(Uint8List bytes) async {
     final (body, types) = _message
         ? await compute(_protobuf, _question)
-        : (await compute(_text, (bytes, _request)), const <String>[]);
+        : (await compute(_text, (bytes, _request, _contentType)), const <String>[]);
     if (!mounted || _reading != bytes) return;
     setState(() {
       _reading = null;
@@ -228,7 +228,7 @@ class _BodyViewState extends State<BodyView> {
 
   Lines? get _lines => switch (_mode) {
     _Mode.query => _body?.query,
-    _Mode.formatted => _body?.json,
+    _Mode.formatted => _body?.pretty,
     _ => _body?.plain,
   };
 
@@ -321,7 +321,7 @@ class _BodyViewState extends State<BodyView> {
       ? const [_Mode.text, _Mode.hex]
       : [
           if (_body?.query != null) _Mode.query,
-          if (_body?.json != null || _form != null || (_image && widget.data.encoding.isEmpty)) _Mode.formatted,
+          if (_body?.pretty != null || _form != null || (_image && widget.data.encoding.isEmpty)) _Mode.formatted,
           if (!_binary) _Mode.text,
           _Mode.hex,
         ];
@@ -330,7 +330,7 @@ class _BodyViewState extends State<BodyView> {
     return switch (_mode) {
       _Mode.formatted when _form != null => [for (final f in _form!) '${f.name}: ${f.file ?? f.value}'].join('\n'),
       _Mode.query => _body?.query?.text ?? '',
-      _Mode.formatted => _body?.json?.text ?? '',
+      _Mode.formatted => _body?.pretty?.text ?? '',
       _Mode.text => _body?.plain.text ?? '',
       _Mode.hex => [for (var i = 0; i * 16 < _hexBytes.length; i++) hexLine(_hexBytes, i)].join('\n'),
     };
@@ -353,8 +353,8 @@ class _BodyViewState extends State<BodyView> {
               TextSpan(
                 children: [
                   ..._marked(p, i, [
-                    for (final (part, text) in mode == _Mode.query ? graphqlParts(text) : jsonParts(text))
-                      (part == null ? null : _jsonColor(p, part), text),
+                    for (final (part, text) in mode == _Mode.query ? graphqlParts(text) : _body!.parts(i))
+                      (part == null ? null : _codeColor(p, part), text),
                   ]),
                   if (folded)
                     TextSpan(
@@ -474,16 +474,17 @@ class _BodyViewState extends State<BodyView> {
     if (formatOf(_contentType.split(';').first.trim().toLowerCase()) != 'json' || !lines.isWhole(i)) {
       return [(null, text)];
     }
-    return [for (final (part, text) in jsonParts(text)) (_jsonColor(p, part), text)];
+    return [for (final (part, text) in jsonParts(text)) (_codeColor(p, part), text)];
   }
 
   int get _headerEnd => widget.header.replaceAll('\r\n', '\n').trimRight().length;
 
-  Color _jsonColor(Palette p, JsonPart part) => switch (part) {
-    JsonPart.name => p.codeName,
-    JsonPart.text => p.codeText,
-    JsonPart.value => p.codeValue,
-    JsonPart.mark => p.faint,
+  Color _codeColor(Palette p, CodePart part) => switch (part) {
+    CodePart.name => p.codeName,
+    CodePart.text => p.codeText,
+    CodePart.value => p.codeValue,
+    CodePart.mark => p.faint,
+    CodePart.word => p.methods['GET']!.$2,
   };
 
   /// The parts of line [i] with everything the search found in it marked.
@@ -779,7 +780,7 @@ class _BodyViewState extends State<BodyView> {
             icon: Icon(CupertinoIcons.arrow_turn_down_left, size: 15, color: widget.wrap.value ? p.accent : p.faint),
             onPressed: () => widget.wrap.value = !widget.wrap.value,
           ),
-        if (mode != _Mode.formatted || _body?.json != null || _form != null) CopyButton(_shown),
+        if (mode != _Mode.formatted || _body?.pretty != null || _form != null) CopyButton(_shown),
         if (widget.onSave != null)
           IconButton(
             tooltip: t.saveAs,
@@ -801,7 +802,7 @@ class _BodyViewState extends State<BodyView> {
               ? FieldTable([
                   for (final f in _form!) (f.name, f.file == null ? f.value : t.fileField(f.file!, formatSize(f.size))),
                 ])
-              : mode == _Mode.formatted && _body?.json == null
+              : mode == _Mode.formatted && _body?.pretty == null
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(12),

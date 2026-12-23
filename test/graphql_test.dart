@@ -65,8 +65,8 @@ fragment F on User {
     ]) {
       expect(graphqlParts(line).map((p) => p.$2).join(), line);
     }
-    expect(graphqlParts(r'query A($b: C)').first, (JsonPart.name, 'query'));
-    expect(graphqlParts('"id": 1').first, (JsonPart.name, '"id"'));
+    expect(graphqlParts(r'query A($b: C)').first, (CodePart.word, 'query'));
+    expect(graphqlParts('"id": 1').first, (CodePart.name, '"id"'));
     expect(graphqlParts('  user').last, (null, 'user'));
   });
 }

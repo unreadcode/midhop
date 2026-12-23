@@ -121,8 +121,8 @@ const _values = {'true', 'false', 'null'};
 
 /// Splits one line of [readGraphQL] for colouring. The names of fields have no
 /// part.
-List<(JsonPart?, String)> graphqlParts(String line) {
-  final out = <(JsonPart?, String)>[];
+List<(CodePart?, String)> graphqlParts(String line) {
+  final out = <(CodePart?, String)>[];
   var at = 0;
   for (final m in _token.allMatches(line)) {
     if (m.start > at) out.add((null, line.substring(at, m.start)));
@@ -130,13 +130,13 @@ List<(JsonPart?, String)> graphqlParts(String line) {
     at = m.end;
     out.add((
       switch (token[0]) {
-        '"' => line.startsWith(':', at) ? JsonPart.name : JsonPart.text,
-        '#' => JsonPart.mark,
-        r'$' when token.length > 1 => JsonPart.value,
-        _ when _keywords.contains(token) && !line.startsWith(':', at) => JsonPart.name,
-        _ when _values.contains(token) || RegExp(r'^-?\d').hasMatch(token) => JsonPart.value,
+        '"' => line.startsWith(':', at) ? CodePart.name : CodePart.text,
+        '#' => CodePart.mark,
+        r'$' when token.length > 1 => CodePart.value,
+        _ when _keywords.contains(token) && !line.startsWith(':', at) => CodePart.word,
+        _ when _values.contains(token) || RegExp(r'^-?\d').hasMatch(token) => CodePart.value,
         _ when RegExp(r'^\w').hasMatch(token) => null,
-        _ => JsonPart.mark,
+        _ => CodePart.mark,
       },
       token,
     ));

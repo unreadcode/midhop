@@ -319,6 +319,11 @@ CLI 目前仍直接读取会话文件，后续改走同一接口；引擎未运�
 - **状态不能只靠颜色表达：** 列表和详情始终写出状态码；没有状态码的失败用感叹号图标。gRPC 调用失败时 HTTP 仍是 200，所以按 `grpc-status` 判断：列表显示感叹号，详情写出状态名和服务器的说明，“出错”过滤也包含它。gRPC-Web 的状态在 Body 里，只在内容中显示，不算入出错。
 - 不用模糊、阴影和列表动画，以满足 C2 的帧时间要求。
 - **内容查看：** 最多载入 16 MB；响应未结束时只载入前 1 MB，避免反复读取。超过 200 KB 在后台 isolate 里解析。JSON 可折叠，可查找并跳到任意一处匹配。
+- **代码排版：** HTML、XML（含 SVG）、CSS、JS 按 `Content-Type` 排版并着色，标签和大括号可折叠，页面里的脚本、样式和 JSON 一起排。自己实现，不加依赖，见 `lib/engine/code_layout.dart`。
+  - **只加减空白，不改内容。** 脚本里有意义的换行保留。原样的内容在“文本”里。
+  - 已经分好行的 JS 和 CSS 保持作者的写法，只着色；平均每行超过 100 个字符才算压缩过。HTML 和 XML 总是重新排。
+  - 不完整或写错的代码也能显示。超过 500 万字符，或标签嵌套超过 300 层时只显示原文。
+  - 改动后可以用真实文件核对：`LAYOUT_IN=<目录> LAYOUT_OUT=<目录> flutter test test/code_layout_test.dart`，再比较排版前后的语法树。
 - **Protobuf 与 gRPC：** 不需要 `.proto` 文件，按编码规则还原成 JSON 样式，字段用编号表示，可折叠、查找。gRPC、gRPC-Web、Connect 按消息拆开，支持 gzip 与 deflate 压缩的消息（解开后最多 16 MB）。编码本身不带类型，所以文字、嵌套消息、字节串以及整数和浮点数是推测的，有疑问时看十六进制。实现见 `lib/engine/protobuf.dart`。
 - **GraphQL 与 JSON-RPC：** 所有请求都发到同一个地址，所以列表在地址后面写出操作名，如 `mutation Login`、`tools/call`。没有名称的 GraphQL 查询写它要的字段（`query { user posts }`），一次发多个时逐个列出。地址放不下时先缩短地址。
   - 操作名由引擎的写盘协程从请求内容的前 64 KB（GET 则从地址）读出，存在记录的 `op` 里，不在转发路径上。可以按“操作名”过滤，写不写 `mutation` 都能匹配；“概要”也包括它。实现见 `engine/internal/capture/operation.go`。
@@ -410,6 +415,7 @@ gh attestation verify <下载的文件> -R <用户>/<仓库>
 - 退出时保留请求（已完成）
 - 看懂令牌和 Cookie（已完成）
 - 看懂 GraphQL 与 JSON-RPC（已完成）
+- HTML、XML、CSS、JS 排版与着色（已完成）
 - 可选：只读 MCP（默认关闭、敏感 Header 默认脱敏）；各家大模型的专用解析视图
 
 ## 6. Sprint 0
