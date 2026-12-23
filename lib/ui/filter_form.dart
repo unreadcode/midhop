@@ -493,6 +493,7 @@ String _fieldName(AppLocalizations t, FilterField f) => switch (f) {
   FilterField.url => t.address,
   FilterField.host => t.fieldHost,
   FilterField.path => t.fieldPath,
+  FilterField.operation => t.fieldOperation,
   FilterField.method => t.method,
   FilterField.status => t.fieldStatus,
   FilterField.app => t.fieldApp,

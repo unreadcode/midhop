@@ -11,6 +11,7 @@ class Summary {
       kind = j['kind'] as String,
       method = j['method'] as String? ?? '',
       url = j['url'] as String,
+      op = j['op'] as String? ?? '',
       changed = j['changed'] as bool? ?? false,
       marked = j['marked'] as bool? ?? false,
       status = j['status'] as int? ?? 0,
@@ -30,6 +31,9 @@ class Summary {
   final String kind;
   final String method;
   final String url;
+
+  /// What a GraphQL or JSON-RPC request asks for, or empty.
+  final String op;
   final int status;
 
   /// The status of a gRPC call that failed, for which HTTP has 200, or 0.
@@ -59,7 +63,7 @@ class Summary {
 
   late final _all = (
     (id, kind, method, url, status, type, size, firstByte, duration, done),
-    (error, app, changed, marked, held, server, via, grpc),
+    (error, app, changed, marked, held, server, via, grpc, op),
   );
 
   @override
@@ -316,6 +320,7 @@ class Detail {
       kind = j['kind'] as String,
       method = j['method'] as String? ?? '',
       url = j['url'] as String,
+      op = j['op'] as String? ?? '',
       app = j['app'] as String? ?? '',
       appPath = j['app_path'] as String? ?? '',
       proto = j['proto'] as String? ?? '',
@@ -344,6 +349,7 @@ class Detail {
   final String kind;
   final String method;
   final String url;
+  final String op;
   final String app;
   final String appPath;
   final String proto;

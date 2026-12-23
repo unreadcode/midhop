@@ -7,6 +7,7 @@ enum FilterField {
   url('url'),
   host('host'),
   path('path'),
+  operation('operation'),
   method('method'),
   status('status', Kind.number),
   app('app'),

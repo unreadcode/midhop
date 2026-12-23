@@ -210,6 +210,7 @@
   "fieldSummary": "概要",
   "fieldHost": "域名",
   "fieldPath": "路径",
+  "fieldOperation": "操作名",
   "fieldStatus": "状态码",
   "fieldApp": "应用程序",
   "fieldType": "响应类型",

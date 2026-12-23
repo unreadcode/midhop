@@ -71,6 +71,19 @@ void main() {
     });
   }
 
+  testWidgets('a row names what a GraphQL request asks for', (tester) async {
+    final s = FakeSession([
+      record(1, 200, method: 'POST', op: 'mutation Login', url: 'https://api.example.com/graphql'),
+      record(2, 200, op: 'query ${'Long' * 40}'),
+    ]);
+    for (final width in [1280.0, 620.0]) {
+      await pump(tester, s, const Locale('en'), Brightness.light, Size(width, 480));
+      expect(tester.takeException(), isNull);
+      expect(find.text('mutation Login'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('graphql, mutation Login')), findsOneWidget);
+    }
+  });
+
   testWidgets('arrow keys move the selection', (tester) async {
     final s = FakeSession([for (var i = 1; i <= 100; i++) record(i, 200)]);
     await pump(tester, s, const Locale('en'), Brightness.light, const Size(1280, 700));

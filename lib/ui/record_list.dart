@@ -571,6 +571,25 @@ class _RowState extends State<_Row> {
       padding: const EdgeInsets.only(left: 4),
       child: Icon(icon, size: 12, color: selected ? p.onSelection : p.faint),
     );
+    final address = Text.rich(
+      TextSpan(
+        style: TextStyle(color: selected ? p.onSelection : p.ink),
+        children: [
+          TextSpan(
+            text: r.url.substring(0, r.url.indexOf('://') + (r.url.contains('://') ? 3 : 1)),
+            style: TextStyle(color: faint.color),
+          ),
+          TextSpan(text: host + (query < 0 ? path : path.substring(0, query))),
+          if (query >= 0)
+            TextSpan(
+              text: path.substring(query),
+              style: TextStyle(color: faint.color),
+            ),
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
     return Semantics(
       selected: selected,
       button: true,
@@ -581,6 +600,7 @@ class _RowState extends State<_Row> {
         r.method,
         if (failed) t.failed else if (r.grpc > 0) 'gRPC ${grpcName(r.grpc)}' else if (r.status > 0) '${r.status}',
         r.url,
+        r.op,
         r.app,
         if (!event) ...[formatSize(r.size), time],
         if (r.changed) t.stateChanged,
@@ -648,25 +668,9 @@ class _RowState extends State<_Row> {
                     ),
                   ),
                   Expanded(
-                    child: Text.rich(
-                      TextSpan(
-                        style: TextStyle(color: selected ? p.onSelection : p.ink),
-                        children: [
-                          TextSpan(
-                            text: r.url.substring(0, r.url.indexOf('://') + (r.url.contains('://') ? 3 : 1)),
-                            style: TextStyle(color: faint.color),
-                          ),
-                          TextSpan(text: host + (query < 0 ? path : path.substring(0, query))),
-                          if (query >= 0)
-                            TextSpan(
-                              text: path.substring(query),
-                              style: TextStyle(color: faint.color),
-                            ),
-                        ],
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    child: r.op.isEmpty
+                        ? address
+                        : _Asked(r.op, address: address, color: selected ? p.onSelection : p.ink),
                   ),
                   if (r.held) sign(CupertinoIcons.pause_circle_fill),
                   if (r.changed) sign(CupertinoIcons.slider_horizontal_3),
@@ -702,6 +706,35 @@ class _RowState extends State<_Row> {
       ),
     );
   }
+}
+
+/// The address and what was asked for there. The latter tells requests apart, so
+/// it gets the room first, but not all of it.
+class _Asked extends StatelessWidget {
+  const _Asked(this.op, {required this.address, required this.color});
+
+  final String op;
+  final Widget address;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (_, box) => Row(
+      children: [
+        Flexible(child: address),
+        const SizedBox(width: 10),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: box.maxWidth * 0.6),
+          child: Text(
+            op,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Type.strong.copyWith(color: color),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _Empty extends StatelessWidget {

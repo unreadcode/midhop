@@ -11,9 +11,10 @@ import (
 
 // Condition is one line of the filter form.
 //
-// Fields that are texts: "summary" (the method, the address or the status),
-// "url", "host", "path", "method", "app", "type", "proto", and those that are
-// read from disk: "req_header", "resp_header", "req_body", "resp_body" and
+// Fields that are texts: "summary" (the method, the address, the
+// operation or the status), "url", "host", "path", "operation" (of GraphQL or
+// JSON-RPC, with or without its kind), "method", "app", "type", "proto", and
+// those that are read from disk: "req_header", "resp_header", "req_body", "resp_body" and
 // "content", which is all four. Their operators are "contains", "is",
 // "starts", "ends", "like" (with * and ?, for the whole text) and "matches"
 // (a regular expression). Headers are compared line by line.
@@ -131,8 +132,15 @@ func (c Condition) compile() (func(*Summary, bool) bool, error) {
 		// "get https://example.com" is one text, too.
 		joined := c.Op == "contains" && strings.Contains(c.Value, " ")
 		return func(s *Summary, _ bool) bool {
-			return f(s.URL) || f(s.Method) || s.Status > 0 && f(strconv.Itoa(s.Status)) ||
+			return f(s.URL) || f(s.Method) || s.Op != "" && f(s.Op) || s.Status > 0 && f(strconv.Itoa(s.Status)) ||
 				joined && f(s.Method+" "+s.URL+" "+strconv.Itoa(s.Status))
+		}, nil
+	}
+	if c.Field == "operation" {
+		// "Login" is all of "mutation Login", too.
+		return func(s *Summary, _ bool) bool {
+			_, name, _ := strings.Cut(s.Op, " ")
+			return f(s.Op) || name != "" && f(name)
 		}, nil
 	}
 	get := texts[c.Field]

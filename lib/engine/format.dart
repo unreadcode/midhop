@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'graphql.dart';
+
 String formatSize(int bytes) {
   if (bytes < 1000) return '$bytes B';
   var v = bytes / 1000;
@@ -306,7 +308,7 @@ String hexLine(Uint8List b, int line) {
 class Lines {
   Lines._(this.text, this._starts, this._ends, this.folds, this.columns);
 
-  /// [json] must come from [indentJson]; its lines can be folded.
+  /// [json] must come from [indentJson] or [readGraphQL]; its lines can be folded.
   factory Lines(String text, {bool json = false}) {
     const longest = 1000;
     final starts = <int>[], ends = <int>[], folds = <int, int>{}, open = <int>[];
@@ -383,7 +385,9 @@ List<int> findAll(String text, String query, {int most = 10000}) => query.isEmpt
 /// A body as text, and indented if it is JSON. [shown] is JSON to show for a
 /// body that is not text.
 class TextBody {
-  TextBody(Uint8List bytes, {String? shown}) : plain = Lines(utf8.decode(bytes, allowMalformed: true)) {
+  /// Only a [request] is looked at for a GraphQL query.
+  TextBody(Uint8List bytes, {String? shown, bool request = false})
+    : plain = Lines(utf8.decode(bytes, allowMalformed: true)) {
     if (shown != null) {
       if (indentJson(shown) case final text?) json = Lines(text, json: true);
       return;
@@ -391,10 +395,12 @@ class TextBody {
     final start = plain.text.trimLeft();
     if (!start.startsWith('{') && !start.startsWith('[')) return;
     if (indentJson(plain.text) case final text?) json = Lines(text, json: true);
+    if (!request || json == null) return;
+    if (readGraphQL(plain.text) case final text?) query = Lines(text, json: true);
   }
 
   final Lines plain;
-  Lines? json;
+  Lines? json, query;
 }
 
 /// How much of a body the app loads: once it is complete, while it still

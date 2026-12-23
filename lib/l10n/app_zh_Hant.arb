@@ -210,6 +210,7 @@
   "fieldSummary": "概要",
   "fieldHost": "網域",
   "fieldPath": "路徑",
+  "fieldOperation": "操作名稱",
   "fieldStatus": "狀態碼",
   "fieldApp": "應用程式",
   "fieldType": "回應類型",

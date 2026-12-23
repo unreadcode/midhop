@@ -23,6 +23,7 @@ type Summary struct {
 	Kind      string `json:"kind"`
 	Method    string `json:"method,omitempty"`
 	URL       string `json:"url"`
+	Op        string `json:"op,omitempty"` // of GraphQL or JSON-RPC
 	Proto     string `json:"proto,omitempty"`
 	Status    int    `json:"status,omitempty"`
 	GRPC      int    `json:"grpc,omitempty"` // the status of a gRPC call that failed
@@ -94,7 +95,7 @@ func (t *Tx) summary() Summary {
 func (r *Record) summary(done bool) Summary {
 	typ, _, _ := strings.Cut(HeaderValue(r.RespHeader, "Content-Type"), ";")
 	return Summary{
-		ID: r.ID, Start: r.Start.UnixMilli(), Kind: r.Kind, Method: r.Method, URL: r.URL, Proto: r.Proto,
+		ID: r.ID, Start: r.Start.UnixMilli(), Kind: r.Kind, Method: r.Method, URL: r.URL, Op: r.Op, Proto: r.Proto,
 		Status: r.Status, Type: strings.ToLower(strings.TrimSpace(typ)), ReqSize: r.Req.Size, RespSize: r.Resp.Size,
 		FirstByte: r.FirstByte, Duration: r.Duration, Done: done, Error: r.Error,
 		App: r.App, appPath: r.AppPath, Changed: len(r.Rules) > 0, Held: r.Held != "",
@@ -122,7 +123,7 @@ func (s *Summary) failed() bool { return s.Error != "" || s.Status >= 400 || s.G
 // pack makes the summary independent of the record, whose strings may be parts
 // of a whole header, and shares what many summaries have in common.
 func (s Summary) pack() Summary {
-	for _, p := range []*string{&s.Kind, &s.Method, &s.Proto, &s.Type, &s.App, &s.appPath, &s.Server} {
+	for _, p := range []*string{&s.Kind, &s.Method, &s.Proto, &s.Type, &s.App, &s.appPath, &s.Server, &s.Op} {
 		*p = unique.Make(*p).Value()
 	}
 	s.URL, s.Error = strings.Clone(s.URL), strings.Clone(s.Error)

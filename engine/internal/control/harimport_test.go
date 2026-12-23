@@ -74,7 +74,8 @@ func TestImport(t *testing.T) {
 	if b, _ := get(t, srv.URL+"/records/2/request?decode=1"); b != "a+b=%C3%BC" {
 		t.Errorf("%q", b)
 	}
-	if b, _ := get(t, srv.URL+"/records/3/response"); b != "\xff\x00\xfe" || get2(3).FirstByte != 5000 {
+	r = get2(3)
+	if b, _ := get(t, srv.URL+"/records/3/response"); b != "\xff\x00\xfe" || r.FirstByte != 5000 {
 		t.Errorf("%q", b)
 	}
 	if r = get2(4); r.Error != "net::ERR_FAILED" || r.Status != 0 || r.RespHeader != "" || r.Resp.Size != 900 || r.Resp.Truncated != "import" {

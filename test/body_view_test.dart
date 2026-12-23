@@ -25,6 +25,7 @@ Future<void> showBytes(
   Protos? protos,
   String url = '',
   VoidCallback? onProtos,
+  bool response = true,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -39,6 +40,7 @@ Future<void> showBytes(
           protos: protos,
           url: url,
           onProtos: onProtos,
+          response: response,
           running: false,
           wrap: wrap,
         ),
@@ -60,6 +62,24 @@ void main() {
     await tester.tap(find.byIcon(CupertinoIcons.chevron_right));
     await tester.pump();
     expect(line('inner'), findsOneWidget);
+  });
+
+  testWidgets('a GraphQL request shows its query first', (tester) async {
+    final body = utf8.encode(r'{"query":"query A($id: ID!){user(id:$id){name}}","variables":{"id":"7"}}');
+    await showBytes(tester, body, response: false);
+    expect(line(r'query A($id: ID!) {'), findsOneWidget);
+    expect(line('    name'), findsOneWidget);
+    expect(line('"id": "7"'), findsOneWidget);
+    await tester.tap(find.byIcon(CupertinoIcons.chevron_down).at(1));
+    await tester.pump();
+    expect(line('    name'), findsNothing);
+    await tester.tap(find.text('Formatted'));
+    await tester.pumpAndSettle();
+    expect(line('"variables": {'), findsOneWidget);
+    // What came back is not a query, even if it holds one.
+    await tester.pumpWidget(const SizedBox());
+    await showBytes(tester, body);
+    expect(find.text('GraphQL'), findsNothing);
   });
 
   testWidgets('messages of gRPC show their fields, and the bytes stay at hand', (tester) async {

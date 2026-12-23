@@ -677,7 +677,7 @@ func list(args []string) error {
 	fmt.Fprintln(w, "ID\tKIND\tSTATUS\tMETHOD\tPROTO\tREQ\tRESP\tTTFB\tTIME\tURL")
 	for _, r := range rs {
 		fmt.Fprintf(w, "%d\t%s\t%d\t%s\t%s\t%d\t%d\t%.1fms\t%.1fms\t%s\n", r.ID, r.Kind, r.Status, r.Method, r.Proto,
-			r.Req.Size, r.Resp.Size, float64(r.FirstByte)/1000, float64(r.Duration)/1000, r.URL)
+			r.Req.Size, r.Resp.Size, float64(r.FirstByte)/1000, float64(r.Duration)/1000, strings.TrimSpace(r.URL+"  "+r.Op))
 		if r.Error != "" {
 			fmt.Fprintf(w, "\t\t\t\t\t\t\t\t\t  %s\n", r.Error)
 		}

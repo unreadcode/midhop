@@ -320,6 +320,10 @@ CLI 目前仍直接读取会话文件，后续改走同一接口；引擎未运�
 - 不用模糊、阴影和列表动画，以满足 C2 的帧时间要求。
 - **内容查看：** 最多载入 16 MB；响应未结束时只载入前 1 MB，避免反复读取。超过 200 KB 在后台 isolate 里解析。JSON 可折叠，可查找并跳到任意一处匹配。
 - **Protobuf 与 gRPC：** 不需要 `.proto` 文件，按编码规则还原成 JSON 样式，字段用编号表示，可折叠、查找。gRPC、gRPC-Web、Connect 按消息拆开，支持 gzip 与 deflate 压缩的消息（解开后最多 16 MB）。编码本身不带类型，所以文字、嵌套消息、字节串以及整数和浮点数是推测的，有疑问时看十六进制。实现见 `lib/engine/protobuf.dart`。
+- **GraphQL 与 JSON-RPC：** 所有请求都发到同一个地址，所以列表在地址后面写出操作名，如 `mutation Login`、`tools/call`。没有名称的 GraphQL 查询写它要的字段（`query { user posts }`），一次发多个时逐个列出。地址放不下时先缩短地址。
+  - 操作名由引擎的写盘协程从请求内容的前 64 KB（GET 则从地址）读出，存在记录的 `op` 里，不在转发路径上。可以按“操作名”过滤，写不写 `mutation` 都能匹配；“概要”也包括它。实现见 `engine/internal/capture/operation.go`。
+  - 请求内容多一个 GraphQL 视图，显示查询语句和变量，可折叠、查找。压成一行的查询会排好版，本来就分行的保持原样。实现见 `lib/engine/graphql.dart`。
+  - 暂不识别：上传文件用的 multipart 请求、WebSocket 上的订阅。GraphQL 出错时 HTTP 仍是 200，错误在响应内容里，暂不算入出错。
 - **`.proto` 定义：** 在设置里填文件或文件夹，只记路径（存于 `ui.json`），由界面自己解析，不依赖 `protoc`，也不经过引擎。所有文件视为一个整体，不看 `import`；读不懂的文件写明文件和行号，不影响其他文件。
   - 消息类型依次取自：用户为该地址选过的、`Content-Type` 里的 `messageType` / `proto` 参数、地址末尾的“服务/方法”。都没有时列出能完整对上内容的类型供选择，不自动选，因为内容往往能对上不止一个。
   - 与定义对不上的字段按编号显示，不隐藏。没有发送的字段不显示，也不补默认值。`google.protobuf` 的常用类型（时间、时长、Any、Struct、包装类型）已内置。不支持 proto2 的扩展字段名。实现见 `lib/engine/proto_schema.dart`。
@@ -405,6 +409,7 @@ gh attestation verify <下载的文件> -R <用户>/<仓库>
 - 复制为代码（已完成）
 - 退出时保留请求（已完成）
 - 看懂令牌和 Cookie（已完成）
+- 看懂 GraphQL 与 JSON-RPC（已完成）
 - 可选：只读 MCP（默认关闭、敏感 Header 默认脱敏）；各家大模型的专用解析视图
 
 ## 6. Sprint 0

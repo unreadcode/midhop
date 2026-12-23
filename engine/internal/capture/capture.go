@@ -68,6 +68,7 @@ type Record struct {
 	PID        int       `json:"pid,omitempty"`
 	Method     string    `json:"method,omitempty"`
 	URL        string    `json:"url"`
+	Op         string    `json:"op,omitempty"` // what a GraphQL or JSON-RPC request asks for
 	Proto      string    `json:"proto,omitempty"`
 	Server     string    `json:"server,omitempty"` // the address that was connected to, unless Via has it
 	Via        string    `json:"via,omitempty"`    // the upstream proxy, which alone knows the server
@@ -244,6 +245,10 @@ type Tx struct {
 	// written by the writer goroutine, under mu
 	ext    [2][]Extent
 	stored [2]int64
+	// for the writer alone, see learn
+	head   []byte
+	tries  int
+	learnt bool
 }
 
 // Pause lets requests pass unrecorded, or ends that. Those already in the
@@ -461,6 +466,9 @@ func (s *Store) loop() {
 		}
 		if !it.done {
 			s.write(it)
+			if !it.resp {
+				it.tx.learn(it.data)
+			}
 			s.queued.Add(-int64(len(it.data)))
 			if len(s.ch) == 0 && len(written) > 0 {
 				flush() // the records that ended before this piece
@@ -468,6 +476,7 @@ func (s *Store) loop() {
 			continue
 		}
 		it.tx.settle()
+		it.tx.conclude()
 		r := it.tx.snapshot()
 		line, err := json.Marshal(r)
 		if err == nil {

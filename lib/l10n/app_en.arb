@@ -411,6 +411,7 @@
   "fieldSummary": "Basics",
   "fieldHost": "Host",
   "fieldPath": "Path",
+  "fieldOperation": "Operation",
   "fieldStatus": "Status code",
   "fieldApp": "App",
   "fieldType": "Content type",

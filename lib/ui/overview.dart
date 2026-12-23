@@ -238,6 +238,7 @@ class _OverviewState extends State<Overview> {
           for (final r in [
             (t.fieldState, state, colour),
             if (d.method.isNotEmpty) (t.method, d.method, null),
+            if (d.op.isNotEmpty) (t.fieldOperation, d.op, null),
             if (d.proto.isNotEmpty) (t.fieldProto, d.proto, null),
             if (d.status > 0)
               (t.statusCode, '${d.status}', d.status >= 400 ? signalColor(p, status: d.status, failed: failed) : null),

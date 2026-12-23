@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import '../engine/client.dart';
 import '../engine/format.dart';
+import '../engine/graphql.dart';
 import '../engine/models.dart';
 import '../engine/proto_schema.dart';
 import '../engine/protobuf.dart';
@@ -21,7 +22,7 @@ import 'segments.dart';
 import 'sheet.dart';
 import 'windows.dart';
 
-enum _Mode { formatted, text, hex }
+enum _Mode { query, formatted, text, hex }
 
 /// The content type, what compresses messages, the body, the definitions, the
 /// message to read it as, and the one that the address stands for.
@@ -153,7 +154,7 @@ class _BodyViewState extends State<BodyView> {
       _body = null;
     } else if (bytes.length < (_message && !(widget.protos?.schema.isEmpty ?? true) ? 20000 : 200000)) {
       // Finding the types that fit takes one try for each.
-      _show(_message ? _named(_protobuf(_question)) : TextBody(bytes));
+      _show(_message ? _named(_protobuf(_question)) : _text((bytes, _request)));
     } else {
       _reading = bytes;
       unawaited(_readAside(bytes));
@@ -169,6 +170,10 @@ class _BodyViewState extends State<BodyView> {
     _type = protos?.chosen(widget.url, response: widget.response) ?? known ?? '';
     return (_contentType, _messageEncoding, widget.data.bytes, schema, _type, known);
   }
+
+  bool get _request => !widget.response && !widget.raw;
+
+  static TextBody _text((Uint8List, bool) q) => TextBody(q.$1, request: q.$2);
 
   static (TextBody, List<String>) _protobuf(_Question q) {
     final (contentType, encoding, bytes, schema, type, known) = q;
@@ -191,7 +196,7 @@ class _BodyViewState extends State<BodyView> {
   Future<void> _readAside(Uint8List bytes) async {
     final (body, types) = _message
         ? await compute(_protobuf, _question)
-        : (await compute(TextBody.new, bytes), const <String>[]);
+        : (await compute(_text, (bytes, _request)), const <String>[]);
     if (!mounted || _reading != bytes) return;
     setState(() {
       _reading = null;
@@ -221,7 +226,11 @@ class _BodyViewState extends State<BodyView> {
     _search();
   }
 
-  Lines? get _lines => _mode == _Mode.formatted ? _body?.json : _body?.plain;
+  Lines? get _lines => switch (_mode) {
+    _Mode.query => _body?.query,
+    _Mode.formatted => _body?.json,
+    _ => _body?.plain,
+  };
 
   bool _key(KeyEvent e) {
     if (Command.of(e) != Command.findInBody) return false;
@@ -311,6 +320,7 @@ class _BodyViewState extends State<BodyView> {
   List<_Mode> get _options => widget.raw
       ? const [_Mode.text, _Mode.hex]
       : [
+          if (_body?.query != null) _Mode.query,
           if (_body?.json != null || _form != null || (_image && widget.data.encoding.isEmpty)) _Mode.formatted,
           if (!_binary) _Mode.text,
           _Mode.hex,
@@ -319,6 +329,7 @@ class _BodyViewState extends State<BodyView> {
   String _shown() {
     return switch (_mode) {
       _Mode.formatted when _form != null => [for (final f in _form!) '${f.name}: ${f.file ?? f.value}'].join('\n'),
+      _Mode.query => _body?.query?.text ?? '',
       _Mode.formatted => _body?.json?.text ?? '',
       _Mode.text => _body?.plain.text ?? '',
       _Mode.hex => [for (var i = 0; i * 16 < _hexBytes.length; i++) hexLine(_hexBytes, i)].join('\n'),
@@ -327,7 +338,9 @@ class _BodyViewState extends State<BodyView> {
 
   Widget _line(BuildContext context, int i, _Mode mode) {
     final p = Palette.of(context), lines = _lines!, text = lines[i];
-    final json = mode == _Mode.formatted, close = json ? lines.folds[i] : null, folded = _folded.contains(i);
+    final json = mode == _Mode.formatted || mode == _Mode.query,
+        close = json ? lines.folds[i] : null,
+        folded = _folded.contains(i);
     final content = !json
         ? Text.rich(
             TextSpan(children: _marked(p, i, widget.raw ? _rawParts(p, lines, i) : [(null, text)])),
@@ -339,7 +352,10 @@ class _BodyViewState extends State<BodyView> {
             child: Text.rich(
               TextSpan(
                 children: [
-                  ..._marked(p, i, [for (final (part, text) in jsonParts(text)) (_jsonColor(p, part), text)]),
+                  ..._marked(p, i, [
+                    for (final (part, text) in mode == _Mode.query ? graphqlParts(text) : jsonParts(text))
+                      (part == null ? null : _jsonColor(p, part), text),
+                  ]),
                   if (folded)
                     TextSpan(
                       text: ' … ${lines[close!].trimLeft()}',
@@ -430,7 +446,8 @@ class _BodyViewState extends State<BodyView> {
 
   /// The width of the line numbers, up to the line beside them.
   double get _gutter =>
-      (max(3, '${_lines!.length}'.length) * _Guides.char + (_mode == _Mode.formatted ? 24 : 16)).roundToDouble();
+      (max(3, '${_lines!.length}'.length) * _Guides.char + (_mode == _Mode.formatted || _mode == _Mode.query ? 24 : 16))
+          .roundToDouble();
 
   /// Colours the header, and a body in JSON.
   List<(Color?, String)> _rawParts(Palette p, Lines lines, int i) {
@@ -713,6 +730,7 @@ class _BodyViewState extends State<BodyView> {
                 (
                   m,
                   switch (m) {
+                    _Mode.query => 'GraphQL',
                     _Mode.formatted => t.formatted,
                     _Mode.text => t.text,
                     _Mode.hex => t.hex,
