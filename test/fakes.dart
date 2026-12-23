@@ -160,6 +160,9 @@ class FakeClient extends EngineClient {
   @override
   Future<bool> trustCertificate() async => trusted = true;
 
+  @override
+  Future<void> untrustCertificate() async => trusted = false;
+
   final captured = <(bool, bool)>[];
 
   @override
@@ -188,6 +191,17 @@ class FakeSession extends EngineSession {
       'system_proxy': 'lost',
     });
     unawaited(loadCertificate());
+  }
+
+  void proxy(String state) {
+    status = EngineStatus.fromJson({
+      'protocol': 8,
+      'managed': true,
+      'addr': '127.0.0.1:9080',
+      'upstream': 'direct',
+      'system_proxy': state,
+    });
+    notifyListeners();
   }
 
   EngineError? _refused;

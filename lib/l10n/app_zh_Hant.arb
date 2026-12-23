@@ -1,6 +1,5 @@
 {
   "@@locale": "zh_Hant",
-  "captureAll": "擷取所有應用程式",
   "listening": "監聽 {addr}，{route}",
   "through": "經由 {proxy}",
   "directly": "直接連線",
@@ -20,7 +19,7 @@
   "timeHelp": "細線：等待伺服器回應；粗線：接收資料",
   "failed": "失敗",
   "emptyTitle": "尚未擷取到請求",
-  "emptyHelp": "開啟「擷取所有應用程式」，或將某個程式的 HTTP 代理設為 {addr}。",
+  "emptyHelp": "點「開始擷取」就能看到所有應用程式的請求，也可以只將某個程式的 HTTP 代理設為 {addr}。",
   "noMatch": "沒有找到",
   "resetFilter": "顯示全部請求",
   "response": "回應",
@@ -53,7 +52,7 @@
   "trust": "信任憑證",
   "captureAnyway": "不信任，繼續擷取",
   "cancel": "取消",
-  "lost": "其他程式變更了系統代理，擷取已停止。請關閉該程式的「系統代理守護」，再重新開啟擷取。",
+  "lost": "其他程式變更了系統代理，擷取已停止。請關閉該程式的「系統代理守護」，再點「開始擷取」。",
   "engineCrashed": "擷取引擎連續幾次意外停止，自動重新啟動也沒有恢復。系統代理已還原。",
   "waited": "等待",
   "receivedIn": "接收",
@@ -252,5 +251,7 @@
   "hintLike": "*.example.com/v?/users",
   "hintMatches": "正規表示式",
   "goneNow": "剛剛中斷了，正在自動恢復，請再試一次。",
-  "emptyCapturing": "正在擷取所有應用程式。開啟網頁或使用任一應用程式，請求就會出現在這裡。"
+  "emptyCapturing": "正在擷取所有應用程式。開啟網頁或使用任一應用程式，請求就會出現在這裡。",
+  "startCapture": "開始擷取",
+  "startCaptureHelp": "現在擷取不到其他應用程式的請求。"
 }

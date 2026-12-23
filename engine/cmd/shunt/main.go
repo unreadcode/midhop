@@ -415,7 +415,7 @@ func serve(args []string) error {
 			},
 			Untrust: func() error {
 				if t.State() == "on" {
-					return errors.New("turn off capturing all apps first")
+					return errors.New("stop capturing all apps first")
 				}
 				return untrust(e.CA)
 			},

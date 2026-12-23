@@ -164,6 +164,7 @@ class _HomeState extends State<Home> {
               s.filtering,
               s.filterError,
               s.status,
+              s.capturing,
               s.certificate,
               s.total == 0,
               s.count <= s.filter.after,

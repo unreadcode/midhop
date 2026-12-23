@@ -107,7 +107,14 @@ class _SettingsSheetState extends State<SettingsSheet> {
   });
 
   Future<void> _trust(bool on) => _run(() async {
-    on ? await widget.session.connected.trustCertificate() : await widget.session.connected.untrustCertificate();
+    final s = widget.session;
+    if (on) {
+      await s.connected.trustCertificate();
+    } else {
+      // Without trust, HTTPS would fail in every app while capturing.
+      if (s.status?.systemProxy == 'on') await s.capture(false);
+      await s.connected.untrustCertificate();
+    }
     final now = await widget.session.connected.certificate();
     if (mounted) setState(() => _certificate = now);
   });

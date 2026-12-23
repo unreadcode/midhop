@@ -30,7 +30,7 @@ flutter build macos --debug
 open build/macos/Build/Products/Debug/shunt.app
 ```
 
-The app captures all apps as soon as it is open: it sets the system proxy, and gives it back when you quit. The switch at the top stops that for the moment. On the first start it asks to trust its certificate, without which HTTPS cannot be read. With `SHUNT_HOME` set to another directory, the app leaves the system proxy alone until you turn the switch on.
+The app captures all apps as soon as it is open: it sets the system proxy, and gives it back when you quit. There is no switch for it: pause recording, or quit. On the first start it asks to trust its certificate, without which HTTPS cannot be read. With `SHUNT_HOME` set to another directory, the app leaves the system proxy alone until you click “Start capturing”.
 
 Native Go and Swift programs on macOS ignore `SSL_CERT_FILE`, so they need `bin/shunt ca install` first.
 

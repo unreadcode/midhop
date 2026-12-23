@@ -11,8 +11,8 @@ import '../l10n/app_localizations.dart';
 import 'palette.dart';
 import 'settings.dart';
 
-/// What is going on, at a glance: whether all apps are captured, where the
-/// engine listens and whether HTTPS can be read.
+/// What is going on, at a glance: where the engine listens and whether
+/// HTTPS can be read. If capturing did not start, it can be started here.
 class StatusStrip extends StatefulWidget {
   const StatusStrip({super.key, required this.session});
 
@@ -54,11 +54,11 @@ class _StatusStripState extends State<StatusStrip> {
     if (client != null) await _askForTrust(client);
   }
 
-  Future<void> _capture(bool on, {bool untrusted = false}) async {
+  Future<void> _capture({bool untrusted = false}) async {
     if (widget.session.client == null) return;
     setState(() => _switching = true);
     try {
-      await widget.session.capture(on, untrusted: untrusted);
+      await widget.session.capture(true, untrusted: untrusted);
     } on EngineError catch (e) {
       if (mounted) await _explain(e);
     } on IOException {
@@ -85,11 +85,11 @@ class _StatusStripState extends State<StatusStrip> {
       ),
     );
     if (trust == null || !mounted) return;
-    if (!trust) return _capture(true, untrusted: true);
+    if (!trust) return _capture(untrusted: true);
     try {
       final trusted = await client.trustCertificate();
       unawaited(widget.session.loadCertificate());
-      if (trusted && capturing && mounted) await _capture(true);
+      if (trusted && capturing && mounted) await _capture();
     } on EngineError catch (e) {
       if (mounted) _say(e.message);
     } on IOException {
@@ -122,28 +122,22 @@ class _StatusStripState extends State<StatusStrip> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Flexible(
-            child: MergeSemantics(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
+          // Capturing starts by itself, so this is only here if it could not, or
+          // if another program ended it.
+          if (status != null && status.systemProxy != 'on' && (!s.capturing || status.systemProxy == 'lost'))
+            Flexible(
+              child: _Part(
+                tooltip: t.startCaptureHelp,
+                onTap: _switching ? null : () => unawaited(_capture()),
                 children: [
-                  SizedBox(
-                    width: 38,
-                    child: FittedBox(
-                      child: Switch.adaptive(
-                        value: status?.systemProxy == 'on',
-                        activeTrackColor: p.accent,
-                        onChanged: _switching ? null : (v) => unawaited(_capture(v)),
-                      ),
-                    ),
+                  Icon(CupertinoIcons.play_circle, size: 15, color: p.accent),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: _text(t.startCapture, TextStyle(color: p.accent, fontWeight: FontWeight.w500)),
                   ),
-                  const SizedBox(width: 6),
-                  Flexible(child: _text(t.captureAll, const TextStyle(fontWeight: FontWeight.w500))),
-                  const SizedBox(width: 8),
                 ],
               ),
             ),
-          ),
           Flexible(
             child: _Part(
               tooltip: _copied
@@ -200,7 +194,7 @@ class _Part extends StatelessWidget {
   const _Part({required this.tooltip, required this.onTap, required this.children});
 
   final String tooltip;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final List<Widget> children;
 
   @override

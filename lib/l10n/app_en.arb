@@ -1,6 +1,5 @@
 {
   "@@locale": "en",
-  "captureAll": "Capture all apps",
   "listening": "Listening on {addr}, {route}",
   "@listening": {
     "placeholders": {
@@ -37,7 +36,7 @@
   "timeHelp": "Thin line: waiting for the server. Thick line: receiving.",
   "failed": "Failed",
   "emptyTitle": "Nothing captured yet",
-  "emptyHelp": "Turn on “Capture all apps”, or set a program’s HTTP proxy to {addr}.",
+  "emptyHelp": "Click “Start capturing” to see the requests of all apps, or set a program’s HTTP proxy to {addr}.",
   "@emptyHelp": {
     "placeholders": {
       "addr": {
@@ -108,7 +107,7 @@
   "trust": "Trust certificate",
   "captureAnyway": "Capture without HTTPS",
   "cancel": "Cancel",
-  "lost": "Another program changed the system proxy, so capture stopped. Turn off that program’s proxy guard, then turn capture on again.",
+  "lost": "Another program changed the system proxy, so capture stopped. Turn off that program’s proxy guard, then click “Start capturing”.",
   "engineCrashed": "The engine stopped several times in a row, even after restarting. The system proxy has been given back.",
   "waited": "Waiting",
   "receivedIn": "Receiving",
@@ -453,5 +452,7 @@
   "hintLike": "*.example.com/v?/users",
   "hintMatches": "Regular expression",
   "goneNow": "The connection was lost for a moment and is being restored. Try again.",
-  "emptyCapturing": "All apps are being captured. Open a page or use an app, and its requests appear here."
+  "emptyCapturing": "All apps are being captured. Open a page or use an app, and its requests appear here.",
+  "startCapture": "Start capturing",
+  "startCaptureHelp": "Requests of other apps are not captured now."
 }

@@ -558,9 +558,34 @@ void main() {
     expect(find.text('the upstream cannot be used'), findsOneWidget);
   });
 
+  testWidgets('there is nothing to switch on while capturing runs or is about to', (tester) async {
+    final s = await list(tester, 3);
+    expect(find.text('Start capturing'), findsOneWidget, reason: 'another program has the system proxy');
+    for (final proxy in ['off', 'on']) {
+      s
+        ..capturing = true
+        ..proxy(proxy);
+      await tester.pumpAndSettle();
+      expect(find.text('Start capturing'), findsNothing);
+      expect(find.byType(Switch), findsNothing);
+    }
+    await tester.tap(tip('Settings'));
+    await tester.pumpAndSettle();
+    s.fake.trusted = true;
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.tap(tip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Remove trust'));
+    await tester.tap(find.text('Remove trust'));
+    await tester.pumpAndSettle();
+    expect(s.fake.captured, [(false, false)], reason: 'HTTPS would fail everywhere');
+    expect(s.fake.trusted, isFalse);
+  });
+
   testWidgets('capture asks for trust first and then starts', (tester) async {
     final s = await list(tester, 3);
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.text('Start capturing'));
     await tester.pumpAndSettle();
     expect(s.fake.captured, isEmpty);
     await tester.tap(find.text('Trust certificate'));
