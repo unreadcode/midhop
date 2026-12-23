@@ -14,6 +14,7 @@ import '../l10n/app_localizations.dart';
 import 'commands.dart';
 import 'compare.dart';
 import 'compose.dart';
+import 'favorites.dart';
 import 'rules.dart';
 import 'window.dart';
 
@@ -87,6 +88,17 @@ class RequestActions {
     if (d.kind != 'http') return;
     final body = await _requestBody(client, d);
     if (_context case final context? when context.mounted) await compose(context, session, from: d, body: body);
+  });
+
+  /// Keeps a request with the favourites.
+  Future<void> favorite(int id) => _try((client) async {
+    final d = await client.record(id);
+    if (d.kind != 'http') return;
+    final request = savedOf(d, await _requestBody(client, d));
+    if (request == null) return say(_t.notText);
+    if (_context case final context? when context.mounted) {
+      if (await keepFavorite(context, session, request) != null) say(_t.favoriteAdded);
+    }
   });
 
   Future<void> _copy(String text) async {
@@ -226,6 +238,7 @@ List<Widget> requestMenu(BuildContext context, EngineSession session, Summary r,
     if (http) ...[
       item(t.resend, () => go(a.resendAll([id])), Command.resend),
       item(t.editResend, () => go(a.edit(id)), Command.editResend),
+      item('${t.addFavorite}…', () => go(a.favorite(id)), Command.favorite),
       line,
     ],
     item(r.marked ? t.unmark : t.mark, () => go(a.mark([id], !r.marked)), Command.mark),

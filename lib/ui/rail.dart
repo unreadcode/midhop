@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
 import 'commands.dart';
+import 'favorites.dart';
 import 'palette.dart';
 import 'phone.dart';
 import 'rules.dart';
@@ -39,6 +40,11 @@ class Rail extends StatelessWidget {
             icon: CupertinoIcons.bookmark,
             on: f.marked,
             onTap: () => s.setFilter(f.copyWith(marked: true)),
+          ),
+          _Item(
+            tooltip: '${t.favorites}  ${Command.favorites.keys}',
+            icon: CupertinoIcons.star,
+            onTap: () => unawaited(showFavorites(context, s)),
           ),
           _Item(
             tooltip: '${t.rules}  ${Command.rules.keys}',

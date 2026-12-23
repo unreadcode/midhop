@@ -620,5 +620,24 @@
     }
   },
   "phoneReady": "HTTPS can be read. The requests are in the list.",
-  "phoneAfter": "When you have finished, turn the proxy off on the phone. Otherwise it has no internet once Tapira quits."
+  "phoneAfter": "When you have finished, turn the proxy off on the phone. Otherwise it has no internet once Tapira quits.",
+  "favorites": "Favorites",
+  "ownFavorites": "My favorites",
+  "addFavorite": "Add to favorites",
+  "favoriteAdded": "Added to favorites",
+  "favoriteName": "Name",
+  "favoriteSecrets": "Everything in the request is kept as readable text, including passwords and login headers.",
+  "favoritesHelp": "Right-click a request and choose “Add to favorites” to keep it here. You can also open .http files from VS Code or JetBrains editors.",
+  "findFavorite": "Find by name or URL",
+  "openHttpFile": "Open a .http file…",
+  "closeHttpFile": "Take off this list. The file stays.",
+  "deleteFavorite": "Delete this request?",
+  "favoriteUnfit": "A .http file cannot hold this request, for example because a line of the body starts with ###.",
+  "favoriteChanged": "The file was changed meanwhile. Open it again.",
+  "favoriteMissing": "No value for: {names}. Define it in the file, such as @name = value.",
+  "@favoriteMissing": {
+    "placeholders": {
+      "names": {"type": "String"}
+    }
+  }
 }

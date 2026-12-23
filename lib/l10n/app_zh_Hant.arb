@@ -360,5 +360,19 @@
   "phoneTryHelp": "能讀取 HTTPS 後，這裡會打勾。",
   "phoneRefused": "這台裝置還不接受憑證（{host}）。有些 App 始終不接受，請用瀏覽器試。",
   "phoneReady": "已經可以讀取 HTTPS，請求在清單裡。",
-  "phoneAfter": "擷取完請關閉手機上的代理伺服器，否則 Tapira 結束後手機無法上網。"
+  "phoneAfter": "擷取完請關閉手機上的代理伺服器，否則 Tapira 結束後手機無法上網。",
+  "favorites": "收藏夾",
+  "ownFavorites": "我的收藏",
+  "addFavorite": "加入收藏",
+  "favoriteAdded": "已加入收藏",
+  "favoriteName": "名稱",
+  "favoriteSecrets": "請求的全部內容都會以明文儲存，包括密碼和登入資訊。",
+  "favoritesHelp": "在請求上按右鍵，選「加入收藏」，就會儲存在這裡。也可以開啟 VS Code 或 JetBrains 編輯器用的 .http 檔案。",
+  "findFavorite": "依名稱或網址尋找",
+  "openHttpFile": "開啟 .http 檔案…",
+  "closeHttpFile": "從清單移除，檔案會保留",
+  "deleteFavorite": "刪除這個請求？",
+  "favoriteUnfit": ".http 檔案存不了這個請求，例如內容裡有以 ### 開頭的行。",
+  "favoriteChanged": "檔案剛被更動過，請重新開啟。",
+  "favoriteMissing": "這些變數沒有值：{names}。請在檔案裡定義，例如 @name = value。"
 }

@@ -1,0 +1,313 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+/// A request in a .http file, as it is written there: with its variables.
+class Saved {
+  const Saved({
+    this.name = '',
+    this.method = 'GET',
+    required this.url,
+    this.headers = '',
+    this.body = '',
+    this.http1 = false,
+  });
+
+  final String name, method, url;
+
+  /// One field per line.
+  final String headers;
+  final String body;
+
+  /// Whether the file asks for HTTP/1.1.
+  final bool http1;
+
+  bool same(Saved o) =>
+      name == o.name &&
+      method == o.method &&
+      url == o.url &&
+      headers == o.headers &&
+      body == o.body &&
+      http1 == o.http1;
+}
+
+/// The request holds something that the format has no way to write.
+class NotStorable implements Exception {}
+
+/// The request is not in the file any more, or not as it was.
+class ChangedMeanwhile implements Exception {}
+
+/// Variables that have no value.
+class MissingVariables implements Exception {
+  MissingVariables(this.names);
+  final List<String> names;
+}
+
+/// Where a request is, in lines. [title] is that of the "###" or -1. The
+/// request goes from [start] to [end], the section from [from] to [to].
+typedef _Place = ({int title, int from, int start, int end, int to});
+
+/// Requests as text, the way VS Code and the JetBrains editors keep them.
+/// Changes leave alone whatever else is in the file.
+class HttpFile {
+  HttpFile._(this._lines, this._eol);
+
+  factory HttpFile.parse(String text) {
+    final eol = text.contains('\r\n') && !RegExp(r'(^|[^\r])\n').hasMatch(text) ? '\r\n' : '\n';
+    final lines = text.split(eol);
+    if (lines.first.startsWith('\ufeff')) lines.first = lines.first.substring(1);
+    return HttpFile._(lines, eol).._read();
+  }
+
+  final List<String> _lines;
+  final String _eol;
+  final requests = <Saved>[];
+  final _places = <_Place>[];
+  final variables = <String, String>{};
+
+  static final _variable = RegExp(r'^@([\w.-]+)\s*=\s*(.*)$');
+  static final _name = RegExp(r'^(?:#|//)\s*@name[\s=]+(.+)$');
+  static final _start = RegExp(r'^([A-Z][A-Z-]*)\s+(\S.*)$');
+  static final _version = RegExp(r'\s+HTTP/(\d)(?:\.\d)?$');
+
+  static bool _comment(String l) => l.startsWith('#') || l.startsWith('//');
+
+  void _read() {
+    var from = 0;
+    for (var i = 1; i <= _lines.length; i++) {
+      if (i < _lines.length && !_lines[i].startsWith('###')) continue;
+      _section(from, i);
+      from = i;
+    }
+  }
+
+  void _section(int from, int to) {
+    var i = from, name = '';
+    final title = _lines[from].startsWith('###') ? from : -1;
+    if (title >= 0) {
+      name = _lines[i].replaceFirst(RegExp('^#+'), '').trim();
+      i++;
+    }
+    for (; i < to; i++) {
+      final l = _lines[i].trim();
+      if (_variable.firstMatch(l) case final m?) {
+        variables[m[1]!] = m[2]!.trim();
+      } else if (l.startsWith('< {%')) {
+        while (i < to - 1 && !_lines[i].contains('%}')) {
+          i++;
+        }
+      } else if (_comment(l)) {
+        if (name.isEmpty) name = _name.firstMatch(l)?[1]?.trim() ?? '';
+      } else if (l.isNotEmpty) {
+        break;
+      }
+    }
+    if (i == to) return;
+
+    final start = i;
+    var url = _lines[i++].trim(), method = 'GET';
+    if (_start.firstMatch(url) case final m?) (method, url) = (m[1]!, m[2]!);
+    // A long address may go on in lines of its own.
+    for (; i < to && RegExp(r'^\s+[?&/]').hasMatch(_lines[i]); i++) {
+      url += _lines[i].trim();
+    }
+    final version = _version.firstMatch(url);
+    if (version != null) url = url.substring(0, version.start);
+
+    final headers = <String>[];
+    for (; i < to && _lines[i].trim().isNotEmpty; i++) {
+      if (!_comment(_lines[i])) headers.add(_lines[i].trim());
+    }
+    var end = i;
+    if (i < to) i++;
+    final first = i;
+    // What follows the body is for the answer.
+    while (i < to && !_lines[i].startsWith('> {%') && !RegExp(r'^(<>|>>!?) \S|^> \S+\.js\s*$').hasMatch(_lines[i])) {
+      i++;
+    }
+    while (i > first && _lines[i - 1].trim().isEmpty) {
+      i--;
+    }
+    if (i > first) end = i;
+    requests.add(
+      Saved(
+        name: name,
+        method: method,
+        url: url,
+        headers: headers.join('\n'),
+        body: _lines.sublist(first, i).join('\n'),
+        http1: version?[1] == '1',
+      ),
+    );
+    _places.add((title: title, from: from, start: start, end: end, to: to));
+  }
+
+  /// Fails if the text would be read as something else.
+  static List<String> _write(Saved r) {
+    final head = '${r.method} ${r.url}${r.http1 ? ' HTTP/1.1' : ''}';
+    final lines = [
+      head,
+      for (final l in r.headers.split('\n'))
+        if (l.trim().isNotEmpty) l.trim(),
+      if (r.body.isNotEmpty) ...['', ...r.body.split('\n')],
+    ];
+    final back = HttpFile._(lines, '\n').._read();
+    final headers = lines.skip(1).takeWhile((l) => l.isNotEmpty).join('\n');
+    final body = r.body.replaceFirst(RegExp(r'\s+$'), '');
+    if (back.requests.length != 1 ||
+        back.requests.single.method != r.method ||
+        back.requests.single.url != r.url ||
+        back.requests.single.http1 != r.http1 ||
+        back.requests.single.headers != headers ||
+        back.requests.single.body.replaceFirst(RegExp(r'\s+$'), '') != body) {
+      throw NotStorable();
+    }
+    return lines;
+  }
+
+  static String _title(String name) => '### ${name.replaceAll(RegExp(r'\s+'), ' ').trim()}'.trim();
+
+  String _text(List<String> lines) => lines.join(_eol);
+
+  /// The file with one more request at its end.
+  String add(Saved r) {
+    if (_fromFile.hasMatch(r.body)) throw NotStorable(); // it is meant literally
+    final before = [..._lines];
+    while (before.isNotEmpty && before.last.trim().isEmpty) {
+      before.removeLast();
+    }
+    return _text([...before, if (before.isNotEmpty) '', _title(r.name), ..._write(r), '']);
+  }
+
+  /// The file with the request at [index] changed.
+  String replace(int index, Saved r) {
+    final p = _places[index], named = r.name != requests[index].name;
+    return _text([
+      ..._lines.sublist(0, p.title >= 0 ? p.title : p.start),
+      if (named) _title(r.name) else if (p.title >= 0) _lines[p.title],
+      if (p.title >= 0) ..._lines.sublist(p.title + 1, p.start),
+      ..._write(r),
+      ..._lines.sublist(p.end),
+    ]);
+  }
+
+  /// The file without the request at [index]. Variables stay, because others
+  /// may use them.
+  String remove(int index) {
+    final p = _places[index];
+    final kept = [
+      for (final l in _lines.sublist(p.from, p.start))
+        if (_variable.hasMatch(l.trim())) l,
+    ];
+    return _text([
+      ..._lines.sublist(0, p.from),
+      // Or they would end up in the body before.
+      if (kept.isNotEmpty) ...[if (p.title >= 0) '###', ...kept, ''],
+      ..._lines.sublist(p.to),
+    ]);
+  }
+
+  static final _use = RegExp(r'\{\{\s*([^{}]+?)\s*\}\}');
+  static final _fromFile = RegExp(r'^<(@?)[ \t]+(\S[^\n]*)$');
+
+  /// Puts in the values of variables. Those without one stay, and go to
+  /// [missing].
+  String fill(String text, Set<String> missing, [int depth = 0]) => text.replaceAllMapped(_use, (m) {
+    final name = m[1]!;
+    if (name.startsWith(r'$')) {
+      if (_dynamic(name) case final value?) return value;
+    } else if (variables[name] case final value? when depth < 10) {
+      return fill(value, missing, depth + 1);
+    }
+    missing.add(name);
+    return m[0]!;
+  });
+
+  static String? _dynamic(String name) {
+    final random = Random.secure(), now = DateTime.now().toUtc(), words = name.split(RegExp(r'\s+'));
+    switch (words.first) {
+      case r'$guid' || r'$uuid' || r'$random.uuid':
+        final b = [for (var i = 0; i < 16; i++) random.nextInt(256)];
+        b[6] = b[6] & 0x0f | 0x40;
+        b[8] = b[8] & 0x3f | 0x80;
+        final hex = [for (final x in b) x.toRadixString(16).padLeft(2, '0')].join();
+        return [(0, 8), (8, 12), (12, 16), (16, 20), (20, 32)].map((p) => hex.substring(p.$1, p.$2)).join('-');
+      case r'$timestamp' when words.length == 1:
+        return '${now.millisecondsSinceEpoch ~/ 1000}';
+      case r'$isoTimestamp':
+        return now.toIso8601String();
+      case r'$randomInt':
+        final from = words.length == 3 ? int.tryParse(words[1]) : 0;
+        final to = words.length == 3 ? int.tryParse(words[2]) : 1000;
+        if (from == null || to == null || to <= from || to - from > 1 << 32) return null;
+        return '${from + random.nextInt(to - from)}';
+    }
+    return null;
+  }
+
+  /// The request as it is to be sent. [directory] is that of the file. In a
+  /// body, a name without a value may well be meant literally.
+  Future<Saved> ready(Saved r, String directory) async {
+    final missing = <String>{};
+    final url = fill(r.url, missing), headers = fill(r.headers, missing);
+    var body = r.body, literal = false;
+    if (_fromFile.firstMatch(body) case final m?) {
+      final path = fill(m[2]!.trim(), missing);
+      if (missing.isEmpty) {
+        body = File(Uri.directory(directory).resolveUri(Uri.file(path)).toFilePath()).readAsStringSync();
+      }
+      literal = m[1]!.isEmpty;
+    }
+    if (missing.isNotEmpty) throw MissingVariables(missing.toList());
+    return Saved(
+      name: r.name,
+      method: r.method,
+      url: url,
+      headers: headers,
+      body: literal ? body : fill(body, {}),
+      http1: r.http1,
+    );
+  }
+}
+
+/// A file and what is in it, or why it cannot be read. These are small, so
+/// they are read and written in one go.
+class HttpSource {
+  HttpSource(this.path, this.file, [this.error = '']);
+
+  final String path, error;
+  final HttpFile file;
+
+  static Future<HttpSource> load(String path, {bool mayMiss = false}) async {
+    final empty = HttpFile.parse('');
+    try {
+      if (mayMiss && !File(path).existsSync()) return HttpSource(path, empty);
+      return HttpSource(path, HttpFile.parse(utf8.decode(File(path).readAsBytesSync())));
+    } on FileSystemException catch (e) {
+      return HttpSource(path, empty, e.osError?.message ?? e.message);
+    } on FormatException {
+      return HttpSource(path, empty, 'UTF-8');
+    }
+  }
+
+  Future<Saved> ready(Saved r) => file.ready(r, File(path).absolute.parent.path);
+
+  /// Changes the file as it is now, not as it was when it was read. [old] is
+  /// the request to replace, or to remove if [to] is null; without it, [to] is
+  /// added.
+  Future<void> change({Saved? old, Saved? to}) async {
+    final now = await load(path, mayMiss: true);
+    if (now.error.isNotEmpty) throw FileSystemException(now.error, path);
+    final String text;
+    if (old == null) {
+      text = now.file.add(to!);
+    } else {
+      var i = file.requests.indexOf(old);
+      final all = now.file.requests;
+      if (i < 0 || i >= all.length || !all[i].same(old)) i = all.indexWhere(old.same);
+      if (i < 0) throw ChangedMeanwhile();
+      text = to == null ? now.file.remove(i) : now.file.replace(i, to);
+    }
+    File(path).writeAsStringSync(text, flush: true);
+  }
+}

@@ -20,6 +20,7 @@ class Prefs {
       folded = (j['folded'] as List? ?? const []).cast<String>().toSet();
       protos = (j['protos'] as List? ?? const []).cast<String>().toList();
       protoTypes = (j['proto_types'] as Map<String, dynamic>? ?? const {}).cast<String, String>();
+      httpFiles = (j['http_files'] as List? ?? const []).cast<String>().toList();
       recent = (j['values'] as List? ?? const []).cast<String>().take(_mostRecent).toList();
     } on Object {
       // The defaults stay.
@@ -62,6 +63,9 @@ class Prefs {
   List<String> protos = [];
   Map<String, String> protoTypes = {};
 
+  /// Files with requests that are shown with the favourites.
+  List<String> httpFiles = [];
+
   void remember(String query) {
     query = query.trim();
     if (query.isEmpty || recent.firstOrNull == query) return;
@@ -92,6 +96,7 @@ class Prefs {
           'folded': folded.toList(),
           'values': recent,
           'protos': protos,
+          'http_files': httpFiles,
           'proto_types': protoTypes,
         }),
       );

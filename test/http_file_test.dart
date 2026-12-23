@@ -1,0 +1,164 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tapira/engine/http_file.dart';
+
+const _file = r'''
+# Things for the shop
+@host = https://{{name}}.test
+@name = shop
+
+GET {{host}}/health
+
+### List
+# @name ignored
+// a remark
+GET {{host}}/items
+    ?page=1
+    &size=20 HTTP/1.1
+Accept: application/json
+# off: 1
+X-Id: {{$guid}}
+
+### Create
+< {%
+  request.variables.set("a", "b")
+%}
+@late = 7
+POST {{host}}/items
+Content-Type: application/json
+
+{
+  "n": {{late}},
+
+  "t": "{{unknown}}"
+}
+
+> {% client.test("ok", function() {}) %}
+
+###
+https://plain.test/x
+''';
+
+void main() {
+  test('reads what the editors write', () {
+    final f = HttpFile.parse(_file), r = f.requests;
+    expect(
+      [for (final x in r) (x.name, x.method, x.url)],
+      [
+        ('', 'GET', '{{host}}/health'),
+        ('List', 'GET', '{{host}}/items?page=1&size=20'),
+        ('Create', 'POST', '{{host}}/items'),
+        ('', 'GET', 'https://plain.test/x'),
+      ],
+    );
+    expect(r[1].http1, isTrue);
+    expect(r[1].headers, 'Accept: application/json\nX-Id: {{\$guid}}');
+    expect(r[2].body, '{\n  "n": {{late}},\n\n  "t": "{{unknown}}"\n}');
+    expect(f.variables, {'host': 'https://{{name}}.test', 'name': 'shop', 'late': '7'});
+    expect(HttpFile.parse('').requests, isEmpty);
+    expect(HttpFile.parse('# @name one\nGET https://a.test').requests.single.name, 'one');
+  });
+
+  test('a change leaves the rest of the file alone', () {
+    final f = HttpFile.parse(_file), old = f.requests[2];
+    final same = f.replace(2, old);
+    expect(same, _file);
+    final text = f.replace(2, Saved(name: 'New', method: 'PUT', url: old.url, headers: 'A: 1', body: 'x'));
+    expect(
+      text,
+      _file
+          .replaceFirst('### Create', '### New')
+          .replaceFirst('POST {{host}}/items\nContent-Type: application/json', 'PUT {{host}}/items\nA: 1')
+          .replaceFirst(old.body, 'x'),
+    );
+    final first = HttpFile.parse(f.replace(0, const Saved(name: 'Health', url: 'https://a.test/')));
+    expect(first.requests.first.name, 'Health');
+    expect(first.requests, hasLength(4));
+    expect(first.variables, f.variables);
+
+    // Variables survive the request that they were written above.
+    final without = HttpFile.parse(HttpFile.parse(f.remove(2)).remove(0));
+    expect([for (final x in without.requests) x.name], ['List', '']);
+    expect(without.variables, f.variables);
+  });
+
+  test('line ends stay as they are', () {
+    final windows = _file.replaceAll('\n', '\r\n'), f = HttpFile.parse(windows);
+    expect(f.requests[2].body, contains('"n": {{late}},\n'));
+    expect(f.replace(2, f.requests[2]), windows);
+    expect(f.add(const Saved(url: 'https://a.test/')).replaceAll('\r\n', ''), isNot(contains('\n')));
+    // A form in parts has its own, also in another file.
+    const parts = '--b\r\nContent-Disposition: form-data; name="a"\r\n\r\n1\r\n--b--\r\n';
+    final back = HttpFile.parse(
+      HttpFile.parse('GET https://a.test\n').add(const Saved(method: 'POST', url: 'https://a.test/', body: parts)),
+    );
+    expect(back.requests.last.body.trimRight(), parts.trimRight());
+  });
+
+  test('what cannot be written is refused, not damaged', () {
+    final f = HttpFile.parse('');
+    for (final r in const [
+      Saved(url: 'https://a.test/', body: 'a\n### b'),
+      Saved(url: 'https://a.test/', body: 'a\n> {% x %}'),
+      Saved(url: 'https://a.test/', body: '< /etc/hosts'),
+      Saved(url: 'https://a.test/', body: '\r\n\nx\n### '),
+      Saved(url: 'https://a.test/', headers: '# a: b'),
+      Saved(url: ''),
+      Saved(url: 'https://a.test/ HTTP/1.1'),
+      Saved(method: 'get x', url: 'https://a.test/'),
+    ]) {
+      expect(() => f.add(r), throwsA(isA<NotStorable>()), reason: '${r.method} ${r.url} ${r.headers} ${r.body}');
+    }
+    const odd = Saved(name: 'a\nb', url: 'https://a.test/?q=# x', headers: 'A: 1\n\nB: 2', body: '\n# no\n// remark');
+    final back = HttpFile.parse(f.add(odd)).requests.single;
+    expect((back.name, back.url, back.headers, back.body), ('a b', odd.url, 'A: 1\nB: 2', odd.body));
+  });
+
+  test('variables are filled in before sending', () async {
+    final f = HttpFile.parse(_file);
+    final list = await f.ready(f.requests[1], '/none');
+    expect(list.url, 'https://shop.test/items?page=1&size=20');
+    expect(list.headers, matches(r'X-Id: [0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'));
+    expect((await f.ready(f.requests[2], '/none')).body, contains('"n": 7,\n\n  "t": "{{unknown}}"'));
+    await expectLater(
+      f.ready(const Saved(url: '{{base}}/x', headers: 'A: {{token}}'), '/none'),
+      throwsA(isA<MissingVariables>().having((e) => e.names, 'names', ['base', 'token'])),
+    );
+    final loop = HttpFile.parse('@a = {{b}}\n@b = {{a}}\nGET {{a}}');
+    await expectLater(loop.ready(loop.requests.single, '/none'), throwsA(isA<MissingVariables>()));
+  });
+
+  test('a file that changes meanwhile', () async {
+    final dir = Directory.systemTemp.createTempSync('tapira');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final path = '${dir.path}/my list.http';
+    final missing = await HttpSource.load(path, mayMiss: true);
+    expect(missing.error, isEmpty);
+    expect((await HttpSource.load(path)).error, isNotEmpty);
+    await missing.change(
+      to: const Saved(name: 'a', url: 'https://a.test/'),
+    );
+    File(path).writeAsStringSync('\n### b\nPOST https://b.test/\n\n<@ ./b.json\n', mode: FileMode.append);
+    final s = await HttpSource.load(path);
+    final [a, b] = s.file.requests;
+
+    File('${dir.path}/b.json').writeAsStringSync(r'{"n": {{$timestamp}}}');
+    expect((await s.ready(b)).body, matches(r'^\{"n": \d{10}\}$'));
+
+    // Someone else adds a request in front, so that places move.
+    File(path).writeAsStringSync('GET https://new.test/\n\n${File(path).readAsStringSync()}');
+    await s.change(
+      old: b,
+      to: const Saved(name: 'c', url: 'https://c.test/'),
+    );
+    await s.change(old: a);
+    final now = await HttpSource.load(path);
+    expect([for (final r in now.file.requests) r.url], ['https://new.test/', 'https://c.test/']);
+    await expectLater(s.change(old: b), throwsA(isA<ChangedMeanwhile>()));
+    File(path).writeAsBytesSync([0xff, 0xfe]);
+    expect((await HttpSource.load(path)).error, 'UTF-8');
+    await expectLater(s.change(old: a), throwsA(isA<FileSystemException>()));
+    expect(File(path).readAsBytesSync(), [0xff, 0xfe], reason: 'it is not ours to replace');
+  });
+}

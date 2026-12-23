@@ -13,6 +13,7 @@ import 'breakpoint.dart';
 import 'commands.dart';
 import 'compose.dart';
 import 'detail.dart';
+import 'favorites.dart';
 import 'list_head.dart';
 import 'memo.dart';
 import 'palette.dart';
@@ -111,6 +112,10 @@ class _HomeState extends State<Home> {
         unawaited(a.resendAll(ids));
       case Command.editResend:
         if (id != null) unawaited(a.edit(id));
+      case Command.favorite:
+        if (id != null) unawaited(a.favorite(id));
+      case Command.favorites:
+        unawaited(showFavorites(context, s));
       case Command.copyCurl:
         if (id != null) unawaited(a.copyCurl(id));
       case Command.mark:

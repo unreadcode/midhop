@@ -225,7 +225,7 @@ class FakeClient extends EngineClient {
 }
 
 class FakeSession extends EngineSession {
-  FakeSession(this.rows) : super(EngineLauncher(environment: const {'HOME': '/none'})) {
+  FakeSession(this.rows, {String home = '/none'}) : super(EngineLauncher(environment: {'TAPIRA_HOME': home})) {
     fake.rows = rows;
     phase = Phase.ready;
     total = rows.length;

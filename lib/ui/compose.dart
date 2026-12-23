@@ -8,18 +8,45 @@ import 'package:flutter/services.dart';
 import '../engine/client.dart';
 import '../engine/curl.dart';
 import '../engine/format.dart';
+import '../engine/http_file.dart';
 import '../engine/models.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
+import 'favorites.dart';
 import 'palette.dart';
 import 'sheet.dart';
 
-/// Opens an empty request, or a captured one to change and send again.
-Future<void> compose(BuildContext context, EngineSession session, {Detail? from, BodyData? body}) => showDialog<void>(
-  context: context,
-  barrierDismissible: false, // what was typed would be gone
-  builder: (_) => _Compose(session: session, from: from, body: body),
-);
+/// Opens an empty request, or one to change and send again: [from] is captured,
+/// [saved] is in the file [source]. Returns whether it was sent.
+Future<bool> compose(
+  BuildContext context,
+  EngineSession session, {
+  Detail? from,
+  BodyData? body,
+  HttpSource? source,
+  Saved? saved,
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      barrierDismissible: false, // what was typed would be gone
+      builder: (_) => _Compose(session: session, from: from, body: body, source: source, saved: saved),
+    ) ??
+    false;
+
+/// The captured request [d] as one to keep, or null if its body is not text or
+/// not all there.
+Saved? savedOf(Detail d, BodyData? body) {
+  final text = editableBody(d.request, body);
+  return text == null
+      ? null
+      : Saved(
+          method: d.method,
+          url: d.url,
+          headers: Draft(headers: fieldsToSend(d, parseHeaders(d.requestHeader))).headerText,
+          body: text,
+          http1: d.proto.startsWith('HTTP/1'),
+        );
+}
 
 /// Sends a captured request again as it was, and returns the new record.
 Future<int?> resend(EngineSession session, Detail d) async => session.client?.replay(
@@ -48,11 +75,13 @@ String? editableBody(BodyInfo info, BodyData? data) {
 }
 
 class _Compose extends StatefulWidget {
-  const _Compose({required this.session, this.from, this.body});
+  const _Compose({required this.session, this.from, this.body, this.source, this.saved});
 
   final EngineSession session;
   final Detail? from;
   final BodyData? body;
+  final HttpSource? source;
+  final Saved? saved;
 
   @override
   State<_Compose> createState() => _ComposeState();
@@ -66,9 +95,22 @@ class _ComposeState extends State<_Compose> {
   bool _sending = false;
   String _error = '';
 
+  /// Where the request is kept, and as what.
+  late HttpSource? _source = widget.source;
+  late Saved? _saved = widget.saved;
+
   @override
   void initState() {
     super.initState();
+    for (final c in [_method, _url, _headers, _body]) {
+      c.addListener(_typed);
+    }
+    if (widget.saved case final r?) {
+      _method.text = r.method;
+      _url.text = r.url;
+      _headers.text = r.headers;
+      _body.text = r.body;
+    }
     final d = widget.from;
     if (d == null) return;
     _method.text = d.method;
@@ -85,6 +127,55 @@ class _ComposeState extends State<_Compose> {
       c.dispose();
     }
     super.dispose();
+  }
+
+  /// For the button that saves.
+  void _typed() {
+    if (mounted && _source != null) setState(() {});
+  }
+
+  bool get _http1 => _saved?.http1 ?? widget.from?.proto.startsWith('HTTP/1') ?? false;
+
+  Saved get _now => Saved(
+    name: _saved?.name ?? '',
+    method: _method.text.trim().toUpperCase(),
+    url: _url.text.trim(),
+    headers: _headers.text.trim(),
+    body: _body.text,
+    http1: _http1,
+  );
+
+  /// Keeps the request, or the changes to the one that is kept.
+  Future<void> _keep() async {
+    final t = AppLocalizations.of(context), now = _now;
+    if (_keepBody) return setState(() => _error = t.notText);
+    setState(() => _error = '');
+    try {
+      final HttpSource? source;
+      if (_source case final file?) {
+        await file.change(old: _saved, to: now);
+        source = await HttpSource.load(file.path);
+      } else {
+        source = await keepFavorite(context, widget.session, now);
+      }
+      if (source == null || !mounted) return;
+      setState(() {
+        _source = source;
+        // As it reads now, or the next change would not find it.
+        _saved = source!.file.requests.lastWhere(
+          (r) =>
+              r.method == now.method &&
+              r.url == now.url &&
+              r.body.trim() == now.body.trim() &&
+              (now.name.isEmpty || r.name == now.name),
+          orElse: () => now,
+        );
+      });
+    } on Exception catch (e) {
+      final problem = favoriteProblem(t, e);
+      if (problem == null) rethrow;
+      if (mounted) setState(() => _error = problem);
+    }
   }
 
   Future<void> _paste() async {
@@ -126,7 +217,7 @@ class _ComposeState extends State<_Compose> {
   }
 
   Future<void> _send() async {
-    final d = widget.from, gone = AppLocalizations.of(context).goneNow;
+    final d = widget.from, t = AppLocalizations.of(context);
     if (_sending) return;
     setState(() {
       _sending = true;
@@ -139,7 +230,7 @@ class _ComposeState extends State<_Compose> {
         d.request.truncated.isEmpty &&
         (_keepBody || _body.text == _original) &&
         (_keepBody || _original.isNotEmpty);
-    var headers = _headers.text;
+    var headers = _headers.text, body = _body.text, url = _url.text.trim();
     if (!keep) {
       headers = const LineSplitter()
           .convert(headers)
@@ -147,21 +238,27 @@ class _ComposeState extends State<_Compose> {
           .join('\n');
     }
     try {
+      if (_source case final file?) {
+        final ready = await file.ready(Saved(url: url, headers: headers, body: body));
+        (url, headers, body) = (ready.url, ready.headers, ready.body);
+      }
       final id = await widget.session.connected.replay(
         method: _method.text.trim().toUpperCase(),
-        url: _url.text.trim(),
+        url: url,
         headers: headers,
-        body: keep ? '' : _body.text,
+        body: keep ? '' : body,
         bodyFrom: keep ? d.id : 0,
-        http1: d?.proto.startsWith('HTTP/1') ?? false,
+        http1: _http1,
       );
       if (!mounted) return;
       widget.session.select(id, open: true); // the answer is what one waits for
-      closeSheet(context);
+      if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.pop(context, true);
     } on EngineError catch (e) {
       if (mounted) setState(() => _error = e.message);
-    } on IOException {
-      if (mounted) setState(() => _error = gone); // what was typed stays
+    } on Exception catch (e) {
+      final problem = favoriteProblem(t, e) ?? (e is IOException ? t.goneNow : null);
+      if (problem == null) rethrow;
+      if (mounted) setState(() => _error = problem); // what was typed stays
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -176,11 +273,25 @@ class _ComposeState extends State<_Compose> {
         const SingleActivator(LogicalKeyboardKey.enter, control: true): () => unawaited(_send()),
       },
       child: Sheet(
-        title: d == null ? t.compose : t.editResend,
+        title: _saved != null && _saved!.name.isNotEmpty
+            ? _saved!.name
+            : d == null
+            ? t.compose
+            : t.editResend,
         width: 820,
         height: 600,
         error: _error,
-        leading: TextButton(onPressed: () => unawaited(_paste()), child: Text(t.pasteCurl)),
+        leading: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextButton(onPressed: () => unawaited(_paste()), child: Text(t.pasteCurl)),
+            const SizedBox(width: 4),
+            TextButton(
+              onPressed: _source != null && _saved!.same(_now) ? null : () => unawaited(_keep()),
+              child: Text(_source == null ? t.addFavorite : t.save),
+            ),
+          ],
+        ),
         actions: [
           TextButton(onPressed: () => closeSheet(context), child: Text(t.cancel)),
           FilledButton(onPressed: _sending ? null : () => unawaited(_send()), child: Text(t.send)),
