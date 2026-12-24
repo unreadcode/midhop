@@ -143,7 +143,7 @@ class _HomeState extends State<Home> {
       case Command.editResend:
         if (id != null) unawaited(a.edit(id));
       case Command.favorite:
-        if (id != null) unawaited(a.favorite(id));
+        unawaited(a.favoriteAll(ids));
       case Command.favorites:
         _drafts.showPage();
       case Command.copyCurl:

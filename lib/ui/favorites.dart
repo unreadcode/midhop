@@ -46,6 +46,13 @@ Future<HttpSource?> keepFavorite(BuildContext context, EngineSession session, Sa
       builder: (_) => _Keep(session: session, request: request, group: group),
     );
 
+/// The path says more than the host, which is in the list anyway.
+String proposedName(Saved r) {
+  if (r.name.isNotEmpty) return r.name;
+  final path = Uri.tryParse(r.url)?.path ?? '';
+  return '${r.method} ${path.isEmpty ? '/' : path}';
+}
+
 class _Keep extends StatefulWidget {
   const _Keep({required this.session, required this.request, this.group});
 
@@ -58,18 +65,10 @@ class _Keep extends StatefulWidget {
 }
 
 class _KeepState extends State<_Keep> {
-  late final _name = TextEditingController(text: _suggestion);
+  late final _name = TextEditingController(text: proposedName(widget.request));
   late String _path = widget.group ?? widget.session.favorites;
   String _error = '';
   bool _saving = false;
-
-  /// The path says more than the host, which is in the list anyway.
-  String get _suggestion {
-    final r = widget.request;
-    if (r.name.isNotEmpty) return r.name;
-    final path = Uri.tryParse(r.url)?.path ?? '';
-    return '${r.method} ${path.isEmpty ? '/' : path}';
-  }
 
   @override
   void initState() {

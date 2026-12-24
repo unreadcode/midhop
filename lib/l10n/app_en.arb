@@ -242,6 +242,13 @@
       }
     }
   },
+  "useVariable": "Use {variable} for {server}",
+  "@useVariable": {"placeholders": {"variable": {"type": "String"}, "server": {"type": "String"}}},
+  "repeatedRequest": "Same as an earlier one",
+  "noRequest": "Not a request",
+  "bodyNotAll": "The body was not kept completely",
+  "onlyFirst": "Only the first {most} of {count} are offered",
+  "@onlyFirst": {"placeholders": {"most": {"type": "int"}, "count": {"type": "int"}}},
   "exportFailed": "Could not save the file: {reason}",
   "@exportFailed": {
     "placeholders": {
