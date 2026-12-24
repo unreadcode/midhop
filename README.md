@@ -29,7 +29,7 @@ No login, no telemetry, no Electron.
 </p>
 
 > [!NOTE]
-> Midhop is at an early stage. There is no release yet, so you build it from source. The app runs on macOS; on Windows there is only the command line, which has not been tried on a real system. On macOS, giving the system proxy back after a crash has been tested, a restart of the computer and Clash in fake-ip mode have not.
+> Midhop is at an early stage. What you can download is a preview. The app runs on macOS; on Windows there is only the command line, which has not been tried on a real system. On macOS, giving the system proxy back after a crash has been tested, a restart of the computer and Clash in fake-ip mode have not.
 
 ## Features
 
@@ -66,47 +66,43 @@ No login, no telemetry, no Electron.
 
 ## Get started
 
-Both need [Go](https://go.dev/dl/). Build the engine first:
+Download from the [releases](https://github.com/unreadcode/midhop/releases):
 
-```bash
-go -C engine build -o ../bin/midhop ./cmd/midhop
-```
+| System | App | Command line |
+|---|---|---|
+| macOS 13+, Apple chip | `…-macos-arm64.dmg` | `…-macos-arm64-cli.tar.gz` |
+| macOS 13+, Intel | `…-macos-x86_64.dmg` | `…-macos-x86_64-cli.tar.gz` |
+| Windows, x64 | | `…-windows-x64-cli.zip` |
 
 ### The app
 
-This also needs macOS, [Flutter](https://docs.flutter.dev/get-started/install) and Xcode.
-
-```bash
-flutter build macos --debug
-```
-
-```bash
-open build/macos/Build/Products/Debug/Midhop.app
-```
+Open the DMG and drag Midhop to Applications. macOS blocks the first start, because the app is not signed with a paid Apple certificate. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
 > [!IMPORTANT]
 > The app captures all programs as soon as it is open: it sets the system proxy, and gives it back when you quit. On the first start it asks to trust its certificate, without which HTTPS cannot be read.
 
-To look around without that, give it a directory of its own. The app then leaves the system proxy alone until you click “Start capturing”.
+To look around without that, start it with a directory of its own. The app then leaves the system proxy alone until you click “Start capturing”.
 
 ```bash
-open --env MIDHOP_HOME="$HOME/midhop-trial" build/macos/Build/Products/Debug/Midhop.app
+open --env MIDHOP_HOME="$HOME/midhop-trial" -a Midhop
 ```
 
 ### The command line
 
+Unpack the download and put `midhop` on your `PATH`. macOS blocks this one the first time as well.
+
 `midhop run` captures a single program. It does not change system settings and does not need its certificate in your trust store.
 
 ```bash
-bin/midhop run -- curl https://example.com
+midhop run -- curl https://example.com
 ```
 
 | Command | What it does |
 |---|---|
-| `bin/midhop ls` | List what was captured |
-| `bin/midhop show 1` | Print one request |
-| `bin/midhop ls --failed --since 10m` | Only what failed in the last ten minutes |
-| `bin/midhop export -o run.har --host '*.example.com' --redact` | Write a HAR file without the usual secrets |
+| `midhop ls` | List what was captured |
+| `midhop show 1` | Print one request |
+| `midhop ls --failed --since 10m` | Only what failed in the last ten minutes |
+| `midhop export -o run.har --host '*.example.com' --redact` | Write a HAR file without the usual secrets |
 
 <details>
 <summary>In scripts and CI</summary>
@@ -122,7 +118,45 @@ Follow `midhop run -- npm test` with `midhop export -o run.har`. `ls` and `expor
 
 <br>
 
-`midhop run` says so when it ends. Native Mac apps ignore proxy variables and are captured only through the system proxy. Programs built with Go before 1.27 need `bin/midhop ca install` first.
+`midhop run` says so when it ends. Native Mac apps ignore proxy variables and are captured only through the system proxy. Programs built with Go before 1.27 need `midhop ca install` first.
+
+</details>
+
+<details>
+<summary>Check where a download comes from</summary>
+
+<br>
+
+Every file is built by [GitHub Actions](.github/workflows/release.yml) from this repository, never on a personal computer. [GitHub CLI](https://cli.github.com) can prove it:
+
+```bash
+gh attestation verify <file> -R unreadcode/midhop
+```
+
+This does not make the warning of macOS or Windows go away.
+
+</details>
+
+<details>
+<summary>Build from source</summary>
+
+<br>
+
+The engine and the command line need [Go](https://go.dev/dl/):
+
+```bash
+go -C engine build -o ../bin/midhop ./cmd/midhop
+```
+
+The app also needs macOS, [Flutter](https://docs.flutter.dev/get-started/install) and Xcode:
+
+```bash
+flutter build macos --debug
+```
+
+```bash
+open build/macos/Build/Products/Debug/Midhop.app
+```
 
 </details>
 

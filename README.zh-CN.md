@@ -29,7 +29,7 @@
 </p>
 
 > [!NOTE]
-> Midhop 还在早期阶段，没有发布安装包，需要自己从源码构建。应用目前在 macOS 上运行；Windows 只有命令行，且还没在真实系统上试过。在 macOS 上，崩溃后还原系统代理已经测过，重启电脑和 Clash 的 fake-ip 模式还没有测。
+> Midhop 还在早期阶段，目前提供的是预览版。应用在 macOS 上运行；Windows 只有命令行，且还没在真实系统上试过。在 macOS 上，崩溃后还原系统代理已经测过，重启电脑和 Clash 的 fake-ip 模式还没有测。
 
 ## 功能
 
@@ -66,47 +66,43 @@
 
 ## 开始使用
 
-应用和命令行都需要 [Go](https://go.dev/dl/)。先构建引擎：
+从[发布页面](https://github.com/unreadcode/midhop/releases)下载：
 
-```bash
-go -C engine build -o ../bin/midhop ./cmd/midhop
-```
+| 系统 | 应用 | 命令行 |
+|---|---|---|
+| macOS 13 及以上，Apple 芯片 | `…-macos-arm64.dmg` | `…-macos-arm64-cli.tar.gz` |
+| macOS 13 及以上，Intel | `…-macos-x86_64.dmg` | `…-macos-x86_64-cli.tar.gz` |
+| Windows，x64 | | `…-windows-x64-cli.zip` |
 
 ### 应用
 
-还需要 macOS、[Flutter](https://docs.flutter.dev/get-started/install) 和 Xcode。
-
-```bash
-flutter build macos --debug
-```
-
-```bash
-open build/macos/Build/Products/Debug/Midhop.app
-```
+打开 DMG，把 Midhop 拖到“应用程序”。应用没有付费的 Apple 证书签名，所以第一次打开会被 macOS 拦下。打开**系统设置 → 隐私与安全性**，往下找到 Midhop，点**仍要打开**。
 
 > [!IMPORTANT]
 > 应用一打开就会抓取所有程序：它会设置系统代理，退出时还原。第一次启动时会请你信任它的证书，否则看不到 HTTPS 的内容。
 
-如果只想先看看，可以让它使用单独的目录。这样在你点“开始抓取”之前，应用不会动系统代理。
+如果只想先看看，可以用单独的目录启动它。这样在你点“开始抓取”之前，应用不会动系统代理。
 
 ```bash
-open --env MIDHOP_HOME="$HOME/midhop-trial" build/macos/Build/Products/Debug/Midhop.app
+open --env MIDHOP_HOME="$HOME/midhop-trial" -a Midhop
 ```
 
 ### 命令行
 
+解压后把 `midhop` 放进 `PATH` 里的目录。第一次运行同样会被 macOS 拦下，放行方法一样。
+
 `midhop run` 只抓取一个程序，不改系统设置，也不需要信任证书。
 
 ```bash
-bin/midhop run -- curl https://example.com
+midhop run -- curl https://example.com
 ```
 
 | 命令 | 作用 |
 |---|---|
-| `bin/midhop ls` | 列出抓到的请求 |
-| `bin/midhop show 1` | 显示其中一条 |
-| `bin/midhop ls --failed --since 10m` | 只看最近十分钟内出错的 |
-| `bin/midhop export -o run.har --host '*.example.com' --redact` | 导出 HAR 文件，并去掉常见的敏感头信息 |
+| `midhop ls` | 列出抓到的请求 |
+| `midhop show 1` | 显示其中一条 |
+| `midhop ls --failed --since 10m` | 只看最近十分钟内出错的 |
+| `midhop export -o run.har --host '*.example.com' --redact` | 导出 HAR 文件，并去掉常见的敏感头信息 |
 
 <details>
 <summary>在脚本和 CI 里使用</summary>
@@ -122,7 +118,45 @@ bin/midhop run -- curl https://example.com
 
 <br>
 
-遇到这种情况，`midhop run` 结束时会提示。macOS 原生应用不读代理变量，只能通过系统代理抓取。用 Go 1.27 之前的版本构建的程序，需要先运行 `bin/midhop ca install`。
+遇到这种情况，`midhop run` 结束时会提示。macOS 原生应用不读代理变量，只能通过系统代理抓取。用 Go 1.27 之前的版本构建的程序，需要先运行 `midhop ca install`。
+
+</details>
+
+<details>
+<summary>确认下载的文件来自这个仓库</summary>
+
+<br>
+
+所有文件都由 [GitHub Actions](.github/workflows/release.yml) 从这个仓库构建，不从个人电脑上传。可以用 [GitHub CLI](https://cli.github.com) 验证：
+
+```bash
+gh attestation verify <文件> -R unreadcode/midhop
+```
+
+它不会让 macOS 或 Windows 的警告消失。
+
+</details>
+
+<details>
+<summary>从源码构建</summary>
+
+<br>
+
+引擎和命令行需要 [Go](https://go.dev/dl/)：
+
+```bash
+go -C engine build -o ../bin/midhop ./cmd/midhop
+```
+
+应用还需要 macOS、[Flutter](https://docs.flutter.dev/get-started/install) 和 Xcode：
+
+```bash
+flutter build macos --debug
+```
+
+```bash
+open build/macos/Build/Products/Debug/Midhop.app
+```
 
 </details>
 
