@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../engine/environments.dart';
 import '../engine/http_file.dart';
 import '../engine/library.dart';
+import '../engine/postman.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
 import 'commands.dart';
@@ -140,12 +142,29 @@ class _LibraryPaneState extends State<LibraryPane> {
 
   Future<void> _openFile() async {
     final path = await pickFile(), files = _session.prefs.httpFiles;
-    if (path == null || !mounted || _library.isOwn(path) || files.contains(path)) return;
+    if (path == null || !mounted) return;
+    if (path.toLowerCase().endsWith('.json')) return _import(path);
+    if (_library.isOwn(path) || files.contains(path)) return;
     _session.prefs
       ..httpFiles = [...files, path]
       ..save();
     _reload();
   }
+
+  /// Takes over what Postman exported.
+  Future<void> _import(String path) => _try(() async {
+    final file = File(path);
+    final from = Postman.parse(await file.readAsString(), directory: file.parent.path);
+    final (groups, environment) = await from.keepIn(_library);
+    final prefs = _session.prefs;
+    if (environment.isNotEmpty && prefs.environment.value.isEmpty) prefs.environment.value = environment;
+    if (groups.length > 1) prefs.folded.addAll(groups); // or there is only a long list
+    prefs.save();
+    if (mounted) setState(() {});
+    if (mounted && from.left.isNotEmpty) {
+      await showDialog<void>(context: context, builder: (_) => _LeftOut(from));
+    }
+  });
 
   /// The file itself stays.
   void _closeFile(HttpSource g) {
@@ -486,6 +505,46 @@ class _Request extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Tells what an import could not bring along.
+class _LeftOut extends StatelessWidget {
+  const _LeftOut(this.from);
+
+  final Postman from;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context), p = Palette.of(context);
+    return AlertDialog(
+      title: Text(from.isEnvironment ? t.leftOut : '${t.imported(from.count)} · ${t.leftOut}', style: Type.heading),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final what in LeftOut.values)
+                if (from.left[what] case final names?) ...[
+                  Text(switch (what) {
+                    LeftOut.request => t.leftRequests,
+                    LeftOut.auth => t.authorization,
+                    LeftOut.script => t.leftScripts,
+                    LeftOut.file => t.leftFiles,
+                    LeftOut.variable => t.leftVariables,
+                  }, style: Type.strong),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3, bottom: 12),
+                    child: SelectableText(names.join('\n'), style: Type.small.copyWith(color: p.faint)),
+                  ),
+                ],
+            ],
+          ),
+        ),
+      ),
+      actions: [FilledButton(onPressed: () => Navigator.pop(context), child: Text(t.close))],
     );
   }
 }

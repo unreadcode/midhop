@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -84,6 +85,21 @@ class Library extends ChangeNotifier {
     if (file.existsSync()) throw GroupExists(name.trim());
     file.writeAsStringSync('', flush: true);
     await load();
+    return path;
+  }
+
+  /// Adds a group with what is in its file, under a name like [name] that is
+  /// free. The caller loads.
+  Future<String> addNewGroup(String name, String text) async {
+    // A file name may have 255 bytes.
+    while (utf8.encode(_pathFor(name).split(Platform.pathSeparator).last).length > 200) {
+      name = String.fromCharCodes(name.runes.take(name.runes.length - 1));
+    }
+    var path = _pathFor(name);
+    for (var i = 2; File(path).existsSync(); i++) {
+      path = _pathFor('$name $i');
+    }
+    File(path).writeAsStringSync(text, flush: true);
     return path;
   }
 
