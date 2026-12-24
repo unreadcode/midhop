@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <filter id="s" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000" flood-opacity=".16"/></filter>
+    <clipPath id="c"><path d="M196 647.0 V513.5 A195.5 195.5 0 0 1 587 513.5 V647.0 A75.0 75.0 0 0 1 437 647.0 V513.5 A45.5 45.5 0 0 0 346 513.5 V647.0 A75.0 75.0 0 0 1 196 647.0Z"/></clipPath>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="#fff" filter="url(#s)"/>
+  <g transform="translate(512 512) scale(1) translate(-512 -520)">
+    <path d="M196 647.0 V513.5 A195.5 195.5 0 0 1 587 513.5 V647.0 A75.0 75.0 0 0 1 437 647.0 V513.5 A45.5 45.5 0 0 0 346 513.5 V647.0 A75.0 75.0 0 0 1 196 647.0Z" fill="#39413d"/>
+    <path d="M437 647.0 V513.5 A195.5 195.5 0 0 1 828 513.5 V647.0 A75.0 75.0 0 0 1 678 647.0 V513.5 A45.5 45.5 0 0 0 587 513.5 V647.0 A75.0 75.0 0 0 1 437 647.0Z" fill="#39413d"/>
+    <path d="M437 647.0 V513.5 A195.5 195.5 0 0 1 828 513.5 V647.0 A75.0 75.0 0 0 1 678 647.0 V513.5 A45.5 45.5 0 0 0 587 513.5 V647.0 A75.0 75.0 0 0 1 437 647.0Z" fill="#48a276" clip-path="url(#c)"/>
+  </g>
+</svg>
