@@ -725,14 +725,20 @@ class HttpSource {
   /// The request as it is to be sent, with the values that [environment] has
   /// now. None is chosen if that is empty.
   Future<Ready> ready(Saved r, [String environment = '']) async {
+    final (:chosen, :shared) = _values(environment);
+    return file.ready(r, File(path).absolute.parent.path, chosen: chosen, shared: shared);
+  }
+
+  /// The same for a message. As in a body, a name without a value stays.
+  String readyMessage(String text, [String environment = '']) {
+    final (:chosen, :shared) = _values(environment);
+    return file.fill(text, {}, chosen: chosen, shared: shared);
+  }
+
+  ({Map<String, String> chosen, Map<String, String> shared}) _values(String environment) {
     final all = Environments.near(path);
     if (all.bad.isNotEmpty) throw BadEnvironments(all.bad);
-    return file.ready(
-      r,
-      File(path).absolute.parent.path,
-      chosen: environment.isEmpty ? const {} : all.values(environment),
-      shared: all.values(Environments.shared),
-    );
+    return (chosen: environment.isEmpty ? const {} : all.values(environment), shared: all.values(Environments.shared));
   }
 
   /// Moves a request within the file, if that is still as it was.

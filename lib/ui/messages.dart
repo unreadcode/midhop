@@ -12,8 +12,20 @@ import '../engine/models.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
 import 'body_view.dart';
+import 'favorites.dart';
 import 'palette.dart';
 import 'sheet.dart';
+
+/// What the page of a request does with the messages of its WebSocket.
+class MessageTools {
+  const MessageTools({required this.ready, required this.keep});
+
+  /// Puts in the values of variables.
+  final String Function(String text) ready;
+
+  /// Keeps one with the request.
+  final void Function(String text) keep;
+}
 
 /// The messages of a WebSocket or an event stream, and the chosen one below.
 class MessagesView extends StatefulWidget {
@@ -23,6 +35,7 @@ class MessagesView extends StatefulWidget {
     required this.id,
     required this.running,
     this.writable = false,
+    this.tools,
   });
 
   final EngineSession session;
@@ -31,6 +44,7 @@ class MessagesView extends StatefulWidget {
 
   /// Messages can be sent from here.
   final bool writable;
+  final MessageTools? tools;
 
   @override
   State<MessagesView> createState() => _MessagesViewState();
@@ -135,7 +149,7 @@ class _MessagesViewState extends State<MessagesView> {
                 child: _list(context),
               ),
             ),
-            _Writer(session: widget.session, id: widget.id, text: _text),
+            _Writer(session: widget.session, id: widget.id, text: _text, tools: widget.tools),
           ],
         );
 
@@ -182,7 +196,14 @@ class _MessagesViewState extends State<MessagesView> {
                       alignment: Alignment.centerRight,
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
-                        child: TextButton(onPressed: () => _text.text = _textOf(open)!, child: Text(t.editResend)),
+                        child: Wrap(
+                          spacing: 6,
+                          children: [
+                            if (widget.tools case final tools?)
+                              TextButton(onPressed: () => tools.keep(_textOf(open)!), child: Text(t.saveMessage)),
+                            TextButton(onPressed: () => _text.text = _textOf(open)!, child: Text(t.editResend)),
+                          ],
+                        ),
                       ),
                     ),
                   if (open.size > open.data.length)
@@ -215,11 +236,12 @@ String? _textOf(Message m) =>
 
 /// Where one writes messages.
 class _Writer extends StatefulWidget {
-  const _Writer({required this.session, required this.id, required this.text});
+  const _Writer({required this.session, required this.id, required this.text, this.tools});
 
   final EngineSession session;
   final int id;
   final TextEditingController text;
+  final MessageTools? tools;
 
   @override
   State<_Writer> createState() => _WriterState();
@@ -268,8 +290,10 @@ class _WriterState extends State<_Writer> {
       await work(widget.session.connected);
     } on EngineError catch (e) {
       if (mounted) setState(() => _error = e.message);
-    } on IOException {
-      if (mounted) setState(() => _error = t.goneNow);
+    } on Exception catch (e) {
+      final problem = favoriteProblem(t, e) ?? (e is IOException ? t.goneNow : null);
+      if (problem == null) rethrow;
+      if (mounted) setState(() => _error = problem);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -279,7 +303,7 @@ class _WriterState extends State<_Writer> {
     _try((client) async {
       final text = widget.text.text;
       if (text.isEmpty) return;
-      await client.sendMessage(widget.id, text);
+      await client.sendMessage(widget.id, widget.tools?.ready(text) ?? text);
       if (mounted && widget.text.text == text) widget.text.clear();
     }),
   );
@@ -357,6 +381,15 @@ class _WriterState extends State<_Writer> {
                   ),
                 ),
               ),
+              if (widget.tools case final tools?)
+                ValueListenableBuilder(
+                  valueListenable: widget.text,
+                  builder: (_, typed, _) => IconButton(
+                    tooltip: t.saveMessage,
+                    icon: const Icon(CupertinoIcons.bookmark, size: 14),
+                    onPressed: typed.text.trim().isEmpty ? null : () => tools.keep(typed.text),
+                  ),
+                ),
               const SizedBox(width: 8),
               FilledButton(onPressed: _busy ? null : _send, child: Text(t.send)),
               IconButton(

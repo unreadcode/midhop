@@ -35,10 +35,13 @@ import 'windows.dart';
 enum _Tab { overview, raw, headers, query, body, messages }
 
 class DetailPane extends StatefulWidget {
-  const DetailPane({super.key, required this.session, required this.id, this.onAnswer, this.onClose});
+  const DetailPane({super.key, required this.session, required this.id, this.onAnswer, this.tools, this.onClose});
 
   final EngineSession session;
   final int id;
+
+  /// For the messages of a WebSocket that belongs to a request on screen.
+  final MessageTools? tools;
 
   /// Hears of every change. With this, only the answer is shown, as the request
   /// is on screen already.
@@ -474,6 +477,7 @@ class _DetailPaneState extends State<DetailPane> {
           id: d.id,
           running: !d.done,
           writable: d.writable,
+          tools: widget.tools,
         ),
       };
     }

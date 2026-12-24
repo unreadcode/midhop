@@ -27,6 +27,8 @@ import 'commands.dart';
 import 'detail.dart';
 import 'drafts.dart';
 import 'favorites.dart';
+import 'kept_messages.dart';
+import 'messages.dart';
 import 'pair_table.dart';
 import 'palette.dart';
 import 'panel.dart';
@@ -91,7 +93,7 @@ String? editableBody(BodyInfo info, BodyData? data) {
   }
 }
 
-enum _Part { query, auth, headers, body, takes, checks }
+enum _Part { query, auth, headers, body, takes, checks, messages }
 
 enum _BodyKind {
   none(''),
@@ -154,7 +156,7 @@ class _ComposePageState extends State<ComposePage> {
 
   _Part _part = _Part.query;
   double _share = .45; // of the height, for the request
-  bool _sending = false;
+  bool _sending = false, _saying = false;
   bool _withCookies = true; // as long as the tab is open
   String _error = '';
 
@@ -183,6 +185,9 @@ class _ComposePageState extends State<ComposePage> {
   /// What the answer has to be like.
   late final _checks = CheckRows(widget.draft.written?.checks ?? widget.draft.saved?.checks ?? const [], _typed);
 
+  /// What is sent over a WebSocket again and again. This is its body in the file.
+  late final _messages = MessageRows(_typed);
+
   /// The address decides once it tells. Before that, and where a variable stands
   /// for its server, it is what was chosen.
   bool get _socket =>
@@ -208,6 +213,7 @@ class _ComposePageState extends State<ComposePage> {
       _keepBody = text == null && d.request.truncated.isEmpty;
     }
     if (_bodyKind != _BodyKind.none || _keepBody || _bodyLost) _part = _Part.body;
+    if (_socket && _messages.rows.isNotEmpty) _part = _Part.messages;
     _url.addListener(_urlTyped);
     _headers.addListener(_headersTyped);
     _body.addListener(_bodyTyped);
@@ -241,6 +247,7 @@ class _ComposePageState extends State<ComposePage> {
       take.dispose();
     }
     _checks.dispose();
+    _messages.dispose();
     if (_connected) unawaited(_disconnect(_sent!));
     super.dispose();
   }
@@ -276,7 +283,7 @@ class _ComposePageState extends State<ComposePage> {
     method: _method.text,
     url: _url.text,
     headers: _headers.text,
-    body: _body.text,
+    body: _socket ? _messages.body : _body.text,
     kind: _bodyKind.name,
     http1: _http1,
     takes: _now.takes,
@@ -293,6 +300,8 @@ class _ComposePageState extends State<ComposePage> {
     _method.text = method;
     _url.text = url;
     _headers.text = headers;
+    _messages.load(_socket ? body : '');
+    if (_socket) body = '';
     _body.text = body;
     _readUrl();
     _readHeaders();
@@ -590,7 +599,7 @@ class _ComposePageState extends State<ComposePage> {
       method: _socket ? socketMethod : (method.isEmpty || method == socketMethod ? 'GET' : method),
       url: _url.text.trim(),
       headers: (widget.draft.captured ? withoutEncoding(_headers.text) : _headers.text).trim(),
-      body: _bodyKind == _BodyKind.none ? '' : _body.text,
+      body: _socket ? _messages.body : (_bodyKind == _BodyKind.none ? '' : _body.text),
       http1: _http1,
       takes: [
         for (final take in _takes)
@@ -625,7 +634,7 @@ class _ComposePageState extends State<ComposePage> {
     if (_badTake(t, now.takes) || _badCheck(t, now.checks)) return;
     setState(() => _error = '');
     try {
-      if (_bodyKind == _BodyKind.multipart && misread(_formPairs)) throw NotStorable();
+      if (_socket ? _messages.misread : _bodyKind == _BodyKind.multipart && misread(_formPairs)) throw NotStorable();
       if (_source case final file?) {
         // As it reads now, or the next change would not find it.
         followKept(widget.session, await file.change(old: _saved!, to: now));
@@ -706,7 +715,7 @@ class _ComposePageState extends State<ComposePage> {
         d.request.size > 0 &&
         d.request.truncated.isEmpty &&
         (_keepBody || now.body == _original && _original.isNotEmpty);
-    var headers = _headers.text, body = now.body, url = now.url;
+    var headers = _headers.text, body = _socket ? '' : now.body, url = now.url;
     var pieces = const <Piece>[];
     if (!keep) {
       headers = const LineSplitter()
@@ -765,6 +774,32 @@ class _ComposePageState extends State<ComposePage> {
     } finally {
       if (mounted) setState(() => _sending = false);
     }
+  }
+
+  /// A message with the values of its variables.
+  String _readyMessage(String text) => _home?.readyMessage(text, widget.session.prefs.environment.value) ?? text;
+
+  Future<void> _say(String text) async {
+    final t = AppLocalizations.of(context), id = _sent;
+    if (_saying || !_connected || id == null) return;
+    _saying = true;
+    setState(() => _error = '');
+    try {
+      await widget.session.connected.sendMessage(id, _readyMessage(text));
+    } on EngineError catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } on Exception catch (e) {
+      final problem = favoriteProblem(t, e) ?? (e is IOException ? t.goneNow : null);
+      if (problem == null) rethrow;
+      if (mounted) setState(() => _error = problem);
+    } finally {
+      _saying = false;
+    }
+  }
+
+  void _keepMessage(String text) {
+    _messages.add(text);
+    setState(() => _part = _Part.messages);
   }
 
   Future<void> _disconnect(int id) async {
@@ -1081,7 +1116,7 @@ class _ComposePageState extends State<ComposePage> {
       (_Part.query, t.query),
       (_Part.auth, t.authorization),
       (_Part.headers, t.headers),
-      if (!_socket) (_Part.body, t.body),
+      if (_socket) (_Part.messages, t.savedMessages) else (_Part.body, t.body),
       if (!_socket && _source != null) (_Part.takes, t.takes),
       if (!_socket && _source != null) (_Part.checks, '${t.checks}${_checks.outcome}'),
     ];
@@ -1090,6 +1125,7 @@ class _ComposePageState extends State<ComposePage> {
     final counts = {
       _Part.query: count(_queryPairs),
       _Part.headers: count(_headerPairs),
+      _Part.messages: _messages.rows.length,
       _Part.takes: _takes.length,
       _Part.checks: _checks.outcome.isEmpty ? _checks.rows.length : 0,
     }..removeWhere((_, n) => n == 0);
@@ -1110,6 +1146,7 @@ class _ComposePageState extends State<ComposePage> {
             const {'', 'https://', 'wss://'}.contains(_url.text.trim()) &&
             _headers.text.isEmpty &&
             _body.text.isEmpty &&
+            _messages.rows.isEmpty &&
             const {'GET', socketMethod}.contains(_method.text),
         changed: _saved != null && !_saved!.same(_now),
       );
@@ -1164,6 +1201,7 @@ class _ComposePageState extends State<ComposePage> {
             _Part.body => _bodyView(t, p),
             _Part.takes => _takesView(t, p),
             _Part.checks => ChecksView(rows: _checks),
+            _Part.messages => KeptMessagesView(rows: _messages, onSend: _connected ? (text) => run(_say(text)) : null),
           },
         ),
       ],
@@ -1248,6 +1286,7 @@ class _ComposePageState extends State<ComposePage> {
                                   key: ValueKey(sent),
                                   session: widget.session,
                                   id: sent,
+                                  tools: MessageTools(ready: _readyMessage, keep: _keepMessage),
                                   onAnswer: (d) {
                                     if (!mounted || d.id != _sent) return;
                                     setState(() => _answer = d);
