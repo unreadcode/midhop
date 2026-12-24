@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net/url"
 	"slices"
 	"strings"
@@ -24,9 +26,15 @@ const (
 // learn collects the start of the request. Only the writer calls it.
 func (t *Tx) learn(p []byte) {
 	if t.learnt {
+		t.follow(p)
 		return
 	}
 	if t.head == nil && !t.readable(p) {
+		if t.starts = t.newStarts(); t.starts != nil {
+			t.learnt = true
+			t.follow(p)
+			return
+		}
 		t.conclude()
 		return
 	}
@@ -54,13 +62,14 @@ func (t *Tx) readable(p []byte) bool {
 		return true
 	}
 	typ := strings.ToLower(HeaderValue(t.r.ReqHeader, "Content-Type"))
-	return strings.Contains(typ, "graphql") ||
+	return strings.Contains(typ, "graphql") || strings.HasPrefix(typ, "multipart/form-data") ||
 		strings.Contains(typ, "json") && HeaderValue(t.r.ReqHeader, "Content-Encoding") != ""
 }
 
 // conclude notes the operation once no more of the request is needed.
 func (t *Tx) conclude() {
 	if t.learnt {
+		t.follow(nil)
 		return
 	}
 	t.mu.Lock()
@@ -73,9 +82,11 @@ func (t *Tx) conclude() {
 			head, _ = io.ReadAll(io.LimitReader(r, headLimit)) // what there is of it
 		}
 	}
-	op := ""
-	if strings.Contains(strings.ToLower(HeaderValue(header, "Content-Type")), "application/graphql") && !bytes.HasPrefix(bytes.TrimSpace(head), []byte(`{"`)) {
+	op, typ := "", HeaderValue(header, "Content-Type")
+	if strings.Contains(strings.ToLower(typ), "application/graphql") && !bytes.HasPrefix(bytes.TrimSpace(head), []byte(`{"`)) {
 		op = graphQL(string(head), "")
+	} else if strings.HasPrefix(strings.ToLower(typ), "multipart/form-data") {
+		op = operationInForm(typ, head)
 	} else if len(head) > 0 {
 		op = operationsIn(head)
 	}
@@ -85,11 +96,8 @@ func (t *Tx) conclude() {
 	if op == "" {
 		return
 	}
-	if len(op) > opLimit {
-		op = strings.ToValidUTF8(op[:opLimit], "") + "…"
-	}
 	t.mu.Lock()
-	t.r.Op = op
+	t.r.Op = shorten(op)
 	t.mu.Unlock()
 	t.s.version.Add(1)
 }
@@ -104,6 +112,26 @@ func operationInURL(address string) string {
 	c := call{query: v.Get("query"), name: v.Get("operationName")}
 	c.known = v.Has("variables") || v.Has("extensions")
 	return c.String()
+}
+
+// operationInForm finds the operations of a GraphQL request that uploads files.
+// They come before the files, which are not read. The end may be missing.
+func operationInForm(contentType string, body []byte) string {
+	_, param, err := mime.ParseMediaType(contentType)
+	if err != nil || param["boundary"] == "" {
+		return ""
+	}
+	form := multipart.NewReader(bytes.NewReader(body), param["boundary"])
+	for {
+		part, err := form.NextPart()
+		if err != nil {
+			return ""
+		}
+		if part.FormName() == "operations" {
+			text, _ := io.ReadAll(part) // with whatever there is of it
+			return operationsIn(text)
+		}
+	}
 }
 
 // call is one object in the body of a request.

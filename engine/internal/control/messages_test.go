@@ -107,6 +107,63 @@ func TestWebSocketMessages(t *testing.T) {
 	}
 }
 
+// Each message of GraphQL tells what it is about, also when the one that named
+// the operation is on another page.
+func TestMessagesOfGraphQL(t *testing.T) {
+	s, srv := newAPI(t)
+	for _, protocol := range []string{"graphql-transport-ws", "chat"} {
+		tx := s.Begin("websocket", "c", "GET", "https://a.test/ws")
+		tx.Edit(func(r *capture.Record) {
+			r.RespHeader = "HTTP/1.1 101 X\r\nSec-WebSocket-Extensions: permessage-deflate\r\nSec-WebSocket-Protocol: " + protocol + "\r\n\r\n"
+		})
+		frame := func(client, fin bool, op, rsv byte, p []byte) {
+			tx.AddFrame(capture.Frame{Client: client, Fin: fin, Op: op, RSV: rsv, Len: int64(len(p))})
+			if client {
+				_, _ = tx.ReqBody().Write(p)
+			} else {
+				_, _ = tx.RespBody().Write(p)
+			}
+		}
+		up := deflated(`{"id":"1","type":"subscribe","payload":{"query":"subscription On { m }"}}`)[0]
+		// The errors come after more than a page shows of the message.
+		down := deflated(`{"id":"1","type":"next","payload":{"data":{"m":"`+strings.Repeat("x", 2*maxShown)+`"},"errors":[{"message":"late"}]}}`,
+			`{"id":"1","type":"complete"}`)
+		frame(true, false, 1, 4, up[:9])
+		frame(true, true, 0, 0, up[9:])
+		frame(false, false, 1, 4, down[0][:9])
+		frame(false, true, 9, 0, nil)
+		frame(false, true, 0, 0, down[0][9:])
+		frame(false, true, 1, 4, down[1])
+		tx.End(nil)
+	}
+	calls := func(url string) string {
+		var got []string
+		_, ms := messages(t, srv.URL+url)
+		for _, m := range ms {
+			c := "-"
+			if m.Call != nil {
+				if c = m.Call.Type + " " + m.Call.ID + " " + m.Call.Name; m.Call.Fault != nil {
+					c += " " + m.Call.Fault.Errors[0].Message
+				}
+			}
+			got = append(got, c)
+		}
+		return strings.Join(got, "|")
+	}
+	eventually(t, func() bool { b, _ := get(t, srv.URL+"/records/2"); return strings.Contains(b, `"done":true`) })
+	want := "subscribe 1 subscription On|-|next 1 subscription On late|complete 1 subscription On"
+	eventually(t, func() bool { return calls("/records/1/messages") == want })
+	if got := calls("/records/1/messages?offset=3&limit=1"); got != "complete 1 subscription On" {
+		t.Error(got)
+	}
+	if got := calls("/records/2/messages"); got != "-|-|-|-" {
+		t.Error(got)
+	}
+	if b, _ := get(t, srv.URL+"/records?limit=5"); strings.Count(b, `"op":"subscription On"`) != 1 {
+		t.Error(b)
+	}
+}
+
 // Little data can stand for a lot. Only the page asked for may stay in memory.
 func TestInflatedMessagesAreNotKept(t *testing.T) {
 	s, srv := newAPI(t)

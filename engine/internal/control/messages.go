@@ -2,20 +2,17 @@ package control
 
 import (
 	"bytes"
-	"compress/flate"
 	"errors"
 	"io"
 	"net/http"
-	"strings"
 
 	"tapira/internal/capture"
 	"tapira/internal/content"
 )
 
 const (
-	maxShown    = 64 << 10  // bytes of one message in a list
-	maxInflated = 16 << 20  // bytes one compressed message may grow to
-	maxTotal    = 256 << 20 // bytes all of one side may grow to; reading them takes time
+	maxShown    = 64 << 10 // bytes of one message in a list
+	maxInflated = 16 << 20 // bytes a compressed stream may grow to
 )
 
 // Message is a server-sent event or a WebSocket message.
@@ -27,6 +24,8 @@ type Message struct {
 	ID     string `json:"id,omitempty"`
 	Size   int    `json:"size"`
 	Data   []byte `json:"data"` // the start of it, if Size is larger
+
+	Call *capture.Call `json:"call,omitempty"` // of GraphQL over a WebSocket
 }
 
 func (m *Message) set(data []byte) {
@@ -41,8 +40,11 @@ type page struct {
 	list               []Message
 }
 
+// wants tells whether the next message is one of those asked for.
+func (p *page) wants() bool { return p.total >= p.from && int64(len(p.list)) < p.limit }
+
 func (p *page) add(m Message, data []byte) {
-	if p.total >= p.from && int64(len(p.list)) < p.limit {
+	if p.wants() {
 		if m.set(data); p.whole {
 			m.Data = bytes.Clone(data)
 		}
@@ -163,13 +165,11 @@ func (e *Engine) webSocket(rec *capture.Record, p *page) error {
 	if err := errors.Join(err1, err2); err != nil {
 		return err
 	}
-	ext := capture.HeaderValue(rec.RespHeader, "Sec-WebSocket-Extensions")
-	sides := [2]*side{{rest: down}, {rest: up}}
-	if strings.Contains(ext, "permessage-deflate") {
-		sides[0].inflate, sides[1].inflate = &inflater{}, &inflater{}
-		sides[0].inflate.forget = strings.Contains(ext, "server_no_context_takeover")
-		sides[1].inflate.forget = strings.Contains(ext, "client_no_context_takeover")
+	sides := [2]*side{
+		{rest: down, joiner: capture.NewJoiner(rec.RespHeader, false)},
+		{rest: up, joiner: capture.NewJoiner(rec.RespHeader, true)},
 	}
+	calls := capture.NewCalls(rec.RespHeader)
 	for _, f := range rec.Frames {
 		s := sides[0]
 		if f.Client {
@@ -178,60 +178,32 @@ func (e *Engine) webSocket(rec *capture.Record, p *page) error {
 		n := min(f.Len, int64(len(s.rest)))
 		part := s.rest[:n]
 		s.rest = s.rest[n:]
-		s.cut = s.cut || n < f.Len
+		if n < f.Len {
+			s.joiner.Cut() // the storage limit was reached
+		}
 		if f.Op >= 8 { // control frames may come between the parts of a message
 			p.add(Message{At: f.At, Client: f.Client, Op: f.Op}, part)
 			continue
 		}
-		if f.Op != 0 {
-			s.open, s.data, s.packed = Message{At: f.At, Client: f.Client, Op: f.Op}, nil, f.RSV&4 != 0
-		}
-		s.data = append(s.data, part...)
-		if !f.Fin {
+		s.joiner.Begin(f)
+		s.joiner.Write(part)
+		data, ok := s.joiner.End(f)
+		if !ok {
 			continue
 		}
-		if s.packed && s.inflate != nil && !s.cut {
-			s.data = s.inflate.message(s.data)
+		first := s.joiner.First
+		m := Message{At: first.At, Client: first.Client, Op: first.Op}
+		// What the client starts gives the later messages their names.
+		if calls != nil && !p.whole && m.Op == 1 && (m.Client || p.wants()) {
+			m.Call = calls.Read(m.Client, data)
 		}
-		p.add(s.open, s.data)
+		p.add(m, data)
 	}
 	return nil
 }
 
 // side is one direction of a WebSocket.
 type side struct {
-	rest    []byte // payloads not yet given to a frame
-	cut     bool   // the storage limit was reached
-	open    Message
-	data    []byte
-	packed  bool
-	inflate *inflater
-}
-
-// inflater undoes permessage-deflate (RFC 7692). Messages may refer back to
-// the ones before them.
-type inflater struct {
-	forget bool
-	window []byte
-	total  int
-	broken bool
-}
-
-func (z *inflater) message(b []byte) []byte {
-	if z.broken {
-		return b
-	}
-	// The sender leaves out the end of the block; the second block ends the
-	// stream for the reader.
-	src := io.MultiReader(bytes.NewReader(b), strings.NewReader("\x00\x00\xff\xff\x01\x00\x00\xff\xff"))
-	out, err := io.ReadAll(io.LimitReader(flate.NewReaderDict(src, z.window), maxInflated+1))
-	if z.total += len(out); err != nil || len(out) > maxInflated || z.total > maxTotal {
-		z.broken = true // what follows may depend on this
-		return b
-	}
-	if !z.forget {
-		z.window = append(z.window, out...)
-		z.window = bytes.Clone(z.window[max(0, len(z.window)-32<<10):])
-	}
-	return out
+	rest   []byte // payloads not yet given to a frame
+	joiner *capture.Joiner
 }
