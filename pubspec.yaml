@@ -13,6 +13,7 @@ dependencies:
     sdk: flutter
   cupertino_icons: ^1.0.9 # an icon font published by the Flutter team, MIT
   intl: any # the version is pinned by flutter_localizations
+  yaml: ^3.1.3 # OpenAPI documents are mostly YAML; by the Dart team, MIT
 
 dev_dependencies:
   flutter_test:

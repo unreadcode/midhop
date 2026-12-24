@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tapira/engine/environments.dart';
 import 'package:tapira/engine/http_file.dart';
+import 'package:tapira/engine/imported.dart';
 import 'package:tapira/engine/library.dart';
 import 'package:tapira/engine/postman.dart';
 import 'package:tapira/engine/upload.dart';
@@ -233,7 +234,7 @@ void main() {
 
   test('odd files', () async {
     for (final text in ['', '{', '[]', '{}', '{"info":{},"requests":[]}', '{"log":{"entries":[]}}']) {
-      expect(() => Postman.parse(text), throwsA(isA<NotPostman>()), reason: text);
+      expect(() => Postman.parse(text), throwsA(isA<NotImportable>()), reason: text);
     }
     // Shapes that no version has must not end in an error of another kind.
     Postman.parse(
@@ -289,7 +290,7 @@ void main() {
     await pump(tester, s, const Locale('en'), Brightness.dark, const Size(1280, 800));
     await tester.tap(tip('API requests'));
     await settle();
-    final open = tip('Open a .http file or a Postman collection…');
+    final open = tip('Open a .http file, Postman collection or OpenAPI document…');
     await tester.tap(open);
     await settle();
     expect(find.text('6 requests added · Not brought along'), findsOneWidget);
@@ -303,7 +304,7 @@ void main() {
     file.writeAsStringSync('{}');
     await tester.tap(open);
     await settle();
-    expect(find.textContaining('no collection or environment of Postman'), findsOneWidget);
+    expect(find.textContaining('neither a Postman collection'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 }

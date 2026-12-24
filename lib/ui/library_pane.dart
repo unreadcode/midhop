@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
@@ -7,6 +8,8 @@ import 'package:flutter/material.dart';
 import '../engine/environments.dart';
 import '../engine/http_file.dart';
 import '../engine/library.dart';
+import '../engine/imported.dart';
+import '../engine/openapi.dart';
 import '../engine/postman.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
@@ -143,7 +146,7 @@ class _LibraryPaneState extends State<LibraryPane> {
   Future<void> _openFile() async {
     final path = await pickFile(), files = _session.prefs.httpFiles;
     if (path == null || !mounted) return;
-    if (path.toLowerCase().endsWith('.json')) return _import(path);
+    if (RegExp(r'\.(json|ya?ml)$', caseSensitive: false).hasMatch(path)) return _import(path);
     if (_library.isOwn(path) || files.contains(path)) return;
     _session.prefs
       ..httpFiles = [...files, path]
@@ -151,10 +154,16 @@ class _LibraryPaneState extends State<LibraryPane> {
     _reload();
   }
 
-  /// Takes over what Postman exported.
+  /// Not [Isolate.run] within a method, which would want to take the page along.
+  static Future<Imported> _read(String text, String directory) {
+    Imported read() => OpenApi.parse(text) ?? Postman.parse(text, directory: directory);
+    return text.length > 1 << 19 ? Isolate.run(read) : Future.sync(read);
+  }
+
+  /// Takes over what Postman exported, or what an API description has.
   Future<void> _import(String path) => _try(() async {
     final file = File(path);
-    final from = Postman.parse(await file.readAsString(), directory: file.parent.path);
+    final from = await _read(await file.readAsString(), file.parent.path);
     final (groups, environment) = await from.keepIn(_library);
     final prefs = _session.prefs;
     if (environment.isNotEmpty && prefs.environment.value.isEmpty) prefs.environment.value = environment;
@@ -513,7 +522,7 @@ class _Request extends StatelessWidget {
 class _LeftOut extends StatelessWidget {
   const _LeftOut(this.from);
 
-  final Postman from;
+  final Imported from;
 
   @override
   Widget build(BuildContext context) {
@@ -532,7 +541,9 @@ class _LeftOut extends StatelessWidget {
                     LeftOut.request => t.leftRequests,
                     LeftOut.auth => t.authorization,
                     LeftOut.script => t.leftScripts,
+                    LeftOut.body => t.leftBodies,
                     LeftOut.file => t.leftFiles,
+                    LeftOut.reference => t.leftReferences,
                     LeftOut.variable => t.leftVariables,
                   }, style: Type.strong),
                   Padding(

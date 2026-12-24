@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import '../engine/environments.dart';
 import '../engine/http_file.dart';
 import '../engine/library.dart';
-import '../engine/postman.dart';
+import '../engine/imported.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
 import 'palette.dart';
@@ -28,7 +28,7 @@ Library libraryOf(EngineSession session) =>
 /// What went wrong with a favourite, in words; null if that is unknown.
 String? favoriteProblem(AppLocalizations t, Object e) => switch (e) {
   NotStorable() => t.favoriteUnfit,
-  NotPostman() => t.notPostman,
+  NotImportable() => t.notImportable,
   ChangedMeanwhile() => t.favoriteChanged,
   GroupExists(:final name) => t.groupExists(name),
   MissingVariables(:final names) => t.favoriteMissing(names.join(', ')),
