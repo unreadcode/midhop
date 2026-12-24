@@ -4,6 +4,7 @@ import '../engine/client.dart';
 import '../engine/http_file.dart';
 import '../engine/models.dart';
 import '../engine/session.dart';
+import 'favorites.dart';
 
 /// A request that is being written, on a page of its own in the main window.
 class RequestDraft extends ChangeNotifier {
@@ -22,7 +23,17 @@ class RequestDraft extends ChangeNotifier {
   HttpSource? _source;
   Saved? _saved;
 
+  /// What the user calls it before it is kept.
+  String get name => _saved?.name ?? _name;
+  String _name = '';
+
+  void rename(String name) {
+    _name = name.replaceAll(RegExp(r'\s+'), ' ').trim();
+    notifyListeners();
+  }
+
   void keptAs(HttpSource? source, Saved? saved) {
+    if (saved == null) _name = name; // it can be kept again
     _source = source;
     _saved = saved;
     notifyListeners();
@@ -53,6 +64,22 @@ class RequestDraft extends ChangeNotifier {
     focus.dispose();
     super.dispose();
   }
+}
+
+/// What is open goes on with a kept request where it is [now], in the file [to].
+Future<void> followKept(EngineSession session, String path, Saved r, String to, Saved now) async {
+  final library = libraryOf(session);
+  await library.load();
+  session.sentFrom.updateAll((_, from) => from.$1 == path && from.$2.same(r) ? (to, now) : from);
+  Drafts.of(session).moved(path, r, library.at(to), now);
+}
+
+/// Gives a kept request another name in its file.
+Future<void> renameKept(EngineSession session, HttpSource source, Saved r, String name) async {
+  final now = r.named(name);
+  if (now.name.isEmpty || now.name == r.name) return;
+  await source.change(old: r, to: now);
+  await followKept(session, source.path, r, source.path, now);
 }
 
 /// The requests that are being written, and whether they are shown in place of

@@ -32,6 +32,17 @@ class Saved {
   /// What becomes a variable when the answer is there.
   final List<Take> takes;
 
+  /// The same under another name, which is one line in the file.
+  Saved named(String name) => Saved(
+    name: name.replaceAll(RegExp(r'\s+'), ' ').trim(),
+    method: method,
+    url: url,
+    headers: headers,
+    body: body,
+    http1: http1,
+    takes: takes,
+  );
+
   Saved taking(List<Take> takes) =>
       Saved(name: name, method: method, url: url, headers: headers, body: body, http1: http1, takes: takes);
 

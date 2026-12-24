@@ -63,7 +63,9 @@ class _KeepState extends State<_Keep> {
 
   /// The path says more than the host, which is in the list anyway.
   String get _suggestion {
-    final r = widget.request, path = Uri.tryParse(r.url)?.path ?? '';
+    final r = widget.request;
+    if (r.name.isNotEmpty) return r.name;
+    final path = Uri.tryParse(r.url)?.path ?? '';
     return '${r.method} ${path.isEmpty ? '/' : path}';
   }
 

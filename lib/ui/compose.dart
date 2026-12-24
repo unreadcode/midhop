@@ -324,8 +324,14 @@ class _ComposePageState extends State<ComposePage> {
     _typed();
   }
 
+  late String _name = widget.draft.name;
+
   /// The draft also tells of its title, which changes nothing here.
   void _keptElsewhere() {
+    if (_name != widget.draft.name) {
+      _name = widget.draft.name;
+      _typed();
+    }
     if (_source == _seen) return;
     _seen = _source;
     _readEnvironments();
@@ -366,7 +372,7 @@ class _ComposePageState extends State<ComposePage> {
   Saved get _now {
     final method = _method.text.trim().toUpperCase();
     return Saved(
-      name: _saved?.name ?? '',
+      name: widget.draft.name,
       method: _socket ? _socketMethod : (method.isEmpty || method == _socketMethod ? 'GET' : method),
       url: _url.text.trim(),
       headers: _headers.text.trim(),
@@ -414,6 +420,7 @@ class _ComposePageState extends State<ComposePage> {
     setState(() => _error = '');
     try {
       final HttpSource? source;
+      final isNew = _source == null;
       if (_source case final file?) {
         await file.change(old: _saved, to: now);
         source = await HttpSource.load(file.path);
@@ -424,14 +431,17 @@ class _ComposePageState extends State<ComposePage> {
       widget.draft.keptAs(
         source,
         // As it reads now, or the next change would not find it.
-        source.file.requests.lastWhere(
-          (r) =>
-              r.method == now.method &&
-              r.url == now.url &&
-              r.body.trim() == now.body.trim() &&
-              (now.name.isEmpty || r.name == now.name),
-          orElse: () => now,
-        ),
+        // A new one is at the end, maybe under a name from the dialog.
+        isNew
+            ? source.file.requests.last
+            : source.file.requests.lastWhere(
+                (r) =>
+                    r.method == now.method &&
+                    r.url == now.url &&
+                    r.body.trim() == now.body.trim() &&
+                    (now.name.isEmpty || r.name == now.name),
+                orElse: () => now,
+              ),
       );
       _readEnvironments();
     } on Exception catch (e) {
@@ -832,12 +842,13 @@ class _ComposePageState extends State<ComposePage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final (host, path) = splitUrl(_url.text.trim());
-      final name = _saved?.name ?? '';
+      final name = widget.draft.name;
       widget.draft.describe(
         _socket ? 'WS' : _now.method,
         name.isNotEmpty ? name : (path.length > 1 ? path : host),
         blank:
             _saved == null &&
+            name.isEmpty &&
             widget.draft.from == null &&
             _sent == null &&
             const {'', 'https://'}.contains(_url.text.trim()) &&

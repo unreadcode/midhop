@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tapira/ui/draft_pages.dart';
 import 'package:tapira/ui/library_pane.dart';
 
 import 'fakes.dart';
@@ -203,6 +204,55 @@ void main() {
     await tester.tap(find.text('Users'));
     await tester.pumpAndSettle();
     expect(find.text('Me'), findsOneWidget, reason: 'the tab only, the group is closed');
+    s.prefs.saveNow();
+  });
+
+  testWidgets('a tab can be given a name', (tester) async {
+    own().writeAsStringSync('### Mine\nGET https://mine.test/\n');
+    final s = await open(tester);
+    await press(tester, LogicalKeyboardKey.keyB);
+    Finder tab(String title) => find.descendant(of: find.byType(DraftPages), matching: find.text(title));
+    Future<void> twice(String title) async {
+      await tester.tap(tab(title));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(tab(title));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.enterText(hinted('https://'), 'https://www.a.test');
+    await tester.pumpAndSettle();
+    await twice('www.a.test');
+    expect(tester.widget<TextField>(hinted('Name').first).controller!.text, 'www.a.test');
+    await tester.enterText(hinted('Name').first, 'Home');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(tab('Home'), findsNothing);
+    await twice('www.a.test');
+    await tester.enterText(hinted('Name').first, ' Home ');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(tab('Home'), findsOneWidget);
+
+    // It is the name to start from, and another one counts as well.
+    await tester.tap(find.widgetWithText(TextButton, 'Save'));
+    await settle(tester);
+    expect(tester.widget<TextField>(field(0)).controller!.text, 'Home');
+    await tester.enterText(field(0), 'Start');
+    await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Save')));
+    await settle(tester);
+    expect(tab('Start'), findsOneWidget);
+
+    // One that is kept gets it in the file at once. Clicking elsewhere is enough.
+    await tester.tap(tab('Start'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+    await tester.enterText(hinted('Name').first, 'Front page');
+    await tester.tap(hinted('https://'));
+    await settle(tester);
+    expect(own().readAsStringSync(), '### Mine\nGET https://mine.test/\n\n### Front page\nGET https://www.a.test\n');
+    expect(find.text('Front page'), findsNWidgets(2), reason: 'in the tab and in the list');
+    expect(tip('Not saved'), findsNothing);
     s.prefs.saveNow();
   });
 

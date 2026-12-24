@@ -160,34 +160,14 @@ class _LibraryPaneState extends State<LibraryPane> {
 
   static String _label(Saved r) => r.name.isEmpty ? r.url : r.name;
 
-  void _rename(AppLocalizations t, HttpSource source, Saved r) => unawaited(
-    _ask(t.renameThis, t.favoriteName, r.name, (name) async {
-      final now = Saved(
-        name: name.trim(),
-        method: r.method,
-        url: r.url,
-        headers: r.headers,
-        body: r.body,
-        http1: r.http1,
-        takes: r.takes,
-      );
-      await source.change(old: r, to: now);
-      await _follow(source.path, r, source.path, now);
-    }),
-  );
-
-  /// What is open goes on with the request where it is now.
-  Future<void> _follow(String path, Saved r, String to, Saved now) async {
-    await _library.load();
-    _session.sentFrom.updateAll((_, from) => from.$1 == path && from.$2.same(r) ? (to, now) : from);
-    _drafts.moved(path, r, _library.at(to), now);
-  }
+  void _rename(AppLocalizations t, HttpSource source, Saved r) =>
+      unawaited(_ask(t.renameThis, t.favoriteName, r.name, (name) => renameKept(_session, source, r, name)));
 
   Future<void> _move(HttpSource source, Saved r, String to) => _try(() async {
     await _library.move(source, r, to);
     // As it reads there.
     await _library.load();
-    await _follow(source.path, r, to, _library.at(to).file.requests.last);
+    await followKept(_session, source.path, r, to, _library.at(to).file.requests.last);
   });
 
   Future<void> _remove(AppLocalizations t, HttpSource source, Saved r) async {
