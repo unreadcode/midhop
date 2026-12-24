@@ -511,6 +511,7 @@
   "cookieSize": "瀏覽器可能拒收：超過 4096 位元組",
   "copyValue": "複製值",
   "keepValue": "存為變數",
+  "cookies": "Cookie",
   "keepValueHelp": "API 管理裡的請求可以用它作變數。它會以明文存在 {file}。",
   "keepAlways": "每次傳送「{name}」後都這樣做",
   "valuesKept": "已儲存：{names}（{environment}）",

@@ -16,6 +16,7 @@ import '../l10n/app_localizations.dart';
 import 'commands.dart';
 import 'compose.dart';
 import 'context_menu.dart';
+import 'cookies.dart';
 import 'drafts.dart';
 import 'environments.dart';
 import 'favorites.dart';
@@ -337,6 +338,7 @@ class _LibraryPaneState extends State<LibraryPane> {
                     child: EnvironmentChoice(session: _session, names: _environments),
                   ),
                 ),
+                ShowCookies(session: _session, environments: _environments),
                 EditEnvironments(session: _session, path: _session.favorites),
               ],
             ),

@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:io' show HttpDate, HttpException, InternetAddress;
+import 'dart:io' show InternetAddress;
 
 import 'format.dart';
 import 'meaning.dart';
@@ -186,6 +186,7 @@ SetCookie _readCookie(String text, String url, DateTime at) {
   c.path = usual;
   DateTime? expires;
   int? age;
+  const longest = 100 * 365 * 86400;
   var domain = '';
   for (final (key, value) in attributes.map(_pair).map((a) => a.$1.isEmpty ? (a.$2, '') : a)) {
     switch (key.toLowerCase()) {
@@ -196,7 +197,8 @@ SetCookie _readCookie(String text, String url, DateTime at) {
       case 'expires':
         expires = _date(value) ?? expires;
       case 'max-age':
-        age = int.tryParse(value) ?? age;
+        // A number that is too long is still one.
+        if (RegExp(r'^-?\d+$').hasMatch(value)) age = int.tryParse(value) ?? (value.startsWith('-') ? 0 : longest);
       case 'secure':
         c.secure = true;
       case 'httponly':
@@ -205,7 +207,6 @@ SetCookie _readCookie(String text, String url, DateTime at) {
         c.sameSite = value;
     }
   }
-  const longest = 100 * 365 * 86400;
   c.until = age == null ? expires : at.add(Duration(seconds: age.clamp(0, longest)));
   c.deletes = c.until != null && !c.until!.isAfter(at);
   if (domain.isNotEmpty) {
@@ -213,12 +214,10 @@ SetCookie _readCookie(String text, String url, DateTime at) {
       ..host = domain
       ..subdomains = InternetAddress.tryParse(domain) == null;
   }
-  final safe = uri?.scheme == 'https' || uri?.scheme == 'wss';
-  final local = host == 'localhost' || host.endsWith('.localhost') || host == '127.0.0.1' || host == '::1';
   final prefix = name.toLowerCase();
   c.problem = domain.isNotEmpty && host != domain && !(c.subdomains && host.endsWith('.$domain'))
       ? CookieProblem.domain
-      : c.secure && !safe && !local
+      : c.secure && (uri == null || !isSafe(uri))
       ? CookieProblem.insecure
       : prefix.startsWith('__secure-') && !c.secure ||
             prefix.startsWith('__host-') && (!c.secure || domain.isNotEmpty || c.path != '/')
@@ -231,14 +230,53 @@ SetCookie _readCookie(String text, String url, DateTime at) {
   return c;
 }
 
+/// Whether cookies that are [SetCookie.secure] go to an address. On this
+/// computer they do without HTTPS as well.
+bool isSafe(Uri to) =>
+    to.scheme == 'https' ||
+    to.scheme == 'wss' ||
+    to.host == 'localhost' ||
+    to.host.endsWith('.localhost') ||
+    to.host == '127.0.0.1' ||
+    to.host == '::1';
+
+final _between = RegExp(r'[\t\x20-\x2f\x3b-\x40\x5b-\x60\x7b-\x7e]+');
+final _clock = RegExp(r'^(\d{1,2}):(\d{1,2}):(\d{1,2})(?!\d)');
+final _dayOfMonth = RegExp(r'^\d{1,2}(?!\d)'), _year = RegExp(r'^\d{2,4}(?!\d)');
+const _months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/// Reads a date as browsers do, who take the parts as they come (RFC 6265,
+/// 5.1.1). Many servers still write "21-Oct-2026".
 DateTime? _date(String text) {
-  // Many servers still write "21-Oct-2026".
-  final plain = text.replaceFirstMapped(RegExp(r'^(\w{3}, \d\d)-(\w{3})-(\d{4})'), (m) => '${m[1]} ${m[2]} ${m[3]}');
-  try {
-    return HttpDate.parse(plain);
-  } on HttpException {
-    return null;
-  } on FormatException {
-    return null;
+  List<int>? time;
+  int? day, month, year;
+  for (final part in text.split(_between)) {
+    if (time == null) {
+      if (_clock.firstMatch(part) case final m?) {
+        time = [for (var i = 1; i <= 3; i++) int.parse(m[i]!)];
+        continue;
+      }
+    }
+    if (day == null) {
+      if (_dayOfMonth.firstMatch(part) case final m?) {
+        day = int.parse(m[0]!);
+        continue;
+      }
+    }
+    if (month == null && part.length >= 3) {
+      final at = _months.indexOf(part.substring(0, 3).toLowerCase());
+      if (at >= 0) {
+        month = at + 1;
+        continue;
+      }
+    }
+    if (year == null) {
+      if (_year.firstMatch(part) case final m?) year = int.parse(m[0]!);
+    }
   }
+  if (time == null || day == null || month == null || year == null) return null;
+  if (year < 100) year += year < 70 ? 2000 : 1900;
+  if (year < 1601 || time[0] > 23 || time[1] > 59 || time[2] > 59) return null;
+  final date = DateTime.utc(year, month, day, time[0], time[1], time[2]);
+  return date.month == month && date.day == day ? date : null; // no 30 February
 }

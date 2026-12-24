@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'cookies.dart';
 import 'http_file.dart';
 import 'models.dart';
 import 'request_parts.dart';
@@ -162,10 +163,11 @@ class GroupRun extends ChangeNotifier {
     final ready = await _source.ready(r, environment);
     // Only now is it known where some go.
     if (isSocketUrl(ready.url)) throw IsSocket();
+    final cookies = Cookies.of(_session);
     final id = await client.replay(
       method: ready.method,
       url: ready.url,
-      headers: ready.headers,
+      headers: cookies.add(ready.headers, ready.url, environment),
       body: ready.body,
       pieces: ready.pieces,
       http1: ready.http1,
@@ -174,11 +176,18 @@ class GroupRun extends ChangeNotifier {
     _session.sentFrom[id] = (path, r);
     if (!_gone) notifyListeners();
     final waited = Stopwatch()..start();
-    for (var pause = 20; ; pause = pause < 300 ? pause * 2 : 300) {
-      item.detail = await client.record(id);
-      if (item.detail!.done || _stopped) break;
-      if (waited.elapsed > patience) throw TookTooLong();
-      await Future<void>.delayed(Duration(milliseconds: pause));
+    var taken = false;
+    try {
+      for (var pause = 20; ; pause = pause < 300 ? pause * 2 : 300) {
+        item.detail = await client.record(id);
+        taken = taken || cookies.take(item.detail!, ready.url, environment);
+        if (item.detail!.done || _stopped) break;
+        if (waited.elapsed > patience) throw TookTooLong();
+        await Future<void>.delayed(Duration(milliseconds: pause));
+      }
+    } finally {
+      // The answer may still come when nobody waits for it any more.
+      if (!taken) unawaited(cookies.follow(_session, client, id, ready.url, environment));
     }
     if (item.detail!.done && r.takes.isNotEmpty) {
       item.missing = await takeAll(client, id, r.takes, source: path, environment: environment);

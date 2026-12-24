@@ -41,12 +41,15 @@ void main() {
 
     final server = await HttpServer.bind('127.0.0.1', 0);
     addTearDown(() => server.close(force: true));
-    final seen = <String?>[];
+    final seen = <String?>[], cookies = <String?>[];
     server.listen((r) async {
       seen.add(r.headers.value('authorization'));
+      cookies.add(r.headers.value('cookie'));
       r.response
         ..bufferOutput = false
         ..headers.contentType = ContentType.json
+        ..headers.add('Set-Cookie', 'n=${cookies.length}; HttpOnly')
+        ..headers.add('Set-Cookie', 'gone=1; Max-Age=0')
         ..write('{"data": [{"token"');
       await Future<void>.delayed(const Duration(milliseconds: 300));
       r.response.write(': "abc"}]}');
@@ -88,6 +91,7 @@ void main() {
     expect([for (final i in run.items) i.state], [RunState.passed, RunState.passed, RunState.failed, RunState.waiting]);
     expect(run.items[2].problem, isA<MissingVariables>());
     expect(seen, [null, 'Bearer abc', null, 'Bearer abc']);
+    expect(cookies, [null, null, null, 'n=3']);
     run.setStopAtFailure(false);
     run.choose(run.items[1], on: false);
     await run.start();

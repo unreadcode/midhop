@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
+import '../engine/cookies.dart';
 import '../engine/environments.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
@@ -187,6 +188,9 @@ class _EditorState extends State<_Editor> {
       if (problem == null) rethrow;
       return setState(() => _error = problem);
     }
+    Cookies.of(widget.session).renamed({
+      for (final name in widget.environments.names) name: _all.where((e) => e.was == name).firstOrNull?.now.name,
+    });
     final now = prefs.environment.value;
     final next = _first && now.isEmpty
         ? (_shown == _all.first ? '' : _shown.now.name)
