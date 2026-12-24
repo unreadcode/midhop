@@ -208,7 +208,7 @@ func TestReplayWhilePaused(t *testing.T) {
 		t.Errorf("%d requests were recorded", n)
 	}
 	for _, h1 := range []bool{false, true} {
-		if _, err := l.e.Replay(Replay{Method: "GET", URL: "https://example.com/", HTTP1: h1}); err != nil {
+		if _, err := l.e.Replay(t.Context(), Replay{Method: "GET", URL: "https://example.com/", HTTP1: h1}); err != nil {
 			t.Error(err)
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"midhop/internal/capture"
+	"midhop/internal/engine"
 )
 
 func newAPI(t *testing.T) (*capture.Store, *httptest.Server) {
@@ -284,5 +286,27 @@ func TestMarksRecordingAndChosenHAR(t *testing.T) {
 	}
 	if _, resp := get(t, srv.URL+"/har?ids=1,x"); resp.StatusCode != 400 {
 		t.Error("bad ids were accepted")
+	}
+}
+
+func TestReplayHearsThatTheAppGaveUp(t *testing.T) {
+	asked, gone := make(chan bool), make(chan bool)
+	base := newServer(t, &Engine{Replay: func(ctx context.Context, _ engine.Replay) (int64, error) {
+		close(asked)
+		<-ctx.Done()
+		close(gone)
+		return 0, ctx.Err()
+	}})
+	ctx, cancel := context.WithCancel(t.Context())
+	req, _ := http.NewRequestWithContext(ctx, "POST", base+"/replay", strings.NewReader(`{"url": "wss://a.test/"}`))
+	go func() { <-asked; cancel() }()
+	if resp, err := http.DefaultClient.Do(req); err == nil {
+		resp.Body.Close()
+		t.Error("answered", resp.Status)
+	}
+	select {
+	case <-gone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("still waits")
 	}
 }

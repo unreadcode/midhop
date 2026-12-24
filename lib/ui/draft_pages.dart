@@ -26,15 +26,19 @@ class Pages extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => IndexedStack(
-    index: index,
-    sizing: StackFit.expand,
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
     children: [
       for (final (i, child) in children.indexed)
-        ExcludeFocus(
+        // An IndexedStack wraps these without their keys, and so would make all
+        // pages anew that come after one that is closed.
+        Offstage(
           key: child.key == null ? null : ValueKey(child.key),
-          excluding: i != index,
-          child: TickerMode(enabled: i == index, child: child),
+          offstage: i != index,
+          child: ExcludeFocus(
+            excluding: i != index,
+            child: TickerMode(enabled: i == index, child: child),
+          ),
         ),
     ],
   );

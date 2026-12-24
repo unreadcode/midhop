@@ -35,7 +35,7 @@ func TestReplay(t *testing.T) {
 	resp.Body.Close()
 	answer := func(r Replay) string {
 		t.Helper()
-		id, err := l.e.Replay(r)
+		id, err := l.e.Replay(t.Context(), r)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -66,7 +66,7 @@ func TestReplay(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 	// The ID comes back while the answer is still running.
-	id, err := l.e.Replay(Replay{Method: "GET", URL: "https://example.com/slow"})
+	id, err := l.e.Replay(t.Context(), Replay{Method: "GET", URL: "https://example.com/slow"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,13 +74,13 @@ func TestReplay(t *testing.T) {
 		t.Errorf("%+v", rec)
 	}
 	// A failure is a record as well.
-	id, err = l.e.Replay(Replay{Method: "GET", URL: "https://127.0.0.1:1/"})
+	id, err = l.e.Replay(t.Context(), Replay{Method: "GET", URL: "https://127.0.0.1:1/"})
 	if rec, _, _ := l.e.Store.Get(id); err != nil || rec.Status != 502 {
 		t.Errorf("%v %+v", err, rec)
 	}
 	for _, bad := range []Replay{{Method: "GET", URL: "ftp://a"}, {Method: "GET", URL: "example.com"}, {Method: "G T", URL: "http://a"},
 		{Method: "GET", URL: "http://a.test", Header: "nonsense"}, {Method: "GET", URL: "http://a.test", BodyFrom: 99}} {
-		if _, err := l.e.Replay(bad); err == nil {
+		if _, err := l.e.Replay(t.Context(), bad); err == nil {
 			t.Errorf("accepted %+v", bad)
 		}
 	}
@@ -89,7 +89,7 @@ func TestReplay(t *testing.T) {
 func TestReplayToUndecryptedHost(t *testing.T) {
 	l := newLab(t, http.NotFoundHandler(), true, true, capture.DefaultLimits)
 	l.e.SetPassthrough([]string{"example.com"})
-	if _, err := l.e.Replay(Replay{Method: "GET", URL: "https://example.com/"}); err == nil || l.e.Store.Count() != 0 {
+	if _, err := l.e.Replay(t.Context(), Replay{Method: "GET", URL: "https://example.com/"}); err == nil || l.e.Store.Count() != 0 {
 		t.Error("claims to have sent a request that cannot be read", err)
 	}
 }

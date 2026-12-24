@@ -216,8 +216,11 @@ class FakeClient extends EngineClient {
     List<Piece> pieces = const [],
     int bodyFrom = 0,
     bool http1 = false,
+    Future<void>? givenUp,
   }) async {
-    if (slow case final wait?) await wait;
+    if (slow case final wait?) {
+      await Future.any([wait, ?givenUp?.then((_) => throw const HttpException('aborted'))]);
+    }
     if (gone) throw const SocketException('gone');
     if (url.contains('refused')) throw EngineError(400, 'refused');
     sent.add({
@@ -378,7 +381,7 @@ class FakeSession extends EngineSession {
   }
 
   @override
-  EngineClient get connected => fake;
+  EngineClient get connected => other ?? fake;
 
   @override
   Summary? row(int index) => index < rows.length ? rows[index] : null;

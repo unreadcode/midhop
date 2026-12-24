@@ -4,6 +4,7 @@ package control
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -55,7 +56,7 @@ type Engine struct {
 	// to the record after.
 	Shutdown    func(keep bool, after int64)
 	Rules       *rules.Set
-	Replay      func(engine.Replay) (int64, error)
+	Replay      func(context.Context, engine.Replay) (int64, error)
 	Sockets     Sockets
 	Settings    func() Settings
 	SetSettings func(Settings) error
@@ -287,7 +288,7 @@ func (e *Engine) replay(w http.ResponseWriter, r *http.Request) {
 	if !read(w, r, &in) {
 		return
 	}
-	id, err := e.Replay(in)
+	id, err := e.Replay(r.Context(), in)
 	if err != nil {
 		fail(w, http.StatusBadRequest, err)
 		return

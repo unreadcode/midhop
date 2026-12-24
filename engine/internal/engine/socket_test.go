@@ -2,10 +2,12 @@ package engine
 
 import (
 	"bufio"
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -118,7 +120,7 @@ func testOpenSocket(t *testing.T, tls bool) {
 	}
 	open := func(path string) int64 {
 		t.Helper()
-		id, err := l.e.Replay(Replay{Method: "POST", URL: base + path, Body: "none",
+		id, err := l.e.Replay(t.Context(), Replay{Method: "POST", URL: base + path, Body: "none",
 			Header: "X-A: 1\nSec-WebSocket-Key: old\nSec-WebSocket-Extensions: permessage-deflate\nSec-WebSocket-Protocol: chat\nUpgrade: x"})
 		if err != nil {
 			t.Fatal(err)
@@ -192,4 +194,23 @@ func testOpenSocket(t *testing.T, tls bool) {
 		return n == 0
 	})
 	open("/") // which Close has to end
+}
+
+func TestGiveUpBeforeTheServerIsReached(t *testing.T) {
+	l := newLab(t, http.NotFoundHandler(), true, true, capture.DefaultLimits)
+	silent, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer silent.Close() // takes connections, but never answers a TLS handshake
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	begin := time.Now()
+	if id, err := l.e.Replay(ctx, Replay{Method: "GET", URL: "wss://" + silent.Addr().String() + "/"}); err == nil {
+		t.Errorf("opened as %d", id)
+	}
+	if took := time.Since(begin); took > 3*time.Second {
+		t.Errorf("took %s", took)
+	}
+	l.e.sockets.Range(func(id, _ any) bool { t.Errorf("%v is left", id); return true })
 }

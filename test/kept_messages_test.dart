@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
@@ -6,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:midhop/engine/http_file.dart';
 import 'package:midhop/engine/kept_messages.dart';
 import 'package:midhop/ui/compose.dart';
+import 'package:midhop/ui/detail.dart';
 import 'package:midhop/ui/drafts.dart';
 
 import 'fakes.dart';
@@ -310,7 +312,87 @@ void main() {
       await settle(tester);
       expect(find.widgetWithText(OutlinedButton, 'Disconnect'), findsNothing);
       await connect(tester);
-      expect(s.fake.sent.length + s.other!.sent.length, 2);
+      expect(s.other!.sent, hasLength(1));
+    });
+
+    testWidgets('a connection of another tab stays with it, though it has the same number', (tester) async {
+      file('favorites.http').writeAsStringSync('### A\nWEBSOCKET wss://a.test/\n\n### B\nWEBSOCKET wss://b.test/\n');
+      final s = await start(tester);
+      await tap(tester, find.text('A'));
+      await connect(tester);
+      final a = Drafts.of(s).current!;
+      s.other = FakeClient();
+      s.changed();
+      await settle(tester);
+      expect(find.descendant(of: page, matching: find.widgetWithText(FilledButton, 'Send')), findsNothing);
+      await tap(tester, find.text('B').first);
+      await connect(tester);
+      Drafts.of(s).open(a);
+      s.changed();
+      await settle(tester);
+      expect(find.widgetWithText(OutlinedButton, 'Disconnect'), findsNothing);
+      Drafts.of(s).close(a);
+      await settle(tester);
+      expect(s.other!.socket, isNotNull);
+    });
+
+    testWidgets('closing a tab leaves the answers of the others', (tester) async {
+      file('favorites.http').writeAsStringSync('### A\nGET https://a.test/\n\n### B\nGET https://b.test/\n');
+      final s = await start(tester);
+      await tap(tester, find.text('A'));
+      final a = Drafts.of(s).current!;
+      await tap(tester, find.text('B').first);
+      await tap(tester, find.widgetWithText(FilledButton, 'Send'));
+      expect(find.byType(DetailPane), findsOneWidget);
+      Drafts.of(s).close(a);
+      await settle(tester);
+      expect(find.byType(DetailPane), findsOneWidget);
+    });
+
+    testWidgets('one whose server is not reached yet can be given up', (tester) async {
+      file('favorites.http').writeAsStringSync('### Live\nWEBSOCKET wss://a.test/\n');
+      final s = await start(tester);
+      await tap(tester, find.text('Live'));
+      s.fake.slow = Completer<void>().future;
+      await connect(tester);
+      await tap(tester, find.widgetWithText(OutlinedButton, 'Disconnect'));
+      expect(s.fake.sent, isEmpty);
+      expect(find.textContaining('engine'), findsNothing);
+      s.fake.slow = null;
+      await connect(tester);
+      expect(s.fake.socket, isNotNull);
+    });
+
+    testWidgets('a request that was a WebSocket for a while is itself again', (tester) async {
+      const text = '### Post\nPOST https://a.test/x\nContent-Type: application/json\n\n{"a": 1}\n';
+      file('favorites.http').writeAsStringSync(text);
+      await start(tester);
+      await tap(tester, find.text('Post').first);
+      await address(tester, 'wss://a.test/x');
+      await address(tester, 'https://a.test/x');
+      await address(tester, '{{host}}/x');
+      await save(tester);
+      expect(file('favorites.http').readAsStringSync(), text.replaceFirst('https://a.test', '{{host}}'));
+    });
+
+    testWidgets('a message with the line ends of Windows can be kept', (tester) async {
+      file('favorites.http').writeAsStringSync('### Live\nWEBSOCKET wss://a.test/\n\n===\nhi\n');
+      await start(tester);
+      await tap(tester, find.text('Live'));
+      tester.widget<TextField>(hinted('Message')).controller!.text = '{\r\n  "a": 1\r\n}';
+      await settle(tester);
+      await save(tester);
+      expect(file('favorites.http').readAsStringSync(), endsWith('\n===\n{\n  "a": 1\n}\n'));
+    });
+
+    testWidgets('the body of a pasted command is a message', (tester) async {
+      file('favorites.http').writeAsStringSync('### Live\nWEBSOCKET wss://a.test/\n\n===\nhi\n');
+      await start(tester);
+      await tap(tester, find.text('Live'));
+      await address(tester, "curl 'wss://a.test/' -d 'hello'");
+      expect(find.text('hello'), findsOneWidget);
+      await save(tester);
+      expect(file('favorites.http').readAsStringSync(), endsWith('\n===\nhi\n===\nhello\n'));
     });
 
     testWidgets('variables of the group count in a tab from before a restart', (tester) async {

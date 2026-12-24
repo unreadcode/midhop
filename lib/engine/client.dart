@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -49,13 +50,14 @@ class EngineClient {
   Uri _uri(String path, [Map<String, String>? query]) =>
       Uri(scheme: 'http', host: 'engine', path: path, queryParameters: query);
 
-  Future<HttpClientResponse> _send(String method, Uri uri, [Object? body]) async {
+  Future<HttpClientResponse> _send(String method, Uri uri, [Object? body, Future<void>? givenUp]) async {
     final HttpClientRequest request;
     try {
       request = await _http.openUrl(method, uri);
     } on StateError {
       throw const SocketException('the engine is gone'); // closed by the session
     }
+    if (givenUp != null) unawaited(givenUp.then((_) => request.abort()));
     if (body is Stream<List<int>>) {
       await request.addStream(body);
     } else if (body != null) {
@@ -76,8 +78,8 @@ class EngineClient {
     throw EngineError(response.statusCode, message);
   }
 
-  Future<Map<String, dynamic>> _json(String method, Uri uri, [Object? body]) async =>
-      jsonDecode(await utf8.decodeStream(await _send(method, uri, body))) as Map<String, dynamic>;
+  Future<Map<String, dynamic>> _json(String method, Uri uri, [Object? body, Future<void>? givenUp]) async =>
+      jsonDecode(await utf8.decodeStream(await _send(method, uri, body, givenUp))) as Map<String, dynamic>;
 
   Future<EngineStatus> status() async => EngineStatus.fromJson(await _json('GET', _uri('/status')));
 
@@ -157,7 +159,8 @@ class EngineClient {
     return (j['total'] as int, [for (final m in j['messages'] as List) Message.fromJson(m as Map<String, dynamic>)]);
   }
 
-  /// Sends a request again and returns the new record.
+  /// Sends a request again and returns the new record. A WebSocket whose server
+  /// is still to be reached can be [givenUp].
   Future<int> replay({
     required String method,
     required String url,
@@ -166,6 +169,7 @@ class EngineClient {
     List<Piece> pieces = const [],
     int bodyFrom = 0,
     bool http1 = false,
+    Future<void>? givenUp,
   }) async =>
       (await _json('POST', _uri('/replay'), {
             'method': method,
@@ -178,7 +182,7 @@ class EngineClient {
                 for (final p in pieces) {'text': p.text, 'file': p.file},
               ],
             'http1': http1,
-          }))['id']
+          }, givenUp))['id']
           as int;
 
   /// Sends a text over a WebSocket that was opened from here.

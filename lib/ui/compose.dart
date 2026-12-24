@@ -191,8 +191,8 @@ class _ComposePageState extends State<ComposePage> {
 
   /// The address decides once it tells. Before that, and where a variable stands
   /// for its server, it is what was chosen, or what the address said last.
-  bool get _socket =>
-      isSocketUrl(_url.text) || _asSocket && !RegExp(r'^\s*https?://', caseSensitive: false).hasMatch(_url.text);
+  bool get _socket => isSocketUrl(_url.text) || _asSocket && !_web.hasMatch(_url.text);
+  static final _web = RegExp(r'^\s*https?://', caseSensitive: false);
   bool _asSocket = false;
 
   bool get _connected => _answer?.id == _sent && (_answer?.writable ?? false);
@@ -201,13 +201,18 @@ class _ComposePageState extends State<ComposePage> {
   bool get _open => _connected || _sentSocket && (_answer?.id != _sent || !_answer!.done);
   bool _sentSocket = false;
 
+  /// Gives up a WebSocket whose server is still to be reached.
+  Completer<void>? _opening;
+
   /// The engine that has it. Another one knows nothing of it.
   EngineClient? _sentBy;
 
   void _sessionChanged() {
     if (_sentBy == null || widget.session.client == _sentBy) return;
     setState(() {
-      _sentBy = _answer = null;
+      // It may use the number of a record that had not ended for another one.
+      if (_answer?.id != _sent || !_answer!.done) _sent = _answer = null;
+      _sentBy = null;
       _sentSocket = false;
     });
   }
@@ -277,6 +282,7 @@ class _ComposePageState extends State<ComposePage> {
     _checks.dispose();
     _messages.dispose();
     if (_open) unawaited(_disconnect(_sent!));
+    if (_opening case final opening? when !opening.isCompleted) opening.complete();
     super.dispose();
   }
 
@@ -367,6 +373,7 @@ class _ComposePageState extends State<ComposePage> {
   void _readUrl() {
     _lastUrl = _url.text;
     if (isSocketUrl(_lastUrl)) _asSocket = true;
+    if (_web.hasMatch(_lastUrl)) _asSocket = false;
     _queryPairs = keepOff(_queryPairs, pairsOf(queryOf(_lastUrl)));
   }
 
@@ -744,11 +751,18 @@ class _ComposePageState extends State<ComposePage> {
         _headerPairs = [];
         _literal = !d.files;
         _others.clear();
-        _load(d.method, d.url, d.headerText, d.body, messages: _messages.typed); // of which a command knows nothing
+        // A command knows nothing of messages, but can bring one.
+        final socket = isSocketUrl(d.url);
+        _load(d.method, d.url, d.headerText, socket ? '' : d.body, messages: _messages.typed);
+        if (socket && d.body.isNotEmpty) _messages.add(d.body);
         _keepBody = _bodyLost = false;
         _original = '';
         _error = '';
-        _part = _bodyKind == _BodyKind.none ? _Part.query : _Part.body;
+        _part = socket && d.body.isNotEmpty
+            ? _Part.messages
+            : _bodyKind == _BodyKind.none
+            ? _Part.query
+            : _Part.body;
       });
     } on CurlError catch (e) {
       setState(() => _error = t.curlPart(e.what));
@@ -775,6 +789,7 @@ class _ComposePageState extends State<ComposePage> {
         (_keepBody || now.body == _original && _original.isNotEmpty);
     var headers = _headers.text, body = _socket ? '' : now.body, url = now.url;
     var pieces = const <Piece>[];
+    Completer<void>? opening;
     if (!keep) {
       headers = const LineSplitter()
           .convert(headers)
@@ -795,6 +810,10 @@ class _ComposePageState extends State<ComposePage> {
       }
       if (cookies != null && _withCookies) headers = cookies.add(headers, url, environment);
       final client = session.connected;
+      if (isSocketUrl(url)) {
+        if (!mounted) return;
+        setState(() => opening = _opening = Completer());
+      }
       final id = await client.replay(
         method: now.method == socketMethod && !isSocketUrl(url) ? 'GET' : now.method,
         url: url,
@@ -803,6 +822,7 @@ class _ComposePageState extends State<ComposePage> {
         pieces: keep ? const [] : pieces,
         bodyFrom: keep ? d.id : 0,
         http1: _http1,
+        givenUp: opening?.future,
       );
       if (cookies != null) unawaited(cookies.follow(session, client, id, url, environment));
       if (d != null && isSocket(d) && isSocketUrl(url)) session.reopened[id] = d.id;
@@ -817,7 +837,7 @@ class _ComposePageState extends State<ComposePage> {
           takes: now.takes,
         );
       }
-      if (!mounted) {
+      if (!mounted || (opening?.isCompleted ?? false)) {
         if (isSocketUrl(url)) unawaited(client.closeSocket(id).catchError((_) {}));
         return;
       }
@@ -829,12 +849,13 @@ class _ComposePageState extends State<ComposePage> {
         _checks.sent(client, id, _source == null || isSocketUrl(url) ? const [] : now.checks);
       });
     } on EngineError catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted && !(opening?.isCompleted ?? false)) setState(() => _error = e.message);
     } on Exception catch (e) {
       final problem = favoriteProblem(t, e) ?? (e is IOException ? t.goneNow : null);
       if (problem == null) rethrow;
-      if (mounted) setState(() => _error = problem); // what was typed stays
+      if (mounted && !(opening?.isCompleted ?? false)) setState(() => _error = problem); // what was typed stays
     } finally {
+      _opening = null;
       if (mounted) setState(() => _sending = false);
     }
   }
@@ -1317,6 +1338,8 @@ class _ComposePageState extends State<ComposePage> {
                       },
                       child: Text(t.disconnect),
                     )
+                  else if (_opening case final opening? when !opening.isCompleted)
+                    OutlinedButton(onPressed: () => setState(opening.complete), child: Text(t.disconnect))
                   else
                     FilledButton(
                       onPressed: _sending ? null : () => run(_send()),

@@ -34,7 +34,7 @@ func TestReplayFiles(t *testing.T) {
 	all := append(append([]byte("before\r\n"), data...), "\r\nafter"...)
 	want := fmt.Sprintf("%d %d %x", len(all), len(all), sha256.Sum256(all))
 	for _, http1 := range []bool{true, false} {
-		id, err := l.e.Replay(Replay{Method: "POST", URL: "https://example.com/up", HTTP1: http1,
+		id, err := l.e.Replay(t.Context(), Replay{Method: "POST", URL: "https://example.com/up", HTTP1: http1,
 			Parts: []Part{{Text: "before\r\n"}, {File: empty}, {File: big}, {Text: "\r\nafter"}}})
 		if err != nil {
 			t.Fatal(err)
@@ -54,7 +54,7 @@ func TestReplayFiles(t *testing.T) {
 	}
 	before := l.e.Store.Count()
 	for _, path := range []string{"big.bin", dir, filepath.Join(dir, "none")} {
-		if _, err := l.e.Replay(Replay{Method: "POST", URL: "https://example.com/up", Parts: []Part{{File: path}}}); err == nil {
+		if _, err := l.e.Replay(t.Context(), Replay{Method: "POST", URL: "https://example.com/up", Parts: []Part{{File: path}}}); err == nil {
 			t.Errorf("%s was sent", path)
 		}
 	}

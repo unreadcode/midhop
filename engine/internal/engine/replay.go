@@ -185,8 +185,9 @@ func (r Replay) request(ctx context.Context, s *capture.Store) (*http.Request, e
 // the usual way out, meets the rules and is captured like any other. It
 // returns the ID of the new record, usually before the response is complete.
 // An address with ws:// or wss:// opens a WebSocket, which stays open for
-// SendMessage and CloseSocket.
-func (e *Engine) Replay(r Replay) (int64, error) {
+// SendMessage and CloseSocket. It is given up if asked ends before its ID is
+// known, which takes as long as the server needs to be reached.
+func (e *Engine) Replay(asked context.Context, r Replay) (int64, error) {
 	if !e.enter() {
 		return 0, errors.New("the engine is stopping")
 	}
@@ -206,6 +207,7 @@ func (e *Engine) Replay(r Replay) (int64, error) {
 	var sock *socket
 	if req.Header.Get("Upgrade") != "" { // which only asSocket sets
 		sock, r.HTTP1 = &socket{cancel: cancel}, true
+		defer context.AfterFunc(asked, func() { sock.giveUp() })()
 	}
 	roots := x509.NewCertPool()
 	roots.AddCert(e.CA.Cert)
@@ -262,6 +264,9 @@ func (e *Engine) Replay(r Replay) (int64, error) {
 			if id := e.Store.Find(int64(before), addr); id > 0 {
 				if sock != nil {
 					e.keep(id, sock)
+					if asked.Err() != nil { // nobody will hear of it
+						_ = e.CloseSocket(id)
+					}
 				}
 				return id, nil
 			}

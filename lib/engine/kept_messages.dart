@@ -18,10 +18,14 @@ class KeptMessage {
 
 final _line = RegExp(r'^===(\s.*)?$');
 
-/// A message without the empty lines around it, which a file has for looks.
+/// A message without the empty lines around it, which a file has for looks, and
+/// with the line ends of the file.
 String messageText(String typed) => typed.trim().isEmpty
     ? ''
-    : typed.replaceFirst(RegExp(r'^(?:[^\S\n]*\n)+'), '').replaceFirst(RegExp(r'(?:\n[^\S\n]*)+$'), '');
+    : typed
+          .replaceAll(RegExp(r'\r+(?=\n|$)'), '')
+          .replaceFirst(RegExp(r'^(?:[^\S\n]*\n)+'), '')
+          .replaceFirst(RegExp(r'(?:\n[^\S\n]*)+$'), '');
 
 /// The messages in the body of a request, where the JetBrains editors keep
 /// them: each below a line of "===".

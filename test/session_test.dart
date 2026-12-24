@@ -29,6 +29,36 @@ void main() {
     expect(ok(), isTrue, reason: 'timed out');
   }
 
+  test('a WebSocket whose server does not answer can be given up', () async {
+    final home = Directory('/tmp').createTempSync('midhop-ui-');
+    addTearDown(() => home.deleteSync(recursive: true));
+    final process = await Process.start(
+      engine.absolute.path,
+      ['serve', '--listen', '127.0.0.1:0', '--upstream', 'direct'],
+      environment: {'MIDHOP_HOME': home.path},
+    );
+    addTearDown(process.kill);
+    await until(() => File('${home.path}/control.sock').existsSync());
+    final silent = await ServerSocket.bind('127.0.0.1', 0);
+    addTearDown(silent.close);
+    final reached = Completer<void>(), givenUp = Completer<void>();
+    silent.listen((_) => reached.isCompleted ? null : reached.complete());
+
+    final client = EngineClient('${home.path}/control.sock');
+    addTearDown(client.close);
+    final id = client.replay(
+      method: 'GET',
+      url: 'wss://127.0.0.1:${silent.port}/',
+      headers: '',
+      givenUp: givenUp.future,
+    );
+    final ended = expectLater(id, throwsA(isA<IOException>()));
+    await reached.future;
+    givenUp.complete();
+    await ended.timeout(const Duration(seconds: 3));
+    await client.status(); // which others do not mind
+  }, skip: engine.existsSync() ? false : 'build bin/midhop first');
+
   test('a value of one answer is used by the next request', () async {
     final home = Directory('/tmp').createTempSync('midhop-ui-');
     addTearDown(() => home.deleteSync(recursive: true));
