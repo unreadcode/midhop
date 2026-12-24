@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart' hide Page;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:midhop/engine/prefs.dart';
 import 'package:midhop/main.dart';
 import 'package:midhop/ui/app_icon.dart';
 import 'package:midhop/ui/palette.dart';
@@ -61,6 +63,59 @@ void main() {
     s.prefs.saveNow();
   });
 
+  testWidgets('the user chooses the colour of the theme', (tester) async {
+    final semantics = tester.ensureSemantics();
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(1280, 800);
+    addTearDown(tester.view.reset);
+    final s = _Session([record(1, 200)]);
+    await tester.pumpWidget(MidhopApp(session: s));
+    await tester.pumpAndSettle();
+    Palette now() => Palette.of(tester.element(find.byType(Scaffold)));
+    expect(now(), Palette.dark);
+
+    await tester.tap(tip('Settings').first);
+    await tester.pumpAndSettle();
+    for (final (name, theme) in [
+      ('Cyan', 'cyan'),
+      ('Blue', 'blue'),
+      ('Purple', 'purple'),
+      ('Pink', 'pink'),
+      ('Green', 'green'),
+    ]) {
+      expect(find.text(name), findsNothing);
+      await tester.tap(find.bySemanticsLabel(name));
+      await tester.pumpAndSettle();
+      expect(s.prefs.theme.value, theme);
+      expect(now(), Palette.themes[theme]!.$2);
+      expect(find.text(name), findsOneWidget);
+      expect(tester.getSemantics(find.bySemanticsLabel(name)), isSemantics(isButton: true, isSelected: true));
+    }
+    // Each has a light side, too.
+    await tester.tap(find.bySemanticsLabel('Blue'));
+    await tester.tap(find.text('Light'));
+    await tester.pumpAndSettle();
+    expect(now(), Palette.themes['blue']!.$1);
+    s.prefs.saveNow();
+    semantics.dispose();
+  });
+
+  test('the theme is kept, and an unknown one ignored', () {
+    final dir = Directory.systemTemp.createTempSync('midhop');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final path = '${dir.path}/ui.json';
+    Prefs(path)
+      ..theme.value = 'purple'
+      ..save()
+      ..saveNow();
+    expect(Prefs(path).theme.value, 'purple');
+    File(path).writeAsStringSync('{"theme": "beige", "sidebar": 300}');
+    expect(Prefs(path).theme.value, 'green');
+    expect(Prefs(path).sidebar, 300);
+    expect(Palette.themes.keys, Prefs.themes);
+  });
+
   testWidgets('programs show their icon, or that of an executable', (tester) async {
     Future<void> show(String path) => tester.pumpWidget(
       MaterialApp(
@@ -80,7 +135,9 @@ void main() {
   test('text can be read on every surface', () {
     double light(Color c) => c.computeLuminance();
     double contrast(Color a, Color b) => (max(light(a), light(b)) + .05) / (min(light(a), light(b)) + .05);
-    for (final p in [Palette.light, Palette.dark]) {
+    for (final p in [
+      for (final (light, dark) in Palette.themes.values) ...[light, dark],
+    ]) {
       for (final text in [
         p.ink,
         p.faint,

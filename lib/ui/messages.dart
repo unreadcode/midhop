@@ -467,7 +467,7 @@ class _Line extends StatelessWidget {
                         ? p.onSelection
                         : m.fromClient
                         ? p.faint
-                        : p.success,
+                        : p.accent,
                     semanticLabel: m.fromClient ? t.sent : t.received,
                   ),
                   const SizedBox(width: 8),

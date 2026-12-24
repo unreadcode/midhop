@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import '../engine/client.dart';
 import '../engine/models.dart';
+import '../engine/prefs.dart';
 import '../engine/proto_schema.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
@@ -428,6 +429,16 @@ class _SettingsSheetState extends State<SettingsSheet> {
               ),
             ),
             gap,
+            heading(t.themeColour, ''),
+            _Themes(
+              selected: widget.session.prefs.theme.value,
+              onSelect: (v) => setState(() {
+                widget.session.prefs
+                  ..theme.value = v
+                  ..save();
+              }),
+            ),
+            gap,
             heading(t.onQuit, t.onQuitHelp),
             Align(
               alignment: Alignment.centerLeft,
@@ -548,6 +559,68 @@ class _SettingsSheetState extends State<SettingsSheet> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The colours to choose from, and the name of the chosen one.
+class _Themes extends StatelessWidget {
+  const _Themes({required this.selected, required this.onSelect});
+
+  final String selected;
+  final ValueChanged<String> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context), p = Palette.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final names = {
+      'green': t.themeGreen,
+      'cyan': t.themeCyan,
+      'blue': t.themeBlue,
+      'purple': t.themePurple,
+      'pink': t.themePink,
+    };
+    Widget dot(String theme) {
+      final (light, night) = Palette.themes[theme]!;
+      final own = dark ? night : light;
+      return Tooltip(
+        message: names[theme],
+        excludeFromSemantics: true,
+        child: Semantics(
+          button: true,
+          selected: theme == selected,
+          label: names[theme],
+          child: InkWell(
+            onTap: () => onSelect(theme),
+            hoverColor: p.hover,
+            focusColor: p.raised,
+            customBorder: const CircleBorder(),
+            mouseCursor: SystemMouseCursors.basic,
+            child: SizedBox.square(
+              dimension: Sizes.control,
+              child: Center(
+                child: Container(
+                  width: 18,
+                  height: 18,
+                  decoration: BoxDecoration(color: own.accent, shape: BoxShape.circle),
+                  child: theme == selected ? Icon(CupertinoIcons.checkmark, size: 11, color: own.onAccent) : null,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        for (final theme in Prefs.themes) dot(theme),
+        const SizedBox(width: 8),
+        ExcludeSemantics(
+          child: Text(names[selected]!, style: TextStyle(color: p.faint)),
+        ),
+      ],
     );
   }
 }

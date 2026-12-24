@@ -69,14 +69,14 @@ class _MidhopAppState extends State<MidhopApp> {
     return Windows.instance.available ? WindowsView(home: home, app: _app) : _app(home);
   }
 
-  Widget _app(Widget home) => ValueListenableBuilder(
-    valueListenable: widget.session.prefs.appearance,
-    builder: (_, look, home) => MaterialApp(
+  Widget _app(Widget home) => ListenableBuilder(
+    listenable: Listenable.merge([widget.session.prefs.appearance, widget.session.prefs.theme]),
+    builder: (_, home) => MaterialApp(
       title: 'Midhop',
       debugShowCheckedModeBanner: false,
-      theme: buildTheme(Brightness.light),
-      darkTheme: buildTheme(Brightness.dark),
-      themeMode: switch (look) {
+      theme: buildTheme(Brightness.light, widget.session.prefs.theme.value),
+      darkTheme: buildTheme(Brightness.dark, widget.session.prefs.theme.value),
+      themeMode: switch (widget.session.prefs.appearance.value) {
         'light' => ThemeMode.light,
         'system' => ThemeMode.system,
         _ => ThemeMode.dark,

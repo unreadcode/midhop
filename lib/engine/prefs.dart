@@ -17,6 +17,7 @@ class Prefs {
       beside = j['beside'] as bool? ?? beside;
       wrap.value = j['wrap'] as bool? ?? true;
       if (j['appearance'] case final String a when appearances.contains(a)) appearance.value = a;
+      if (j['theme'] case final String t when themes.contains(t)) theme.value = t;
       folded = (j['folded'] as List? ?? const []).cast<String>().toSet();
       protos = (j['protos'] as List? ?? const []).cast<String>().toList();
       protoTypes = (j['proto_types'] as Map<String, dynamic>? ?? const {}).cast<String, String>();
@@ -37,6 +38,11 @@ class Prefs {
   static const appearances = ['dark', 'light', 'system'];
 
   final appearance = ValueNotifier('dark');
+
+  static const themes = ['green', 'cyan', 'blue', 'purple', 'pink'];
+
+  /// The colour of what is on or chosen.
+  final theme = ValueNotifier('green');
 
   /// Whether the panel with the sources is open, and its width.
   bool sources = true;
@@ -96,6 +102,7 @@ class Prefs {
       File(_path).writeAsStringSync(
         jsonEncode({
           'appearance': appearance.value,
+          'theme': theme.value,
           'sidebar': sidebar,
           'share': share,
           'request': request,

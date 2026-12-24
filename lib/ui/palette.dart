@@ -2,8 +2,9 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 /// All colours of the app. The interface itself is grey, and a colour always
-/// means something: green for what is on, trusted, chosen or arriving, yellow
-/// and red for requests that failed. Methods and JSON have their own.
+/// means something: that of the theme for what is on, chosen or arriving, green
+/// for what is trusted or went well, yellow and red for requests that failed.
+/// Methods and JSON have their own.
 class Palette extends ThemeExtension<Palette> {
   const Palette({
     required this.chrome,
@@ -41,86 +42,115 @@ class Palette extends ThemeExtension<Palette> {
 
   // Every text colour reaches a contrast of 4.5 on chrome, band and sheet, and
   // the two for a selection on that.
-  static const light = Palette(
-    chrome: Color(0xFFDEDEDE),
-    band: Color(0xFFF5F5F5),
-    sheet: Color(0xFFFFFFFF),
-    ink: Color(0xFF1C1C1C),
-    faint: Color(0xFF5C5C5C),
-    hint: Color(0xFF6E6E6E),
-    line: Color(0xFFDCDCDC),
-    edge: Color(0xFFB0B0B0),
-    raised: Color(0xFFE6E6E6),
-    field: Color(0xFFFFFFFF),
-    hover: Color(0x0D000000),
-    accent: Color(0xFF14713C),
-    onAccent: Color(0xFFFFFFFF),
-    selection: Color(0xFFD6D6D6),
-    onSelection: Color(0xFF111111),
-    faintOnSelection: Color(0xFF474747),
-    success: Color(0xFF14713C),
-    warning: Color(0xFF7E4B00),
-    danger: Color(0xFFB3251B),
-    codeName: Color(0xFF1C1C1C),
-    codeText: Color(0xFF14713C),
-    codeValue: Color(0xFF8F4A00),
-    found: Color(0xFFFFE9A3),
-    removed: Color(0xFFFBEDEB),
-    removedWord: Color(0xFFF6CFCA),
-    added: Color(0xFFEAF5ED),
-    addedWord: Color(0xFFBFE3CA),
-    executable: Color(0xFF5F5F5F),
-    onExecutable: Color(0xFFFFFFFF),
-    methods: {
-      'GET': (Color(0xFFDCE9FA), Color(0xFF1B4F91)),
-      'POST': (Color(0xFFEAE2FA), Color(0xFF5B3A9E)),
-      'PUT': (Color(0xFFD5EEEE), Color(0xFF0F5C5F)),
-      'PATCH': (Color(0xFFFBE6D3), Color(0xFF85410B)),
-      'DELETE': (Color(0xFFFADFEB), Color(0xFF96255C)),
-    },
-    otherMethod: (Color(0xFFE6E6E6), Color(0xFF4A4A4A)),
-  );
+  const Palette._light({Color accent = const Color(0xFF14713C), Color selection = const Color(0xFFD6D6D6)})
+    : this(
+        chrome: const Color(0xFFDEDEDE),
+        band: const Color(0xFFF5F5F5),
+        sheet: const Color(0xFFFFFFFF),
+        ink: const Color(0xFF1C1C1C),
+        faint: const Color(0xFF5C5C5C),
+        hint: const Color(0xFF6E6E6E),
+        line: const Color(0xFFDCDCDC),
+        edge: const Color(0xFFB0B0B0),
+        raised: const Color(0xFFE6E6E6),
+        field: const Color(0xFFFFFFFF),
+        hover: const Color(0x0D000000),
+        accent: accent,
+        onAccent: const Color(0xFFFFFFFF),
+        selection: selection,
+        onSelection: const Color(0xFF111111),
+        faintOnSelection: const Color(0xFF474747),
+        success: const Color(0xFF14713C),
+        warning: const Color(0xFF7E4B00),
+        danger: const Color(0xFFB3251B),
+        codeName: const Color(0xFF1C1C1C),
+        codeText: const Color(0xFF14713C),
+        codeValue: const Color(0xFF8F4A00),
+        found: const Color(0xFFFFE9A3),
+        removed: const Color(0xFFFBEDEB),
+        removedWord: const Color(0xFFF6CFCA),
+        added: const Color(0xFFEAF5ED),
+        addedWord: const Color(0xFFBFE3CA),
+        executable: const Color(0xFF5F5F5F),
+        onExecutable: const Color(0xFFFFFFFF),
+        methods: const {
+          'GET': (Color(0xFFDCE9FA), Color(0xFF1B4F91)),
+          'POST': (Color(0xFFEAE2FA), Color(0xFF5B3A9E)),
+          'PUT': (Color(0xFFD5EEEE), Color(0xFF0F5C5F)),
+          'PATCH': (Color(0xFFFBE6D3), Color(0xFF85410B)),
+          'DELETE': (Color(0xFFFADFEB), Color(0xFF96255C)),
+        },
+        otherMethod: const (Color(0xFFE6E6E6), Color(0xFF4A4A4A)),
+      );
 
   // Greys rather than black.
-  static const dark = Palette(
-    chrome: Color(0xFF434343),
-    band: Color(0xFF333333),
-    sheet: Color(0xFF2A2A2A),
-    ink: Color(0xFFF2F2F2),
-    faint: Color(0xFFBEBEBE),
-    hint: Color(0xFF979797),
-    line: Color(0xFF414141),
-    edge: Color(0xFF6A6A6A),
-    raised: Color(0xFF4C4C4C),
-    field: Color(0xFF222222),
-    hover: Color(0x12FFFFFF),
-    accent: Color(0xFF7CE0A3),
-    onAccent: Color(0xFF12301F),
-    selection: Color(0xFF565656),
-    onSelection: Color(0xFFFFFFFF),
-    faintOnSelection: Color(0xFFE2E2E2),
-    success: Color(0xFF7CE0A3),
-    warning: Color(0xFFF2C868),
-    danger: Color(0xFFFF9A92),
-    codeName: Color(0xFFE0E0E0),
-    codeText: Color(0xFF9AD6B0),
-    codeValue: Color(0xFFF0C38E),
-    found: Color(0xFF5C4A12),
-    removed: Color(0xFF4A3230),
-    removedWord: Color(0xFF703A34),
-    added: Color(0xFF2C4434),
-    addedWord: Color(0xFF2F5F43),
-    executable: Color(0xFF5A5A5A),
-    onExecutable: Color(0xFFF2F2F2),
-    methods: {
-      'GET': (Color(0xFF294564), Color(0xFFA9D0FF)),
-      'POST': (Color(0xFF463A66), Color(0xFFD3C1FF)),
-      'PUT': (Color(0xFF21494B), Color(0xFF93DEDF)),
-      'PATCH': (Color(0xFF5A402A), Color(0xFFFFC79A)),
-      'DELETE': (Color(0xFF5C3148), Color(0xFFFFB3D3)),
-    },
-    otherMethod: (Color(0xFF4C4C4C), Color(0xFFE0E0E0)),
-  );
+  const Palette._dark({
+    Color accent = const Color(0xFF7CE0A3),
+    Color onAccent = const Color(0xFF12301F),
+    Color selection = const Color(0xFF565656),
+  }) : this(
+         chrome: const Color(0xFF434343),
+         band: const Color(0xFF333333),
+         sheet: const Color(0xFF2A2A2A),
+         ink: const Color(0xFFF2F2F2),
+         faint: const Color(0xFFBEBEBE),
+         hint: const Color(0xFF979797),
+         line: const Color(0xFF414141),
+         edge: const Color(0xFF6A6A6A),
+         raised: const Color(0xFF4C4C4C),
+         field: const Color(0xFF222222),
+         hover: const Color(0x12FFFFFF),
+         accent: accent,
+         onAccent: onAccent,
+         selection: selection,
+         onSelection: const Color(0xFFFFFFFF),
+         faintOnSelection: const Color(0xFFE2E2E2),
+         success: const Color(0xFF7CE0A3),
+         warning: const Color(0xFFF2C868),
+         danger: const Color(0xFFFF9A92),
+         codeName: const Color(0xFFE0E0E0),
+         codeText: const Color(0xFF9AD6B0),
+         codeValue: const Color(0xFFF0C38E),
+         found: const Color(0xFF5C4A12),
+         removed: const Color(0xFF4A3230),
+         removedWord: const Color(0xFF703A34),
+         added: const Color(0xFF2C4434),
+         addedWord: const Color(0xFF2F5F43),
+         executable: const Color(0xFF5A5A5A),
+         onExecutable: const Color(0xFFF2F2F2),
+         methods: const {
+           'GET': (Color(0xFF294564), Color(0xFFA9D0FF)),
+           'POST': (Color(0xFF463A66), Color(0xFFD3C1FF)),
+           'PUT': (Color(0xFF21494B), Color(0xFF93DEDF)),
+           'PATCH': (Color(0xFF5A402A), Color(0xFFFFC79A)),
+           'DELETE': (Color(0xFF5C3148), Color(0xFFFFB3D3)),
+         },
+         otherMethod: const (Color(0xFF4C4C4C), Color(0xFFE0E0E0)),
+       );
+
+  static const light = Palette._light(), dark = Palette._dark();
+
+  /// The light and the dark palette of each theme in Prefs.themes.
+  /// None is red, orange or yellow, which tell that something is wrong.
+  static const themes = {
+    'green': (light, dark),
+    'cyan': (
+      Palette._light(accent: Color(0xFF0B6070), selection: Color(0xFFC6D9DD)),
+      Palette._dark(accent: Color(0xFF74D8E8), onAccent: Color(0xFF0C2E35), selection: Color(0xFF3E5B61)),
+    ),
+    'blue': (
+      Palette._light(accent: Color(0xFF1B57AD), selection: Color(0xFFCAD7EA)),
+      Palette._dark(accent: Color(0xFF9CC8FF), onAccent: Color(0xFF10294A), selection: Color(0xFF445873)),
+    ),
+    'purple': (
+      Palette._light(accent: Color(0xFF6339AE), selection: Color(0xFFD9D0EA)),
+      Palette._dark(accent: Color(0xFFCDBBFF), onAccent: Color(0xFF2A1C52), selection: Color(0xFF574D75)),
+    ),
+    'pink': (
+      Palette._light(accent: Color(0xFF97286F), selection: Color(0xFFE8CFDF)),
+      Palette._dark(accent: Color(0xFFFFABDC), onAccent: Color(0xFF4A1236), selection: Color(0xFF6B4A60)),
+    ),
+  };
 
   /// The frame that the panels lie on.
   final Color chrome;
@@ -240,8 +270,9 @@ abstract final class Type {
   );
 }
 
-ThemeData buildTheme(Brightness brightness) {
-  final p = brightness == Brightness.light ? Palette.light : Palette.dark;
+ThemeData buildTheme(Brightness brightness, [String theme = 'green']) {
+  final (light, dark) = Palette.themes[theme]!;
+  final p = brightness == Brightness.light ? light : dark;
   final scheme = ColorScheme.fromSeed(seedColor: p.accent, brightness: brightness).copyWith(
     primary: p.accent,
     onPrimary: p.onAccent,
