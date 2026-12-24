@@ -1,48 +1,135 @@
+<div align="center">
+
+<img src="docs/icon.svg" width="112" alt="">
+
 # Midhop
 
-An open-source HTTP/HTTPS debugging proxy for macOS and Windows. No login, no telemetry, no Electron.
+An open-source HTTP/HTTPS debugging proxy and API client.<br>
+No login, no telemetry, no Electron.
 
-**Status: Sprint 0.** The engine and the macOS app cover what is planned for v0.1 and part of v0.2, but taking over the system proxy has not been tested on real systems yet. On Windows only the command line works. There is no release so far.
+[![check](https://github.com/unreadcode/midhop/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/unreadcode/midhop/actions/workflows/check.yml)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-48a276)](LICENSE)
+![macOS 13 or later](https://img.shields.io/badge/macOS-13%2B-39413d)
 
-What it does:
+**English** · [简体中文](README.zh-CN.md)
 
-- Captures HTTP/1.1, HTTP/2, server-sent events and WebSockets, and names the program behind each request
+</div>
+
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/capture-en-dark.png">
+  <img src="docs/images/capture-en-light.png" alt="Captured requests, with one of them open beside the list">
+</picture>
+</p>
+
+> [!NOTE]
+> Midhop is at an early stage. There is no release yet, so you build it from source. The app runs on macOS; on Windows there is only the command line, which has not been tried on a real system. On macOS, giving the system proxy back after a crash has been tested, a restart of the computer and Clash in fake-ip mode have not.
+
+## Features
+
+**Capture**
+
+- HTTP/1.1, HTTP/2, server-sent events, WebSockets and gRPC, with the program behind each request
 - Works next to Clash and other proxies, and gives the system proxy back even after a crash
-- Keeps requests in `.http` files, as VS Code and JetBrains editors do
-- Leads a phone through proxy and certificate, with a QR code
-- Shows JSON (fold and search), Protobuf and gRPC (field names from your `.proto` files), forms, images, events and messages; opens and exports HAR files
-- Edits and sends requests again; reads and writes curl commands; writes JavaScript, Python, Go, PHP and Swift
-- Filters with a form: pick a field, a comparison (contains, equals, wildcard, regular expression…) and a value, also for headers and content
-- Marks, sorts and compares requests
-- Shows a client certificate to servers that ask for one (mTLS)
-- Changes traffic by rule: answers from a local file, sends elsewhere, blocks, slows down, edits headers and content, runs your JavaScript on it, or stops at a breakpoint
+- Leads a phone through proxy and certificate with a QR code
+- A reverse proxy for programs that cannot be given a proxy, and client certificates (mTLS)
+
+**Read**
+
+- JSON that folds or shows as a table, Protobuf and gRPC with the names from your `.proto` files, GraphQL, JSON-RPC, forms, images, HTML, CSS and JavaScript
+- Filters by field, also in headers and content; marks, sorts and compares requests
+- Connection times, a waterfall and statistics
+- Opens and exports HAR files
+
+**Change**
+
+- Answer from a local file, send elsewhere, block, slow down, turn off caching
+- Edit headers and content, run your own JavaScript, or stop at a breakpoint
+
+**Send**
+
+- HTTP, GraphQL and WebSocket requests, kept in groups as plain `.http` files
+- Environments, cookies, checks, and values taken from one response for the next request
+- Runs a whole group in order
+- Imports Postman collections, OpenAPI documents and curl commands; exports Postman collections
+- Writes requests as curl, JavaScript, Python, Go, PHP and Swift
+
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/api-en-dark.png">
+  <img src="docs/images/api-en-light.png" alt="A GraphQL request with its variables and the answer">
+</picture>
+</p>
+
+## Get started
+
+Both need [Go](https://go.dev/dl/). Build the engine first:
 
 ```bash
 go -C engine build -o ../bin/midhop ./cmd/midhop
-bin/midhop run -- curl https://example.com
-bin/midhop ls
-bin/midhop show 1
-bin/midhop ls --failed --since 10m
-bin/midhop export -o run.har --host '*.example.com' --redact
 ```
 
-`midhop run` captures a single program. It does not change system settings and does not need its certificate in your trust store.
+### The app
 
-In scripts and CI, follow `midhop run -- npm test` with `midhop export -o run.har`. `ls` and `export` take the same filters; `midhop export -h` lists them. `ls --json` prints one object per line. `export` exits with 1 if nothing matches, and with 2 for a mistake in a filter. `--redact` covers the usual headers, not bodies and addresses.
-
-To run the app on macOS (needs Flutter and Xcode), build the engine as above, then:
+This also needs macOS, [Flutter](https://docs.flutter.dev/get-started/install) and Xcode.
 
 ```bash
 flutter build macos --debug
+```
+
+```bash
 open build/macos/Build/Products/Debug/Midhop.app
 ```
 
-The app captures all apps as soon as it is open: it sets the system proxy, and gives it back when you quit. There is no switch for it: pause recording, or quit. On the first start it asks to trust its certificate, without which HTTPS cannot be read. With `MIDHOP_HOME` set to another directory, the app leaves the system proxy alone until you click “Start capturing”.
+> [!IMPORTANT]
+> The app captures all programs as soon as it is open: it sets the system proxy, and gives it back when you quit. On the first start it asks to trust its certificate, without which HTTPS cannot be read.
 
-Some programs need more than `midhop run`, which says so when it ends: native Mac apps ignore proxy variables and are captured only through the system proxy, and programs built with Go before 1.27 need `bin/midhop ca install` first.
+To look around without that, give it a directory of its own. The app then leaves the system proxy alone until you click “Start capturing”.
 
-Captured sessions contain cookies and tokens. They stay on your machine, readable only by you. The app deletes its session when you quit, unless you choose in the settings to keep it; export a HAR file to keep it, which the app can open again. The last sessions of the command line are kept, up to 2 GB.
+```bash
+open --env MIDHOP_HOME="$HOME/midhop-trial" build/macos/Build/Products/Debug/Midhop.app
+```
 
-Design: [docs/architecture.md](docs/architecture.md) · Progress: [docs/sprint0.md](docs/sprint0.md)
+### The command line
 
-License: GPL-3.0
+`midhop run` captures a single program. It does not change system settings and does not need its certificate in your trust store.
+
+```bash
+bin/midhop run -- curl https://example.com
+```
+
+| Command | What it does |
+|---|---|
+| `bin/midhop ls` | List what was captured |
+| `bin/midhop show 1` | Print one request |
+| `bin/midhop ls --failed --since 10m` | Only what failed in the last ten minutes |
+| `bin/midhop export -o run.har --host '*.example.com' --redact` | Write a HAR file without the usual secrets |
+
+<details>
+<summary>In scripts and CI</summary>
+
+<br>
+
+Follow `midhop run -- npm test` with `midhop export -o run.har`. `ls` and `export` take the same filters; `midhop export -h` lists them. `ls --json` prints one object per line. `export` exits with 1 if nothing matches, and with 2 for a mistake in a filter. `--redact` covers the usual headers, not bodies and addresses.
+
+</details>
+
+<details>
+<summary>Programs that need more than <code>midhop run</code></summary>
+
+<br>
+
+`midhop run` says so when it ends. Native Mac apps ignore proxy variables and are captured only through the system proxy. Programs built with Go before 1.27 need `bin/midhop ca install` first.
+
+</details>
+
+## Your data
+
+Captured requests contain cookies and tokens. They stay on your machine, readable only by you.
+
+The app deletes what it captured when you quit, unless you choose in the settings to keep it. The last sessions of the command line are kept, up to 2 GB.
+
+## More
+
+- [Design](docs/architecture.md) and [progress](docs/sprint0.md), both in Chinese
+- License: [GPL-3.0](LICENSE)

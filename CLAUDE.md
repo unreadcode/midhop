@@ -67,6 +67,7 @@ FLUTTER_XCODE_ARCHS=arm64 flutter build macos --release   # 不指定单一架�
 - 引擎只有三个直接的第三方依赖。`andybalholm/brotli`（MIT）和 `klauspost/compress` 的 zstd（BSD / MIT / Apache-2.0）只用于查看内容，不在转发路径上：浏览器流量大多用这两种压缩，标准库都不支持。`dop251/goja`（MIT，间接带入 regexp2、sourcemap、pprof、x/text，均为 MIT / BSD / Apache-2.0）只在命中脚本规则的请求上运行。UI 只用 Flutter SDK 自带的 `flutter_localizations` 和 `intl`，图标字体 `cupertino_icons`（MIT），以及只用来读 OpenAPI 文档的 `yaml`（MIT，Dart 团队维护）：这类文档多数是 YAML，自己写解析器容易出错。新增依赖前说明理由，并确认与 GPL-3.0 兼容。不参考或复制 AGPL 项目（如 Rockxy）的代码。
 - 代码注释、日志、CLI 文案用英文；UI 三语 en / zh-Hans / zh-Hant，以 en 为基准。
 - 一次性操作给逐条命令，不写脚本。
+- `README.md`（英文）和 `README.zh-CN.md` 内容一致，改一份就同时改另一份；截图在 `docs/images/`，只用虚构的数据。
 - 修 bug 先写能复现的测试。`engine/internal/engine/engine_test.go` 里的 `clash` 是上游替身，会先应答 CONNECT 再连接，与 mihomo 一致。
 - 不要自行运行 `serve --system-proxy`、`ca install`、`login install`：它们会改动用户的系统设置，交给用户执行。也不要在真实系统上点 UI 的“抓取所有应用”。Linux 上可用 `MIDHOP_FAKE_SYSPROXY=<json 文件>` 测试接管与回滚。
 
