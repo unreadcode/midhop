@@ -557,7 +557,13 @@ class _ComposeState extends State<_Compose> {
         child: Text('WebSocket', style: Type.strong.copyWith(color: p.accent)),
       );
     }
-    final method = _method.text.trim().toUpperCase();
+    Widget name(String m) => Text(
+      m,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: Type.mono.merge(Type.strong).copyWith(color: (p.methods[m] ?? p.otherMethod).$2),
+    );
+    final method = _now.method;
     return SizedBox(
       width: 112,
       height: Sizes.control,
@@ -565,22 +571,40 @@ class _ComposeState extends State<_Compose> {
         consumeOutsideTap: true,
         alignmentOffset: const Offset(0, 4),
         menuChildren: [
-          for (final m in _methods)
+          // A captured request may have one that is not among them.
+          for (final m in {..._methods, method})
             MenuItemButton(
               onPressed: () => _method.text = m,
-              child: Text(m, style: Type.strong.copyWith(color: (p.methods[m] ?? p.otherMethod).$2)),
+              trailingIcon: m == method ? Icon(CupertinoIcons.checkmark, size: 12, color: p.accent) : null,
+              child: name(m),
             ),
         ],
-        builder: (_, menu, _) => TextField(
-          controller: _method,
-          style: Type.mono.merge(Type.strong).copyWith(color: (p.methods[method] ?? p.otherMethod).$2),
-          decoration: fieldDecoration(p, hint: t.method).copyWith(
-            suffixIcon: IconButton(
-              tooltip: t.method,
-              icon: Icon(CupertinoIcons.chevron_down, size: 10, color: p.faint),
-              onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+        builder: (_, menu, _) => Tooltip(
+          message: t.method,
+          child: Semantics(
+            button: true,
+            child: Material(
+              color: p.field,
+              shape: RoundedRectangleBorder(
+                borderRadius: Sizes.radius,
+                side: BorderSide(color: p.edge),
+              ),
+              child: InkWell(
+                onTap: () => menu.isOpen ? menu.close() : menu.open(),
+                hoverColor: p.hover,
+                borderRadius: Sizes.radius,
+                mouseCursor: SystemMouseCursors.basic,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Row(
+                    children: [
+                      Expanded(child: name(method)),
+                      Icon(CupertinoIcons.chevron_down, size: 10, color: p.faint),
+                    ],
+                  ),
+                ),
+              ),
             ),
-            suffixIconConstraints: const BoxConstraints(maxWidth: 26, maxHeight: Sizes.control),
           ),
         ),
       ),
