@@ -68,6 +68,7 @@ class _HomeState extends State<Home> {
     _query.dispose();
     _focus.dispose();
     widget.session.prefs.saveNow();
+    _drafts.saveNow();
     super.dispose();
   }
 
@@ -106,6 +107,7 @@ class _HomeState extends State<Home> {
 
   static const _everywhere = {
     Command.compose,
+    Command.reopen,
     Command.import,
     Command.favorites,
     Command.pause,
@@ -131,6 +133,8 @@ class _HomeState extends State<Home> {
         });
       case Command.compose:
         compose(s);
+      case Command.reopen:
+        _drafts.reopen();
       case Command.import:
         _drafts.hide();
         if (hasFileDialogs) unawaited(a.import());

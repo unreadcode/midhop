@@ -292,6 +292,8 @@ class _TabState extends State<_Tab> {
           items: () => [
             MenuItemButton(onPressed: _start, child: Text(t.renameThis)),
             MenuItemButton(onPressed: widget.onClose, child: Text(t.close)),
+            if (Drafts.of(widget.session).canReopen)
+              MenuItemButton(onPressed: Drafts.of(widget.session).reopen, child: Text(t.reopenTab)),
           ],
           child: tab,
         ),

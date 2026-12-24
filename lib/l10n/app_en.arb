@@ -668,6 +668,8 @@
   "favoriteSecrets": "Everything in the request is kept as readable text, including passwords and login headers.",
   "newGroup": "New group",
   "groupName": "Name of the group",
+  "reopenTab": "Reopen closed tab",
+  "bodyLost": "The content was not text, and was not kept when Tapira was closed.",
   "renameThis": "Rename",
   "moveTo": "Move to",
   "groupExists": "There is a group named “{name}”.",

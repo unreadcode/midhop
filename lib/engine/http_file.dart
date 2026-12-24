@@ -365,7 +365,9 @@ class HttpSource {
   /// Counts how often a file was changed, for whoever shows one.
   static final saved = ValueNotifier(0);
 
-  static Future<HttpSource> load(String path, {bool mayMiss = false}) async {
+  static Future<HttpSource> load(String path, {bool mayMiss = false}) async => read(path, mayMiss: mayMiss);
+
+  static HttpSource read(String path, {bool mayMiss = false}) {
     final empty = HttpFile.parse('');
     try {
       if (mayMiss && !File(path).existsSync()) return HttpSource(path, empty);

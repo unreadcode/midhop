@@ -405,6 +405,8 @@
   "favoriteSecrets": "請求的全部內容都會以明文儲存，包括密碼和登入資訊。",
   "newGroup": "新增群組",
   "groupName": "群組名稱",
+  "reopenTab": "重新開啟關閉的分頁",
+  "bodyLost": "原來的內容不是文字，結束 Tapira 時沒有保留。",
   "renameThis": "重新命名",
   "moveTo": "移動到",
   "groupExists": "已經有名為「{name}」的群組。",

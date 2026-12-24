@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'engine/launcher.dart';
 import 'engine/session.dart';
 import 'l10n/app_localizations.dart';
+import 'ui/drafts.dart';
 import 'ui/home.dart';
 import 'ui/palette.dart';
 import 'ui/window.dart';
@@ -38,6 +39,7 @@ class _TapiraAppState extends State<TapiraApp> {
       // Quitting gives the system proxy back. The engine does that itself, so
       // it is enough that it got the message.
       onExitRequested: () async {
+        Drafts.of(widget.session).saveNow();
         await widget.session.quit();
         return AppExitResponse.exit;
       },

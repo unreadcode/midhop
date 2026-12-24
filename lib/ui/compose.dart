@@ -15,6 +15,7 @@ import '../engine/models.dart';
 import '../engine/request_parts.dart';
 import '../engine/session.dart';
 import '../engine/take.dart';
+import '../engine/written.dart';
 import '../l10n/app_localizations.dart';
 import 'choice.dart';
 import 'commands.dart';
@@ -124,6 +125,7 @@ class _ComposePageState extends State<ComposePage> {
   _BodyKind _bodyKind = _BodyKind.none;
   String _original = '';
   bool _keepBody = false; // cannot be shown as text
+  bool _bodyLost = false; // nor was it there after a restart
 
   _Part _part = _Part.query;
   double _share = .45; // of the height, for the request
@@ -144,7 +146,10 @@ class _ComposePageState extends State<ComposePage> {
   Environments? _environments;
 
   /// What becomes a variable when the answer is there.
-  late final _takes = [for (final take in widget.draft.saved?.takes ?? const <Take>[]) TakeFields(take, _typed)];
+  late final _takes = [
+    for (final take in widget.draft.written?.takes ?? widget.draft.saved?.takes ?? const <Take>[])
+      TakeFields(take, _typed),
+  ];
   final _removed = <TakeFields>[]; // still shown until the next frame
 
   bool get _socket => isSocketUrl(_url.text);
@@ -153,7 +158,9 @@ class _ComposePageState extends State<ComposePage> {
   @override
   void initState() {
     super.initState();
-    if (widget.draft.saved case final r?) {
+    if (widget.draft.written case final w?) {
+      _goOn(w);
+    } else if (widget.draft.saved case final r?) {
       _load(r.method, r.url, r.headers, r.body);
     } else if (widget.draft.from case final d?) {
       final socket = isSocket(d), text = socket ? '' : editableBody(d.request, widget.draft.body);
@@ -161,7 +168,7 @@ class _ComposePageState extends State<ComposePage> {
       _original = _body.text;
       _keepBody = text == null && d.request.truncated.isEmpty;
     }
-    if (_bodyKind != _BodyKind.none || _keepBody) _part = _Part.body;
+    if (_bodyKind != _BodyKind.none || _keepBody || _bodyLost) _part = _Part.body;
     _url.addListener(_urlTyped);
     _headers.addListener(_headersTyped);
     _body.addListener(_bodyTyped);
@@ -194,6 +201,41 @@ class _ComposePageState extends State<ComposePage> {
     if (_connected) unawaited(_disconnect(_sent!));
     super.dispose();
   }
+
+  /// Fills in what was typed before.
+  void _goOn(Written w) {
+    _queryPairs = w.query;
+    _headerPairs = w.fields;
+    _load(w.method, w.url, w.headers, w.body);
+    _bodyKind = _BodyKind.values.asNameMap()[w.kind] ?? _bodyKind;
+    _formPairs = w.form;
+    _readBody();
+    final d = widget.draft.from;
+    if (d != null && !isSocket(d)) {
+      _original = editableBody(d.request, widget.draft.body) ?? '';
+      _keepBody = w.bodyKept;
+    } else {
+      _bodyLost = w.bodyKept;
+    }
+  }
+
+  static List<Pair> _withOff(List<Pair> pairs) => pairs.any((e) => !e.on) ? pairs : const [];
+
+  Written get _written => Written(
+    name: widget.draft.name,
+    method: _method.text,
+    url: _url.text,
+    headers: _headers.text,
+    body: _body.text,
+    kind: _bodyKind.name,
+    http1: _http1,
+    takes: _now.takes,
+    query: _withOff(_queryPairs),
+    fields: _withOff(_headerPairs),
+    form: _withOff(_formPairs),
+    captured: widget.draft.captured,
+    bodyKept: _keepBody || _bodyLost && _body.text.isEmpty,
+  );
 
   void _load(String method, String url, String headers, String body) {
     _method.text = method;
@@ -316,7 +358,7 @@ class _ComposePageState extends State<ComposePage> {
 
   HttpSource? _findHome() =>
       _source ??
-      (widget.draft.from == null ? libraryOf(widget.session).at(widget.draft.group ?? widget.session.favorites) : null);
+      (!widget.draft.captured ? libraryOf(widget.session).at(widget.draft.group ?? widget.session.favorites) : null);
 
   void _readEnvironments() {
     _home = _findHome();
@@ -367,7 +409,8 @@ class _ComposePageState extends State<ComposePage> {
     );
   }
 
-  bool get _http1 => _saved?.http1 ?? widget.draft.from?.proto.startsWith('HTTP/1') ?? false;
+  bool get _http1 =>
+      _saved?.http1 ?? widget.draft.from?.proto.startsWith('HTTP/1') ?? widget.draft.written?.http1 ?? false;
 
   Saved get _now {
     final method = _method.text.trim().toUpperCase();
@@ -765,9 +808,9 @@ class _ComposePageState extends State<ComposePage> {
         Expanded(
           child: switch (_bodyKind) {
             _BodyKind.none =>
-              cut
+              cut || _bodyLost
                   ? Center(
-                      child: Text(t.bodyCut, style: TextStyle(color: p.faint)),
+                      child: Text(cut ? t.bodyCut : t.bodyLost, style: TextStyle(color: p.faint)),
                     )
                   : const SizedBox(),
             _BodyKind.form => _pairsView(t, pairs: _formPairs, onChanged: _setForm, text: _body),
@@ -849,7 +892,7 @@ class _ComposePageState extends State<ComposePage> {
         blank:
             _saved == null &&
             name.isEmpty &&
-            widget.draft.from == null &&
+            !widget.draft.captured &&
             _sent == null &&
             const {'', 'https://'}.contains(_url.text.trim()) &&
             _headers.text.isEmpty &&
@@ -857,6 +900,10 @@ class _ComposePageState extends State<ComposePage> {
             _method.text == 'GET',
         changed: _saved != null && !_saved!.same(_now),
       );
+      final now = _written;
+      if (widget.draft.written?.same(now) ?? false) return;
+      widget.draft.written = now;
+      Drafts.of(widget.session).save();
     });
 
     final request = Column(
