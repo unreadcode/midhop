@@ -23,10 +23,10 @@ import (
 	"testing"
 	"time"
 
-	"tapira/internal/ca"
-	"tapira/internal/capture"
-	"tapira/internal/dial"
-	"tapira/internal/rules"
+	"midhop/internal/ca"
+	"midhop/internal/capture"
+	"midhop/internal/dial"
+	"midhop/internal/rules"
 )
 
 // clash is a stand-in for a local rule-based proxy. Like mihomo, it answers
@@ -564,7 +564,7 @@ func TestLoop(t *testing.T) {
 // A6: a large download is not buffered, even with a disk that cannot keep up.
 func TestLargeDownload(t *testing.T) {
 	size := int64(256 << 20)
-	if os.Getenv("TAPIRA_BIG") != "" {
+	if os.Getenv("MIDHOP_BIG") != "" {
 		size = 2 << 30
 	}
 	for _, h2 := range []bool{false, true} {

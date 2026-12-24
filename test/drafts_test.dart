@@ -4,15 +4,15 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/ui/compose.dart';
-import 'package:tapira/ui/draft_pages.dart';
-import 'package:tapira/ui/drafts.dart';
+import 'package:midhop/ui/compose.dart';
+import 'package:midhop/ui/draft_pages.dart';
+import 'package:midhop/ui/drafts.dart';
 
 import 'fakes.dart';
 
 void main() {
   late Directory home;
-  setUp(() => home = Directory.systemTemp.createTempSync('tapira'));
+  setUp(() => home = Directory.systemTemp.createTempSync('midhop'));
   tearDown(() => home.deleteSync(recursive: true));
   File file(String name) => File('${home.path}/$name');
   Finder hinted(String hint) => find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == hint);
@@ -162,6 +162,6 @@ void main() {
       }),
     );
     await start(tester);
-    expect(find.textContaining('was not kept when Tapira was closed'), findsOneWidget);
+    expect(find.textContaining('was not kept when Midhop was closed'), findsOneWidget);
   });
 }

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/format.dart';
-import 'package:tapira/engine/graphql.dart';
+import 'package:midhop/engine/format.dart';
+import 'package:midhop/engine/graphql.dart';
 
 void main() {
   test('a query in one line is laid out', () {

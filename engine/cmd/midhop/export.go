@@ -17,11 +17,11 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"tapira/internal/control"
-	"tapira/internal/home"
+	"midhop/internal/control"
+	"midhop/internal/home"
 )
 
-const listAbout = `Usage: tapira ls [flags] [ID ...] [session]
+const listAbout = `Usage: midhop ls [flags] [ID ...] [session]
 
 Lists captured requests of a session directory, or of the latest session.
 All conditions must hold. Requests that are still running are not listed.
@@ -98,7 +98,7 @@ func usageCode(err error) int {
 	return 2
 }
 
-const exportAbout = `Usage: tapira export [-o file.har] [flags] [ID ...] [session]
+const exportAbout = `Usage: midhop export [-o file.har] [flags] [ID ...] [session]
 
 Writes captured requests of a session directory, or of the latest session, as
 HAR 1.2, to standard output unless -o names a file. All conditions must hold.
@@ -156,7 +156,7 @@ func export(args []string) (int, error) {
 	if err != nil {
 		return 1, err
 	}
-	fmt.Fprintln(os.Stderr, "tapira:", exported(done, out, *redact))
+	fmt.Fprintln(os.Stderr, "midhop:", exported(done, out, *redact))
 	return 0, nil
 }
 
@@ -207,7 +207,7 @@ func writePrivate(path string, force bool, write func(io.Writer) error) error {
 	ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
 	defer stop()
 	dir := filepath.Dir(path)
-	f, err := os.CreateTemp(dir, ".tapira-*") // uses mode 0600
+	f, err := os.CreateTemp(dir, ".midhop-*") // uses mode 0600
 	if err != nil {
 		return err
 	}

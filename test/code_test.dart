@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/code.dart';
+import 'package:midhop/engine/code.dart';
 
 typedef Got = ({String method, String path, Map<String, String> headers, Uint8List body});
 
@@ -58,7 +58,7 @@ void main() {
     test('${language.title} sends what was captured', () async {
       final (suffix, command, probe) = _run[language]!;
       if (!await _here(probe)) return markTestSkipped('${probe.first} is not installed');
-      final dir = Directory.systemTemp.createTempSync('tapira-code');
+      final dir = Directory.systemTemp.createTempSync('midhop-code');
       final got = <String, Got>{};
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       server.listen((r) async {
@@ -124,7 +124,7 @@ void main() {
     test('${language.title} makes up no type for a body', () async {
       final (suffix, command, probe) = _run[language]!;
       if (!await _here(probe)) return markTestSkipped('${probe.first} is not installed');
-      final dir = Directory.systemTemp.createTempSync('tapira-code');
+      final dir = Directory.systemTemp.createTempSync('midhop-code');
       final got = <(String?, String)>[];
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       server.listen((r) async {

@@ -16,7 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"tapira/internal/proc"
+	"midhop/internal/proc"
 )
 
 // Limits bounds what is kept.
@@ -516,7 +516,7 @@ func (t *Tx) settle() {
 func (s *Store) note(err error) {
 	if err != nil && s.diskErr == nil {
 		s.diskErr = err
-		fmt.Fprintln(os.Stderr, "tapira: capture storage failed:", err)
+		fmt.Fprintln(os.Stderr, "midhop: capture storage failed:", err)
 	}
 }
 

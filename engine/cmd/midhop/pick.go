@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"tapira/internal/capture"
-	"tapira/internal/control"
+	"midhop/internal/capture"
+	"midhop/internal/control"
 )
 
 // pick is the choice of requests that "ls" and "export" share.

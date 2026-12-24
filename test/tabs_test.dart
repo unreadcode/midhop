@@ -3,18 +3,18 @@ import 'dart:io';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/environments.dart';
-import 'package:tapira/engine/http_file.dart';
-import 'package:tapira/engine/take.dart';
-import 'package:tapira/ui/drafts.dart';
-import 'package:tapira/ui/library_pane.dart';
+import 'package:midhop/engine/environments.dart';
+import 'package:midhop/engine/http_file.dart';
+import 'package:midhop/engine/take.dart';
+import 'package:midhop/ui/drafts.dart';
+import 'package:midhop/ui/library_pane.dart';
 
 import 'fakes.dart';
 
 /// What open tabs do when their requests change elsewhere.
 void main() {
   late Directory home;
-  setUp(() => home = Directory.systemTemp.createTempSync('tapira'));
+  setUp(() => home = Directory.systemTemp.createTempSync('midhop'));
   tearDown(() => home.deleteSync(recursive: true));
 
   File file([String name = 'favorites']) => File('${home.path}/$name.http');

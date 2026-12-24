@@ -5,15 +5,15 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/client.dart';
-import 'package:tapira/engine/models.dart';
-import 'package:tapira/engine/prefs.dart';
-import 'package:tapira/engine/proto_schema.dart';
-import 'package:tapira/engine/protos.dart';
-import 'package:tapira/l10n/app_localizations.dart';
-import 'package:tapira/ui/body_view.dart';
-import 'package:tapira/ui/copy_button.dart';
-import 'package:tapira/ui/palette.dart';
+import 'package:midhop/engine/client.dart';
+import 'package:midhop/engine/models.dart';
+import 'package:midhop/engine/prefs.dart';
+import 'package:midhop/engine/proto_schema.dart';
+import 'package:midhop/engine/protos.dart';
+import 'package:midhop/l10n/app_localizations.dart';
+import 'package:midhop/ui/body_view.dart';
+import 'package:midhop/ui/copy_button.dart';
+import 'package:midhop/ui/palette.dart';
 
 final wrap = ValueNotifier(true);
 

@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"tapira/internal/capture"
-	"tapira/internal/rules"
+	"midhop/internal/capture"
+	"midhop/internal/rules"
 )
 
 func setRules(t *testing.T, l *lab, list ...rules.Rule) {

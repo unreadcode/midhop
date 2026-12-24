@@ -1,8 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/models.dart';
-import 'package:tapira/engine/tokens.dart';
+import 'package:midhop/engine/models.dart';
+import 'package:midhop/engine/tokens.dart';
 
 String jwt(String head, String body, [String rest = 'c2ln']) {
   String part(String s) => base64Url.encode(utf8.encode(s)).replaceAll('=', '');

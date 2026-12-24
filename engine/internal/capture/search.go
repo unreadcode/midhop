@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"tapira/internal/content"
+	"midhop/internal/content"
 )
 
 // needle is a test for what is only on disk.

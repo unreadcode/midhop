@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"tapira/internal/dial"
-	"tapira/internal/engine"
-	"tapira/internal/sysproxy"
+	"midhop/internal/dial"
+	"midhop/internal/engine"
+	"midhop/internal/sysproxy"
 )
 
 // takeover switches the system proxy to the engine and back while it runs.
@@ -100,7 +100,7 @@ func (t *takeover) on() error {
 	t.mu.Lock()
 	t.state, t.g, t.quit = "on", g, quit
 	t.mu.Unlock()
-	fmt.Fprintln(os.Stderr, "tapira: system proxy taken over")
+	fmt.Fprintln(os.Stderr, "midhop: system proxy taken over")
 	go t.watch(g, quit)
 	return nil
 }
@@ -173,9 +173,9 @@ func (t *takeover) watch(g *guard, quit chan struct{}) {
 		case <-g.gone:
 			next, err := t.replace(quit)
 			if err != nil {
-				fmt.Fprintln(os.Stderr, "tapira: guardian died and could not be restarted:", err)
+				fmt.Fprintln(os.Stderr, "midhop: guardian died and could not be restarted:", err)
 				if err := t.Set(false); err != nil {
-					fmt.Fprintln(os.Stderr, "tapira:", err)
+					fmt.Fprintln(os.Stderr, "midhop:", err)
 				}
 				return
 			}
@@ -183,7 +183,7 @@ func (t *takeover) watch(g *guard, quit chan struct{}) {
 				return
 			}
 			g = next
-			fmt.Fprintln(os.Stderr, "tapira: guardian restarted")
+			fmt.Fprintln(os.Stderr, "midhop: guardian restarted")
 		case now := <-tick.C:
 			if t.State() != "on" {
 				continue
@@ -203,8 +203,8 @@ func (t *takeover) watch(g *guard, quit chan struct{}) {
 				t.state = "lost"
 			}
 			t.mu.Unlock()
-			fmt.Fprintln(os.Stderr, "tapira: another program changed the system proxy. Not fighting over it. "+
-				"Turn off that program's \"system proxy guard\" and restart, or use \"tapira run\".")
+			fmt.Fprintln(os.Stderr, "midhop: another program changed the system proxy. Not fighting over it. "+
+				"Turn off that program's \"system proxy guard\" and restart, or use \"midhop run\".")
 		}
 	}
 }
@@ -220,10 +220,10 @@ func (t *takeover) extend(quit chan struct{}) {
 	}
 	names, err := sysproxy.Extend(t.backend, t.dir, t.e.ID)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "tapira: take over a new network service:", err)
+		fmt.Fprintln(os.Stderr, "midhop: take over a new network service:", err)
 	}
 	for _, n := range names {
-		fmt.Fprintf(os.Stderr, "tapira: system proxy taken over for %s too\n", n)
+		fmt.Fprintf(os.Stderr, "midhop: system proxy taken over for %s too\n", n)
 	}
 }
 

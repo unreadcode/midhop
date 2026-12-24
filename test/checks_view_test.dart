@@ -2,15 +2,15 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/check.dart';
-import 'package:tapira/engine/client.dart';
-import 'package:tapira/engine/environments.dart';
-import 'package:tapira/engine/http_file.dart';
-import 'package:tapira/engine/run.dart';
-import 'package:tapira/engine/take.dart';
-import 'package:tapira/ui/checks.dart';
-import 'package:tapira/ui/detail.dart';
-import 'package:tapira/ui/run_group.dart';
+import 'package:midhop/engine/check.dart';
+import 'package:midhop/engine/client.dart';
+import 'package:midhop/engine/environments.dart';
+import 'package:midhop/engine/http_file.dart';
+import 'package:midhop/engine/run.dart';
+import 'package:midhop/engine/take.dart';
+import 'package:midhop/ui/checks.dart';
+import 'package:midhop/ui/detail.dart';
+import 'package:midhop/ui/run_group.dart';
 
 import 'fakes.dart';
 
@@ -33,7 +33,7 @@ class _Restarted extends FakeSession {
 
 void main() {
   late Directory home;
-  setUp(() => home = Directory.systemTemp.createTempSync('tapira'));
+  setUp(() => home = Directory.systemTemp.createTempSync('midhop'));
   tearDown(() => home.deleteSync(recursive: true));
 
   Future<void> settle(WidgetTester tester) async {

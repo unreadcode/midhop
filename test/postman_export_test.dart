@@ -6,15 +6,15 @@ import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/environments.dart';
-import 'package:tapira/engine/http_file.dart';
-import 'package:tapira/engine/imported.dart';
-import 'package:tapira/engine/library.dart';
-import 'package:tapira/engine/postman.dart';
-import 'package:tapira/engine/postman_export.dart';
-import 'package:tapira/engine/request_parts.dart';
-import 'package:tapira/engine/take.dart';
-import 'package:tapira/engine/upload.dart';
+import 'package:midhop/engine/environments.dart';
+import 'package:midhop/engine/http_file.dart';
+import 'package:midhop/engine/imported.dart';
+import 'package:midhop/engine/library.dart';
+import 'package:midhop/engine/postman.dart';
+import 'package:midhop/engine/postman_export.dart';
+import 'package:midhop/engine/request_parts.dart';
+import 'package:midhop/engine/take.dart';
+import 'package:midhop/engine/upload.dart';
 
 import 'fakes.dart';
 
@@ -94,7 +94,7 @@ Saved _plain(Saved r) {
 
 void main() {
   late Directory home;
-  setUp(() => home = Directory.systemTemp.createTempSync('tapira'));
+  setUp(() => home = Directory.systemTemp.createTempSync('midhop'));
   tearDown(() => home.deleteSync(recursive: true));
 
   test('there and back', () async {
@@ -114,7 +114,7 @@ void main() {
         file: true,
       ),
       const Pair('empty', ''),
-    ], 'tapira-abc');
+    ], 'midhop-abc');
     final requests = [
       const Saved(name: 'Get', url: 'https://a.test/x'),
       const Saved(url: 'https://a.test/no/name?x={{key}}'),
@@ -154,7 +154,7 @@ void main() {
         name: 'Parts',
         method: 'POST',
         url: 'https://a.test/',
-        headers: 'Content-Type: multipart/form-data; boundary=tapira-abc\nX-B: 1',
+        headers: 'Content-Type: multipart/form-data; boundary=midhop-abc\nX-B: 1',
         body: form,
         files: true,
       ),
@@ -274,7 +274,7 @@ void main() {
       'type': 'text/javascript',
       'exec': ['const json = pm.response.json();', 'pm.environment.set("id", json.list[0]["a b"]);'],
     });
-    // Parts of another kind need the line ends that Tapira would send.
+    // Parts of another kind need the line ends that Midhop would send.
     final mixed = _request('POST https://a.test/\nContent-Type: multipart/mixed\n\n--b\n\nx\n--b--');
     expect((mixed['body'] as Map)['raw'], '--b\r\n\r\nx\r\n--b--\r\n');
     expect(((mixed['header'] as List).single as Map)['value'], 'multipart/mixed; boundary=b');
@@ -350,7 +350,7 @@ void main() {
       ..writeAsStringSync('### Log in\nGET https://{{host}}/\n\n### Live\nWEBSOCKET wss://a.test/ws\n');
     File('${home.path}/${Environments.privateName}').writeAsStringSync('{"Dev": {"host": "secret.test"}}');
     String? path = '${home.path}/out.json', asked;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('tapira/window'), (call) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('midhop/window'), (call) async {
       if (call.method != 'pickSave') return null;
       asked = call.arguments as String;
       return path;

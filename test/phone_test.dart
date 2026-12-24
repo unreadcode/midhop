@@ -1,9 +1,9 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/models.dart';
-import 'package:tapira/engine/qr.dart';
-import 'package:tapira/ui/address_menu.dart';
+import 'package:midhop/engine/models.dart';
+import 'package:midhop/engine/qr.dart';
+import 'package:midhop/ui/address_menu.dart';
 
 import 'fakes.dart';
 

@@ -7,18 +7,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:tapira/engine/environments.dart';
-import 'package:tapira/engine/http_file.dart';
-import 'package:tapira/ui/draft_pages.dart';
-import 'package:tapira/ui/drafts.dart';
-import 'package:tapira/ui/library_pane.dart';
-import 'package:tapira/ui/panel.dart';
+import 'package:midhop/engine/environments.dart';
+import 'package:midhop/engine/http_file.dart';
+import 'package:midhop/ui/draft_pages.dart';
+import 'package:midhop/ui/drafts.dart';
+import 'package:midhop/ui/library_pane.dart';
+import 'package:midhop/ui/panel.dart';
 
 import 'fakes.dart';
 
 void main() {
   late Directory home;
-  setUp(() => home = Directory.systemTemp.createTempSync('tapira'));
+  setUp(() => home = Directory.systemTemp.createTempSync('midhop'));
   tearDown(() => home.deleteSync(recursive: true));
   File own() => File('${home.path}/favorites.http');
 

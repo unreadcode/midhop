@@ -16,21 +16,21 @@ import 'ui/windows.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final launcher = EngineLauncher();
-  final app = TapiraApp(session: EngineSession(launcher)..capturing = !launcher.trial);
+  final app = MidhopApp(session: EngineSession(launcher)..capturing = !launcher.trial);
   await Windows.instance.start();
   Windows.instance.available ? runWidget(app) : runApp(app);
 }
 
-class TapiraApp extends StatefulWidget {
-  const TapiraApp({super.key, required this.session});
+class MidhopApp extends StatefulWidget {
+  const MidhopApp({super.key, required this.session});
 
   final EngineSession session;
 
   @override
-  State<TapiraApp> createState() => _TapiraAppState();
+  State<MidhopApp> createState() => _MidhopAppState();
 }
 
-class _TapiraAppState extends State<TapiraApp> {
+class _MidhopAppState extends State<MidhopApp> {
   late final AppLifecycleListener _lifecycle;
 
   @override
@@ -72,7 +72,7 @@ class _TapiraAppState extends State<TapiraApp> {
   Widget _app(Widget home) => ValueListenableBuilder(
     valueListenable: widget.session.prefs.appearance,
     builder: (_, look, home) => MaterialApp(
-      title: 'Tapira',
+      title: 'Midhop',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),

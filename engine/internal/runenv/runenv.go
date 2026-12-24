@@ -1,4 +1,4 @@
-// Package runenv builds the environment of a program started with "tapira run".
+// Package runenv builds the environment of a program started with "midhop run".
 package runenv
 
 import (
@@ -10,7 +10,7 @@ import (
 	"runtime"
 	"strings"
 
-	"tapira/internal/home"
+	"midhop/internal/home"
 )
 
 // replaces lists variables that make a program trust only the given file, so
@@ -68,7 +68,7 @@ func Build(dir, addr string, rootPEM []byte) ([]string, error) {
 	if err := home.WriteAtomic(add, merge(extra)); err != nil {
 		return nil, err
 	}
-	set := map[string]string{"NODE_USE_ENV_PROXY": "1", "NO_PROXY": "", "no_proxy": "", "TAPIRA_PROXY": addr}
+	set := map[string]string{"NODE_USE_ENV_PROXY": "1", "NO_PROXY": "", "no_proxy": "", "MIDHOP_PROXY": addr}
 	for _, k := range proxies {
 		set[k] = "http://" + addr
 	}

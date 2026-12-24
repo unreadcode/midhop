@@ -5,20 +5,20 @@ import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/code.dart';
-import 'package:tapira/engine/copy_as.dart';
-import 'package:tapira/engine/curl.dart';
-import 'package:tapira/engine/http_file.dart';
-import 'package:tapira/engine/request_parts.dart';
-import 'package:tapira/engine/upload.dart';
-import 'package:tapira/ui/drafts.dart';
-import 'package:tapira/ui/library_pane.dart';
+import 'package:midhop/engine/code.dart';
+import 'package:midhop/engine/copy_as.dart';
+import 'package:midhop/engine/curl.dart';
+import 'package:midhop/engine/http_file.dart';
+import 'package:midhop/engine/request_parts.dart';
+import 'package:midhop/engine/upload.dart';
+import 'package:midhop/ui/drafts.dart';
+import 'package:midhop/ui/library_pane.dart';
 
 import 'fakes.dart';
 
 void main() {
   late Directory home;
-  setUp(() => home = Directory.systemTemp.createTempSync('tapira'));
+  setUp(() => home = Directory.systemTemp.createTempSync('midhop'));
   tearDown(() => home.deleteSync(recursive: true));
   File file(String name) => File('${home.path}/$name');
 
@@ -107,7 +107,7 @@ void main() {
       final odd = '${home.path}/a;b, "c" d\'e.png', plain = '${home.path}/plain.txt';
       File(odd).writeAsStringSync('odd\n\nfile\n');
       File(plain).writeAsStringSync('plain');
-      const form = 'Content-Type: multipart/form-data; boundary=tapira-1';
+      const form = 'Content-Type: multipart/form-data; boundary=midhop-1';
       final pairs = [
         const Pair(
           't',
@@ -124,8 +124,8 @@ void main() {
       ];
       final requests = [
         // Read back by the app as well.
-        (true, await ready('$form\nX-A: 1', multipartText(pairs, 'tapira-1'))),
-        (true, await ready(form, multipartText(pairs.sublist(0, 6), 'tapira-1'))),
+        (true, await ready('$form\nX-A: 1', multipartText(pairs, 'midhop-1'))),
+        (true, await ready(form, multipartText(pairs.sublist(0, 6), 'midhop-1'))),
         (true, await ready('Content-Type: image/png', '< $odd')),
         (true, await ready('', '< $plain')),
         (true, await ready('', '{"a": "@x"}')),

@@ -6,8 +6,8 @@ import (
 	"io"
 	"net/http"
 
-	"tapira/internal/capture"
-	"tapira/internal/content"
+	"midhop/internal/capture"
+	"midhop/internal/content"
 )
 
 const (

@@ -7,16 +7,16 @@ import (
 	"errors"
 	"os"
 
-	"tapira/internal/home"
+	"midhop/internal/home"
 )
 
 // fileBackend stands in for the system settings in tests. Desktop Linux is
 // not supported yet.
 type fileBackend string
 
-// New returns the test backend named by TAPIRA_FAKE_SYSPROXY.
+// New returns the test backend named by MIDHOP_FAKE_SYSPROXY.
 func New() (Backend, error) {
-	if p := os.Getenv("TAPIRA_FAKE_SYSPROXY"); p != "" {
+	if p := os.Getenv("MIDHOP_FAKE_SYSPROXY"); p != "" {
 		return fileBackend(p), nil
 	}
 	return nil, errors.New("the system proxy is only supported on macOS and Windows so far")

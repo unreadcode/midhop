@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/meaning.dart';
+import 'package:midhop/engine/meaning.dart';
 
 List<String> diff(String a, String b) => [
   for (final c in compareJson(Json.parse(a), Json.parse(b)))

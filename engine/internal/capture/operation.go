@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"tapira/internal/content"
+	"midhop/internal/content"
 )
 
 // GraphQL and JSON-RPC send everything to one address, and only the body tells

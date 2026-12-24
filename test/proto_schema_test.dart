@@ -3,8 +3,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/proto_schema.dart';
-import 'package:tapira/engine/protobuf.dart';
+import 'package:midhop/engine/proto_schema.dart';
+import 'package:midhop/engine/protobuf.dart';
 
 Uint8List hex(String s) =>
     Uint8List.fromList([for (var i = 0; i < s.length; i += 2) int.parse(s.substring(i, i + 2), radix: 16)]);
@@ -115,7 +115,7 @@ void main() {
   });
 
   test('folders are read with those inside, each once', () {
-    final dir = Directory.systemTemp.createTempSync('tapira-protos');
+    final dir = Directory.systemTemp.createTempSync('midhop-protos');
     addTearDown(() => dir.deleteSync(recursive: true));
     Directory('${dir.path}/in/.git').createSync(recursive: true);
     File('${dir.path}/in/a.proto').writeAsStringSync('message A {}');

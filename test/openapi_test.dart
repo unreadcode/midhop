@@ -5,13 +5,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/environments.dart';
-import 'package:tapira/engine/http_file.dart';
-import 'package:tapira/engine/imported.dart';
-import 'package:tapira/engine/library.dart';
-import 'package:tapira/engine/openapi.dart';
-import 'package:tapira/engine/request_parts.dart';
-import 'package:tapira/engine/upload.dart';
+import 'package:midhop/engine/environments.dart';
+import 'package:midhop/engine/http_file.dart';
+import 'package:midhop/engine/imported.dart';
+import 'package:midhop/engine/library.dart';
+import 'package:midhop/engine/openapi.dart';
+import 'package:midhop/engine/request_parts.dart';
+import 'package:midhop/engine/upload.dart';
 
 import 'fakes.dart';
 
@@ -113,7 +113,7 @@ void main() {
   late Directory home;
   late Library lib;
   setUp(() {
-    home = Directory.systemTemp.createTempSync('tapira');
+    home = Directory.systemTemp.createTempSync('midhop');
     lib = Library('${home.path}/favorites.http', () => const []);
   });
   tearDown(() => home.deleteSync(recursive: true));
@@ -266,7 +266,7 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     final file = File('${home.path}/pets.yaml')..writeAsStringSync('$_pets\n# ${'x' * (1 << 19)}\n');
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      const MethodChannel('tapira/window'),
+      const MethodChannel('midhop/window'),
       (call) async => call.method == 'pickFile' ? file.path : null,
     );
     await pump(

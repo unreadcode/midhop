@@ -5,15 +5,15 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart' hide Page;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/client.dart';
-import 'package:tapira/engine/launcher.dart';
-import 'package:tapira/engine/models.dart';
-import 'package:tapira/engine/session.dart';
-import 'package:tapira/engine/stats.dart';
-import 'package:tapira/engine/upload.dart';
-import 'package:tapira/l10n/app_localizations.dart';
-import 'package:tapira/ui/home.dart';
-import 'package:tapira/ui/palette.dart';
+import 'package:midhop/engine/client.dart';
+import 'package:midhop/engine/launcher.dart';
+import 'package:midhop/engine/models.dart';
+import 'package:midhop/engine/session.dart';
+import 'package:midhop/engine/stats.dart';
+import 'package:midhop/engine/upload.dart';
+import 'package:midhop/l10n/app_localizations.dart';
+import 'package:midhop/ui/home.dart';
+import 'package:midhop/ui/palette.dart';
 
 /// Answers like an engine that holds one request of every sort: 1 is JSON, 2 a
 /// form, 3 an event stream, 4 a WebSocket and 5 an app that pins certificates.
@@ -263,7 +263,7 @@ class FakeClient extends EngineClient {
 
   @override
   Future<Certificate> certificate() async => Certificate.fromJson({
-    'path': '/Users/me/Library/Application Support/tapira/ca.pem',
+    'path': '/Users/me/Library/Application Support/midhop/ca.pem',
     'fingerprint': '67:93:41:68:7E:06:B5:BD:C3:B5:2E:B8:35:11:A0:F3:3D:92:B5:F7:7D:6C:98:9A:AC:BA:7D:8F:9C:88:B7:0D',
     'expires': '2036-12-22T14:05:56Z',
     'trusted': trusted,
@@ -297,7 +297,7 @@ class FakeClient extends EngineClient {
 }
 
 class FakeSession extends EngineSession {
-  FakeSession(this.rows, {String home = '/none'}) : super(EngineLauncher(environment: {'TAPIRA_HOME': home})) {
+  FakeSession(this.rows, {String home = '/none'}) : super(EngineLauncher(environment: {'MIDHOP_HOME': home})) {
     fake.rows = rows;
     prefs.sources = false;
     phase = Phase.ready;

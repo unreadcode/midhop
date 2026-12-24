@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"tapira/internal/capture"
-	"tapira/internal/rules"
+	"midhop/internal/capture"
+	"midhop/internal/rules"
 )
 
 func TestEditHeader(t *testing.T) {

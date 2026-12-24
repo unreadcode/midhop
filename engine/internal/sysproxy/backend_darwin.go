@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"tapira/internal/home"
+	"midhop/internal/home"
 )
 
 type networksetup struct{}
@@ -206,7 +206,7 @@ func (networksetup) Set(s State) error {
 
 func agentPath() (string, error) {
 	h, err := os.UserHomeDir()
-	return filepath.Join(h, "Library", "LaunchAgents", "tapira.recover.plist"), err
+	return filepath.Join(h, "Library", "LaunchAgents", "midhop.recover.plist"), err
 }
 
 // InstallLogin registers a check that runs at every login.
@@ -220,13 +220,13 @@ func InstallLogin(exe string) error {
 	}
 	esc := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace
 	env := ""
-	if v := os.Getenv("TAPIRA_HOME"); v != "" {
-		env = "<key>EnvironmentVariables</key><dict><key>TAPIRA_HOME</key><string>" + esc(v) + "</string></dict>\n"
+	if v := os.Getenv("MIDHOP_HOME"); v != "" {
+		env = "<key>EnvironmentVariables</key><dict><key>MIDHOP_HOME</key><string>" + esc(v) + "</string></dict>\n"
 	}
 	return home.WriteAtomic(p, []byte(`<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>Label</key><string>tapira.recover</string>
+<key>Label</key><string>midhop.recover</string>
 <key>ProgramArguments</key><array><string>`+esc(exe)+`</string><string>recover</string></array>
 <key>RunAtLoad</key><true/>
 `+env+`</dict></plist>

@@ -4,17 +4,17 @@ import 'dart:io' hide Cookie;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/client.dart';
-import 'package:tapira/engine/cookies.dart';
-import 'package:tapira/engine/environments.dart';
-import 'package:tapira/engine/http_file.dart';
-import 'package:tapira/engine/models.dart';
-import 'package:tapira/engine/run.dart';
-import 'package:tapira/ui/compose.dart';
-import 'package:tapira/ui/cookies.dart';
-import 'package:tapira/ui/drafts.dart';
-import 'package:tapira/ui/environments.dart';
-import 'package:tapira/ui/kept_menu.dart';
+import 'package:midhop/engine/client.dart';
+import 'package:midhop/engine/cookies.dart';
+import 'package:midhop/engine/environments.dart';
+import 'package:midhop/engine/http_file.dart';
+import 'package:midhop/engine/models.dart';
+import 'package:midhop/engine/run.dart';
+import 'package:midhop/ui/compose.dart';
+import 'package:midhop/ui/cookies.dart';
+import 'package:midhop/ui/drafts.dart';
+import 'package:midhop/ui/environments.dart';
+import 'package:midhop/ui/kept_menu.dart';
 
 import 'fakes.dart';
 
@@ -167,7 +167,7 @@ void main() {
 
   group('kept', () {
     late Directory home;
-    setUp(() => home = Directory.systemTemp.createTempSync('tapira'));
+    setUp(() => home = Directory.systemTemp.createTempSync('midhop'));
     tearDown(() => home.deleteSync(recursive: true));
     File file([String more = '']) => File('${home.path}/cookies.json$more');
 

@@ -24,7 +24,7 @@ String boundaryOf(String type) => _boundary.firstMatch(type)?[1]?.trim() ?? '';
 
 String newBoundary() {
   final random = Random.secure();
-  return 'tapira-${[for (var i = 0; i < 16; i++) random.nextInt(16).toRadixString(16)].join()}';
+  return 'midhop-${[for (var i = 0; i < 16; i++) random.nextInt(16).toRadixString(16)].join()}';
 }
 
 bool isMultipart(String type) => type.trimLeft().toLowerCase().startsWith('multipart/');
@@ -169,7 +169,7 @@ bool misread(List<Pair> pairs) => pairs.any(
       p.on &&
       !p.file &&
       !p.blank &&
-      (_fileLine.hasMatch(p.value) || RegExp('^--tapira-', multiLine: true).hasMatch(p.value)),
+      (_fileLine.hasMatch(p.value) || RegExp('^--midhop-', multiLine: true).hasMatch(p.value)),
 );
 
 String multipartText(List<Pair> pairs, String boundary) {

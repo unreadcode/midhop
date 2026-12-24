@@ -25,7 +25,7 @@ class MainFlutterWindow: NSWindow {
     RegisterGeneratedPlugins(registry: flutterViewController)
     if engine != nil { others = SheetWindows(main: self, controller: flutterViewController) }
     let channel = FlutterMethodChannel(
-      name: "tapira/window", binaryMessenger: flutterViewController.engine.binaryMessenger)
+      name: "midhop/window", binaryMessenger: flutterViewController.engine.binaryMessenger)
     channel.setMethodCallHandler { [weak self] call, result in
       switch call.method {
       case "drag":

@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"tapira/internal/ca"
-	"tapira/internal/capture"
-	"tapira/internal/dial"
+	"midhop/internal/ca"
+	"midhop/internal/capture"
+	"midhop/internal/dial"
 )
 
 func TestDevice(t *testing.T) {

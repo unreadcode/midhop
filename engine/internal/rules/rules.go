@@ -18,8 +18,8 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"tapira/internal/home"
-	"tapira/internal/script"
+	"midhop/internal/home"
+	"midhop/internal/script"
 )
 
 // Kinds of rules.

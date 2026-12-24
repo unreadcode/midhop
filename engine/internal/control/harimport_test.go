@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"tapira/internal/capture"
+	"midhop/internal/capture"
 )
 
 func post(t *testing.T, url, body string) (int, map[string]any) {

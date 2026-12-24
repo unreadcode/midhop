@@ -14,10 +14,10 @@ import (
 	"strconv"
 	"time"
 
-	"tapira/internal/capture"
-	"tapira/internal/content"
-	"tapira/internal/engine"
-	"tapira/internal/rules"
+	"midhop/internal/capture"
+	"midhop/internal/content"
+	"midhop/internal/engine"
+	"midhop/internal/rules"
 )
 
 // Protocol is raised when a change would confuse an older UI.

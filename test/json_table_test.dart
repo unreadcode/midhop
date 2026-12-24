@@ -5,14 +5,14 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/client.dart';
-import 'package:tapira/engine/format.dart';
-import 'package:tapira/engine/json_table.dart';
-import 'package:tapira/engine/models.dart';
-import 'package:tapira/l10n/app_localizations.dart';
-import 'package:tapira/ui/body_view.dart';
-import 'package:tapira/ui/copy_button.dart';
-import 'package:tapira/ui/palette.dart';
+import 'package:midhop/engine/client.dart';
+import 'package:midhop/engine/format.dart';
+import 'package:midhop/engine/json_table.dart';
+import 'package:midhop/engine/models.dart';
+import 'package:midhop/l10n/app_localizations.dart';
+import 'package:midhop/ui/body_view.dart';
+import 'package:midhop/ui/copy_button.dart';
+import 'package:midhop/ui/palette.dart';
 
 JsonTable? read(String json) => JsonTable.read(indentJson(json)!);
 

@@ -1,4 +1,4 @@
-# Tapira
+# Midhop
 
 An open-source HTTP/HTTPS debugging proxy for macOS and Windows. No login, no telemetry, no Electron.
 
@@ -18,28 +18,28 @@ What it does:
 - Changes traffic by rule: answers from a local file, sends elsewhere, blocks, slows down, edits headers and content, runs your JavaScript on it, or stops at a breakpoint
 
 ```bash
-go -C engine build -o ../bin/tapira ./cmd/tapira
-bin/tapira run -- curl https://example.com
-bin/tapira ls
-bin/tapira show 1
-bin/tapira ls --failed --since 10m
-bin/tapira export -o run.har --host '*.example.com' --redact
+go -C engine build -o ../bin/midhop ./cmd/midhop
+bin/midhop run -- curl https://example.com
+bin/midhop ls
+bin/midhop show 1
+bin/midhop ls --failed --since 10m
+bin/midhop export -o run.har --host '*.example.com' --redact
 ```
 
-`tapira run` captures a single program. It does not change system settings and does not need its certificate in your trust store.
+`midhop run` captures a single program. It does not change system settings and does not need its certificate in your trust store.
 
-In scripts and CI, follow `tapira run -- npm test` with `tapira export -o run.har`. `ls` and `export` take the same filters; `tapira export -h` lists them. `ls --json` prints one object per line. `export` exits with 1 if nothing matches, and with 2 for a mistake in a filter. `--redact` covers the usual headers, not bodies and addresses.
+In scripts and CI, follow `midhop run -- npm test` with `midhop export -o run.har`. `ls` and `export` take the same filters; `midhop export -h` lists them. `ls --json` prints one object per line. `export` exits with 1 if nothing matches, and with 2 for a mistake in a filter. `--redact` covers the usual headers, not bodies and addresses.
 
 To run the app on macOS (needs Flutter and Xcode), build the engine as above, then:
 
 ```bash
 flutter build macos --debug
-open build/macos/Build/Products/Debug/Tapira.app
+open build/macos/Build/Products/Debug/Midhop.app
 ```
 
-The app captures all apps as soon as it is open: it sets the system proxy, and gives it back when you quit. There is no switch for it: pause recording, or quit. On the first start it asks to trust its certificate, without which HTTPS cannot be read. With `TAPIRA_HOME` set to another directory, the app leaves the system proxy alone until you click “Start capturing”.
+The app captures all apps as soon as it is open: it sets the system proxy, and gives it back when you quit. There is no switch for it: pause recording, or quit. On the first start it asks to trust its certificate, without which HTTPS cannot be read. With `MIDHOP_HOME` set to another directory, the app leaves the system proxy alone until you click “Start capturing”.
 
-Some programs need more than `tapira run`, which says so when it ends: native Mac apps ignore proxy variables and are captured only through the system proxy, and programs built with Go before 1.27 need `bin/tapira ca install` first.
+Some programs need more than `midhop run`, which says so when it ends: native Mac apps ignore proxy variables and are captured only through the system proxy, and programs built with Go before 1.27 need `bin/midhop ca install` first.
 
 Captured sessions contain cookies and tokens. They stay on your machine, readable only by you. The app deletes its session when you quit, unless you choose in the settings to keep it; export a HAR file to keep it, which the app can open again. The last sessions of the command line are kept, up to 2 GB.
 

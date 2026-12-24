@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"tapira/internal/content"
+	"midhop/internal/content"
 )
 
 // gRPC-Web and the streams of Connect put how a call ended into the last

@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/curl.dart';
-import 'package:tapira/engine/upload.dart';
+import 'package:midhop/engine/curl.dart';
+import 'package:midhop/engine/upload.dart';
 
 void main() {
   test('a command copied from a browser', () {

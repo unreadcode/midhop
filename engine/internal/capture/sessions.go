@@ -7,7 +7,7 @@ import (
 	"sort"
 	"time"
 
-	"tapira/internal/home"
+	"midhop/internal/home"
 )
 
 // owner is written into a session while an engine uses it. A session that

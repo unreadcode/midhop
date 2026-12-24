@@ -1,4 +1,4 @@
-// Command tapira is the headless capture engine (Sprint 0).
+// Command midhop is the headless capture engine (Sprint 0).
 package main
 
 import (
@@ -25,31 +25,31 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"tapira/internal/ca"
-	"tapira/internal/capture"
-	"tapira/internal/control"
-	"tapira/internal/dial"
-	"tapira/internal/engine"
-	"tapira/internal/home"
-	"tapira/internal/rules"
-	"tapira/internal/runenv"
-	"tapira/internal/sysproxy"
+	"midhop/internal/ca"
+	"midhop/internal/capture"
+	"midhop/internal/control"
+	"midhop/internal/dial"
+	"midhop/internal/engine"
+	"midhop/internal/home"
+	"midhop/internal/rules"
+	"midhop/internal/runenv"
+	"midhop/internal/sysproxy"
 )
 
 const usage = `Usage:
-  tapira run [flags] -- command [args]   capture one program, system settings untouched
-  tapira serve [flags]                   run the proxy; --system-proxy takes over the system proxy
-  tapira ls [flags] [ID ...] [session]   list captured requests of the latest session
-  tapira export [flags] [ID ...] [session]
+  midhop run [flags] -- command [args]   capture one program, system settings untouched
+  midhop serve [flags]                   run the proxy; --system-proxy takes over the system proxy
+  midhop ls [flags] [ID ...] [session]   list captured requests of the latest session
+  midhop export [flags] [ID ...] [session]
                                          write captured requests as a HAR file
-  tapira show ID [session]               print one captured request
-  tapira ca info|install|uninstall       manage the local root certificate
-  tapira status                          show the system proxy and any pending takeover
-  tapira recover                         give back the system proxy after a crash
-  tapira login install|uninstall         run "recover" at every login
-  tapira version                         print the version
+  midhop show ID [session]               print one captured request
+  midhop ca info|install|uninstall       manage the local root certificate
+  midhop status                          show the system proxy and any pending takeover
+  midhop recover                         give back the system proxy after a crash
+  midhop login install|uninstall         run "recover" at every login
+  midhop version                         print the version
 
-Run "tapira serve -h", "tapira ls -h" or "tapira export -h" for flags.
+Run "midhop serve -h", "midhop ls -h" or "midhop export -h" for flags.
 `
 
 // version is set by the release build.
@@ -84,7 +84,7 @@ func main() {
 	case "login":
 		err = login(args)
 	case "version":
-		fmt.Println("tapira", version)
+		fmt.Println("midhop", version)
 	default:
 		fmt.Fprint(os.Stderr, usage)
 		code = 2
@@ -93,7 +93,7 @@ func main() {
 		if errors.Is(err, flag.ErrHelp) {
 			os.Exit(0)
 		}
-		fmt.Fprintln(os.Stderr, "tapira:", err)
+		fmt.Fprintln(os.Stderr, "midhop:", err)
 		if code == 0 {
 			code = 1
 		}
@@ -163,7 +163,7 @@ func start(o options, dir string, cur sysproxy.State) (*engine.Engine, error) {
 			}
 			// The app must start, or its settings could not be reached.
 			// Taking over the system proxy fails with the same reason.
-			fmt.Fprintln(os.Stderr, "tapira:", err)
+			fmt.Fprintln(os.Stderr, "midhop:", err)
 			up = "direct"
 		}
 	}
@@ -196,7 +196,7 @@ func start(o options, dir string, cur sysproxy.State) (*engine.Engine, error) {
 		if err := c.Check(); err != nil && !o.managed {
 			return nil, err
 		} else if err != nil {
-			fmt.Fprintln(os.Stderr, "tapira:", err)
+			fmt.Fprintln(os.Stderr, "midhop:", err)
 		}
 	}
 	store, err := openStore(filepath.Join(dir, "sessions"), o.managed)
@@ -206,7 +206,7 @@ func start(o options, dir string, cur sysproxy.State) (*engine.Engine, error) {
 	e := &engine.Engine{
 		CA: root, Dialer: &dial.Dialer{Upstream: u, Bypass: bypass}, Store: store, Roots: pool, Rules: list,
 		Passthrough: strings.FieldsFunc(o.passthrough, func(r rune) bool { return r == ',' }),
-		Log:         log.New(os.Stderr, "tapira: ", log.Ltime),
+		Log:         log.New(os.Stderr, "midhop: ", log.Ltime),
 	}
 	_ = e.SetClientCerts(o.clientCerts) // reported above
 	if err := listen(e, o); err != nil {
@@ -219,7 +219,7 @@ func start(o options, dir string, cur sysproxy.State) (*engine.Engine, error) {
 			store.Close()
 			return nil, err
 		}
-		fmt.Fprintf(os.Stderr, "tapira: %d to %s: %v\n", r.Port, r.To, err) // the settings show it
+		fmt.Fprintf(os.Stderr, "midhop: %d to %s: %v\n", r.Port, r.To, err) // the settings show it
 	}
 	if err := store.Mark(e.ClientAddr(), e.ID, o.managed); err != nil {
 		e.Close()
@@ -230,9 +230,9 @@ func start(o options, dir string, cur sysproxy.State) (*engine.Engine, error) {
 	if u != nil {
 		desc = u.Redacted()
 	}
-	fmt.Fprintf(os.Stderr, "tapira: listening on %s, upstream %s\n", e.Addr(), desc)
+	fmt.Fprintf(os.Stderr, "midhop: listening on %s, upstream %s\n", e.Addr(), desc)
 	if err := e.CheckLoop(context.Background()); err != nil && o.managed && !errors.Is(err, engine.ErrUpstreamLoop) {
-		fmt.Fprintln(os.Stderr, "tapira:", err) // the app offers to go on without it
+		fmt.Fprintln(os.Stderr, "midhop:", err) // the app offers to go on without it
 	} else if err != nil {
 		e.Close()
 		store.Close()
@@ -267,7 +267,7 @@ func listen(e *engine.Engine, o options) error {
 		err = e.Listen(net.JoinHostPort(host, "0"))
 	}
 	if err == nil {
-		fmt.Fprintf(os.Stderr, "tapira: %s is used by another program\n", o.listen)
+		fmt.Fprintf(os.Stderr, "midhop: %s is used by another program\n", o.listen)
 	}
 	return err
 }
@@ -291,11 +291,11 @@ func openStore(root string, managed bool) (*capture.Store, error) {
 			if err == nil {
 				return s, nil
 			}
-			fmt.Fprintln(os.Stderr, "tapira: the previous session cannot be continued:", err)
+			fmt.Fprintln(os.Stderr, "midhop: the previous session cannot be continued:", err)
 		}
 	}
 	if err := capture.Prune(root, lim.Total, sysproxy.Alive); err != nil {
-		fmt.Fprintln(os.Stderr, "tapira: old sessions:", err)
+		fmt.Fprintln(os.Stderr, "midhop: old sessions:", err)
 	}
 	return capture.Open(root, lim)
 }
@@ -315,7 +315,7 @@ func run(args []string) (int, error) {
 		return 2, err
 	}
 	if len(rest) == 0 {
-		return 2, errors.New("nothing to run; use: tapira run -- command")
+		return 2, errors.New("nothing to run; use: midhop run -- command")
 	}
 	dir, err := home.Dir()
 	if err != nil {
@@ -354,7 +354,7 @@ func run(args []string) (int, error) {
 	err = c.Wait()
 	settled(e.Store)
 	if h := hint(e.Store); h != "" {
-		fmt.Fprintln(os.Stderr, "tapira:", h)
+		fmt.Fprintln(os.Stderr, "midhop:", h)
 	}
 	var ee *exec.ExitError
 	if err != nil && !errors.As(err, &ee) {
@@ -429,11 +429,11 @@ func serve(args []string) error {
 			_ = e.Store.Unmark()
 		case quit && kept.Get().KeepSession:
 			if err := e.Store.Keep(cleared, maxKept); err != nil {
-				fmt.Fprintln(os.Stderr, "tapira: keep the session:", err)
+				fmt.Fprintln(os.Stderr, "midhop: keep the session:", err)
 			}
 		case quit:
 			if err := e.Store.Remove(); err != nil {
-				fmt.Fprintln(os.Stderr, "tapira: clear the session:", err)
+				fmt.Fprintln(os.Stderr, "midhop: clear the session:", err)
 			}
 		}
 	}()
@@ -443,7 +443,7 @@ func serve(args []string) error {
 	t := &takeover{backend: backend, dir: dir, e: e, auto: o.upstream == "auto", guardian: startGuardian}
 	defer func() {
 		if err := t.Set(false); err != nil {
-			fmt.Fprintln(os.Stderr, "tapira: rollback failed, the guardian will retry:", err)
+			fmt.Fprintln(os.Stderr, "midhop: rollback failed, the guardian will retry:", err)
 		}
 	}()
 	if o.system {
@@ -497,7 +497,7 @@ func serve(args []string) error {
 
 func printNotes(notes []string) {
 	for _, n := range notes {
-		fmt.Fprintln(os.Stderr, "tapira: system proxy:", n)
+		fmt.Fprintln(os.Stderr, "midhop: system proxy:", n)
 	}
 }
 
@@ -518,7 +518,7 @@ func startGuardian(dir, id string) (*guard, error) {
 func startGuardianBeside(exe, dir, id string) (*guard, error) {
 	// The app has this program under a second name, so that a list of processes
 	// tells the two apart. Without it, or if it does not work, this one does.
-	named := filepath.Join(filepath.Dir(exe), "tapira-guardian"+filepath.Ext(exe))
+	named := filepath.Join(filepath.Dir(exe), "midhop-guardian"+filepath.Ext(exe))
 	if _, err := os.Stat(named); err == nil {
 		if g, err := startGuardianAt(named, dir, id); err == nil {
 			return g, nil
@@ -529,7 +529,7 @@ func startGuardianBeside(exe, dir, id string) (*guard, error) {
 
 func startGuardianAt(exe, dir, id string) (*guard, error) {
 	c := exec.Command(exe, "guardian", id)
-	c.Env = append(os.Environ(), "TAPIRA_HOME="+dir)
+	c.Env = append(os.Environ(), "MIDHOP_HOME="+dir)
 	detach(c)
 	in, err := c.StdinPipe() // never written; closes when this process ends
 	if err != nil {
@@ -635,7 +635,7 @@ func status() error {
 	case sysproxy.Alive(j.Addr, j.ID):
 		fmt.Println("taken over by the engine at", j.Addr)
 	default:
-		fmt.Println("the engine at", j.Addr, `is gone; run "tapira recover"`)
+		fmt.Println("the engine at", j.Addr, `is gone; run "midhop recover"`)
 	}
 	return nil
 }
@@ -651,7 +651,7 @@ func login(args []string) error {
 	if len(args) == 1 && args[0] == "uninstall" {
 		return sysproxy.RemoveLogin()
 	}
-	return errors.New("use: tapira login install|uninstall")
+	return errors.New("use: midhop login install|uninstall")
 }
 
 func caCmd(args []string) error {
@@ -676,7 +676,7 @@ func caCmd(args []string) error {
 	case "uninstall":
 		return untrust(c)
 	}
-	return errors.New("use: tapira ca info|install|uninstall")
+	return errors.New("use: midhop ca info|install|uninstall")
 }
 
 func session(args []string) (string, error) {
@@ -692,7 +692,7 @@ func session(args []string) (string, error) {
 
 func show(args []string) error {
 	if len(args) == 0 {
-		return errors.New("use: tapira show ID [session]")
+		return errors.New("use: midhop show ID [session]")
 	}
 	id, err := strconv.ParseInt(args[0], 10, 64)
 	if err != nil {

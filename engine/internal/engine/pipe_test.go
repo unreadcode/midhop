@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"tapira/internal/rules"
+	"midhop/internal/rules"
 )
 
 func TestLocalPipeDoesNotHang(t *testing.T) {

@@ -14,8 +14,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"tapira/internal/capture"
-	"tapira/internal/content"
+	"midhop/internal/capture"
+	"midhop/internal/content"
 )
 
 type harPair struct {
@@ -119,7 +119,7 @@ func InHAR(kind string) bool { return kind != "tunnel" && kind != "event" }
 // that log someone in lose their values. The error is that of w.
 func WriteHAR(w io.Writer, s *capture.Store, ids []int64, redact bool) (r HARReport, err error) {
 	e := &Engine{Store: s}
-	if _, err = io.WriteString(w, `{"log":{"version":"1.2","creator":{"name":"Tapira","version":"0.1"},"entries":[`); err != nil {
+	if _, err = io.WriteString(w, `{"log":{"version":"1.2","creator":{"name":"Midhop","version":"0.1"},"entries":[`); err != nil {
 		return r, err
 	}
 	sep := "\n"

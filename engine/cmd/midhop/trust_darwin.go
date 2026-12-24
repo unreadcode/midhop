@@ -7,7 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 
-	"tapira/internal/ca"
+	"midhop/internal/ca"
 )
 
 func security(args ...string) error {

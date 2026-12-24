@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"tapira/internal/ca"
-	"tapira/internal/capture"
-	"tapira/internal/dial"
+	"midhop/internal/ca"
+	"midhop/internal/capture"
+	"midhop/internal/dial"
 )
 
 // The answer to HEAD has no body, whatever its header says, so the connection

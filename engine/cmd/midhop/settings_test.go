@@ -7,10 +7,10 @@ import (
 	"slices"
 	"testing"
 
-	"tapira/internal/control"
-	"tapira/internal/dial"
-	"tapira/internal/engine"
-	"tapira/internal/sysproxy"
+	"midhop/internal/control"
+	"midhop/internal/dial"
+	"midhop/internal/engine"
+	"midhop/internal/sysproxy"
 )
 
 func TestSettings(t *testing.T) {

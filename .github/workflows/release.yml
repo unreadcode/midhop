@@ -27,13 +27,13 @@ jobs:
           cache: false
       - name: Build
         run: |
-          mkdir -p dist/tapira
-          GOOS=windows GOARCH=amd64 go -C engine build -trimpath -ldflags "-s -w -X main.version=$GITHUB_REF_NAME" -o ../dist/tapira/tapira.exe ./cmd/tapira
-          cp LICENSE dist/tapira/LICENSE.txt
-          cp "$(go -C engine list -m -f '{{.Dir}}' github.com/andybalholm/brotli)/LICENSE" dist/tapira/LICENSE-brotli.txt
-          cp "$(go -C engine list -m -f '{{.Dir}}' github.com/klauspost/compress)/LICENSE" dist/tapira/LICENSE-compress.txt
-          cp "$(go env GOROOT)/LICENSE" dist/tapira/LICENSE-go.txt
-          (cd dist && zip -r "tapira-$GITHUB_REF_NAME-windows-x64-cli.zip" tapira)
+          mkdir -p dist/midhop
+          GOOS=windows GOARCH=amd64 go -C engine build -trimpath -ldflags "-s -w -X main.version=$GITHUB_REF_NAME" -o ../dist/midhop/midhop.exe ./cmd/midhop
+          cp LICENSE dist/midhop/LICENSE.txt
+          cp "$(go -C engine list -m -f '{{.Dir}}' github.com/andybalholm/brotli)/LICENSE" dist/midhop/LICENSE-brotli.txt
+          cp "$(go -C engine list -m -f '{{.Dir}}' github.com/klauspost/compress)/LICENSE" dist/midhop/LICENSE-compress.txt
+          cp "$(go env GOROOT)/LICENSE" dist/midhop/LICENSE-go.txt
+          (cd dist && zip -r "midhop-$GITHUB_REF_NAME-windows-x64-cli.zip" midhop)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows
@@ -58,16 +58,16 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - name: Build the engine
         run: |
-          mkdir -p dist/tapira
-          GOOS=darwin GOARCH=${{ matrix.go }} go -C engine build -trimpath -ldflags "-s -w -X main.version=$GITHUB_REF_NAME" -o ../dist/tapira/tapira ./cmd/tapira
+          mkdir -p dist/midhop
+          GOOS=darwin GOARCH=${{ matrix.go }} go -C engine build -trimpath -ldflags "-s -w -X main.version=$GITHUB_REF_NAME" -o ../dist/midhop/midhop ./cmd/midhop
           # The identifier matters: with the default one, the file name, macOS 27
           # hides other programs' connections and no request shows its program.
-          codesign --force --sign - --identifier app.tapira.engine dist/tapira/tapira
-          cp LICENSE dist/tapira/LICENSE.txt
-          cp "$(go -C engine list -m -f '{{.Dir}}' github.com/andybalholm/brotli)/LICENSE" dist/tapira/LICENSE-brotli.txt
-          cp "$(go -C engine list -m -f '{{.Dir}}' github.com/klauspost/compress)/LICENSE" dist/tapira/LICENSE-compress.txt
-          cp "$(go env GOROOT)/LICENSE" dist/tapira/LICENSE-go.txt
-          tar -C dist -czf "dist/tapira-$GITHUB_REF_NAME-macos-${{ matrix.arch }}-cli.tar.gz" tapira
+          codesign --force --sign - --identifier app.midhop.engine dist/midhop/midhop
+          cp LICENSE dist/midhop/LICENSE.txt
+          cp "$(go -C engine list -m -f '{{.Dir}}' github.com/andybalholm/brotli)/LICENSE" dist/midhop/LICENSE-brotli.txt
+          cp "$(go -C engine list -m -f '{{.Dir}}' github.com/klauspost/compress)/LICENSE" dist/midhop/LICENSE-compress.txt
+          cp "$(go env GOROOT)/LICENSE" dist/midhop/LICENSE-go.txt
+          tar -C dist -czf "dist/midhop-$GITHUB_REF_NAME-macos-${{ matrix.arch }}-cli.tar.gz" midhop
       # One architecture at a time: Flutter's check of universal builds fails with
       # the lipo of recent Xcode versions, which takes a single architecture.
       - name: Build the app
@@ -80,20 +80,20 @@ jobs:
       # and says nothing about who made it.
       - name: Put the engine into the app and sign it
         run: |
-          APP=build/macos/Build/Products/Release/Tapira.app
-          cp dist/tapira/tapira "$APP/Contents/Resources/tapira-engine"
+          APP=build/macos/Build/Products/Release/Midhop.app
+          cp dist/midhop/midhop "$APP/Contents/Resources/midhop-engine"
           # The same file under a second name, which is what a list of processes shows.
-          ln "$APP/Contents/Resources/tapira-engine" "$APP/Contents/Resources/tapira-guardian"
+          ln "$APP/Contents/Resources/midhop-engine" "$APP/Contents/Resources/midhop-guardian"
           mkdir "$APP/Contents/Resources/licenses"
-          cp dist/tapira/LICENSE*.txt "$APP/Contents/Resources/licenses/"
+          cp dist/midhop/LICENSE*.txt "$APP/Contents/Resources/licenses/"
           codesign --force --sign - --entitlements macos/Runner/Release.entitlements "$APP"
           codesign --verify --deep --strict "$APP"
       - name: Pack
         run: |
           mkdir stage
-          ditto build/macos/Build/Products/Release/Tapira.app stage/Tapira.app # keeps the two names one file
+          ditto build/macos/Build/Products/Release/Midhop.app stage/Midhop.app # keeps the two names one file
           ln -s /Applications stage/Applications
-          hdiutil create -volname Tapira -srcfolder stage -format UDZO "dist/tapira-$GITHUB_REF_NAME-macos-${{ matrix.arch }}.dmg"
+          hdiutil create -volname Midhop -srcfolder stage -format UDZO "dist/midhop-$GITHUB_REF_NAME-macos-${{ matrix.arch }}.dmg"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-${{ matrix.arch }}

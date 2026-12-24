@@ -15,9 +15,9 @@ import (
 	"sync"
 	"time"
 
-	"tapira/internal/capture"
-	"tapira/internal/proc"
-	"tapira/internal/rules"
+	"midhop/internal/capture"
+	"midhop/internal/proc"
+	"midhop/internal/rules"
 )
 
 // session is one client connection speaking HTTP/1. The standard library

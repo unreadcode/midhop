@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"tapira/internal/dial"
+	"midhop/internal/dial"
 )
 
 // ClientCert is what the engine shows to a server that asks who the client

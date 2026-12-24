@@ -20,16 +20,16 @@ import (
 	"testing"
 	"time"
 
-	"tapira/internal/capture"
-	"tapira/internal/control"
+	"midhop/internal/capture"
+	"midhop/internal/control"
 )
 
-// tapira runs the program in its own data directory. "ls" and "export" read
+// midhop runs the program in its own data directory. "ls" and "export" read
 // files and nothing else, so the system proxy is out of reach.
-func tapira(t *testing.T, home string, args ...string) (stdout, stderr string, code int) {
+func midhop(t *testing.T, home string, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
 	c := exec.Command(os.Args[0], args...)
-	c.Env = append(os.Environ(), "TAPIRA_TEST_MAIN=1", "TAPIRA_HOME="+home)
+	c.Env = append(os.Environ(), "MIDHOP_TEST_MAIN=1", "MIDHOP_HOME="+home)
 	var out, errs bytes.Buffer
 	c.Stdout, c.Stderr = &out, &errs
 	if err := c.Run(); err != nil && c.ProcessState == nil {
@@ -113,12 +113,12 @@ func TestPick(t *testing.T) {
 		"--host example.com --method POST": "",
 		s.Dir + " 2":                       "2",
 	} {
-		out, stderr, code := tapira(t, home, append([]string{"ls", "--json"}, strings.Fields(args)...)...)
+		out, stderr, code := midhop(t, home, append([]string{"ls", "--json"}, strings.Fields(args)...)...)
 		if got := ids(t, out); got != want || code != 0 || stderr != "" {
 			t.Errorf("%q: %q, want %q; %d %s", args, got, want, code, stderr)
 		}
 	}
-	out, _, code := tapira(t, home, "ls", "--failed")
+	out, _, code := midhop(t, home, "ls", "--failed")
 	if code != 0 || strings.Count(out, "\n") != 6 || !strings.HasPrefix(out, "ID ") || !strings.Contains(out, "refused") {
 		t.Errorf("%d\n%s", code, out)
 	}
@@ -135,19 +135,19 @@ func TestPickMistakes(t *testing.T) {
 		{"--nonsense"}, {"--host"}, {"4xx"}, {"99999999999999999999"}, {s.Dir, s.Dir},
 	} {
 		for _, cmd := range []string{"ls", "export"} {
-			out, stderr, code := tapira(t, home, append([]string{cmd}, args...)...)
+			out, stderr, code := midhop(t, home, append([]string{cmd}, args...)...)
 			if code != 2 || out != "" || strings.Count(stderr, "\n") != 1 {
 				t.Errorf("%s %q: %d %q %q", cmd, args, code, out, stderr)
 			}
 		}
 	}
-	if _, stderr, code := tapira(t, home, "ls", "99"); code != 1 || !strings.Contains(stderr, "no finished request 99") {
+	if _, stderr, code := midhop(t, home, "ls", "99"); code != 1 || !strings.Contains(stderr, "no finished request 99") {
 		t.Error(code, stderr)
 	}
-	if out, stderr, code := tapira(t, home, "export", "3"); code != 1 || out != "" || !strings.Contains(stderr, "tunnel") {
+	if out, stderr, code := midhop(t, home, "export", "3"); code != 1 || out != "" || !strings.Contains(stderr, "tunnel") {
 		t.Error(code, out, stderr)
 	}
-	if _, stderr, code := tapira(t, home, "export", "-h"); code != 0 || !strings.Contains(stderr, "not searched") || !strings.Contains(stderr, "-since") {
+	if _, stderr, code := midhop(t, home, "export", "-h"); code != 0 || !strings.Contains(stderr, "not searched") || !strings.Contains(stderr, "-since") {
 		t.Error(code, stderr)
 	}
 }
@@ -171,8 +171,8 @@ func imported(t *testing.T, har string) *capture.Store {
 
 func TestExport(t *testing.T) {
 	home, _ := sample(t) // stays open, as with a running engine
-	waitFor(t, func() bool { out, _, _ := tapira(t, home, "ls", "--json"); return strings.Count(out, "\n") == 6 })
-	out, stderr, code := tapira(t, home, "export", "--host", "example.com")
+	waitFor(t, func() bool { out, _, _ := midhop(t, home, "ls", "--json"); return strings.Count(out, "\n") == 6 })
+	out, stderr, code := midhop(t, home, "export", "--host", "example.com")
 	if code != 0 || strings.Count(stderr, "\n") != 1 || !strings.Contains(stderr, "wrote 2 requests; cookies and tokens are in it") {
 		t.Fatal(code, stderr)
 	}
@@ -187,7 +187,7 @@ func TestExport(t *testing.T) {
 		t.Errorf("%v %q %+v", err, body.String(), r)
 	}
 	// --last counts what is written, not the tunnel before it.
-	if out, _, _ := tapira(t, home, "export", "--app", "node", "--last", "2"); imported(t, out).Count() != 2 {
+	if out, _, _ := midhop(t, home, "export", "--app", "node", "--last", "2"); imported(t, out).Count() != 2 {
 		t.Error(out)
 	}
 }
@@ -209,10 +209,10 @@ func TestFailedCalls(t *testing.T) {
 	})
 	web.End(nil)
 	s.Close()
-	if out, _, _ := tapira(t, home, "ls", "--failed"); strings.Count(out, `gRPC 7: "not your account"`) != 2 {
+	if out, _, _ := midhop(t, home, "ls", "--failed"); strings.Count(out, `gRPC 7: "not your account"`) != 2 {
 		t.Error(out)
 	}
-	out, _, _ := tapira(t, home, "export", "--failed")
+	out, _, _ := midhop(t, home, "export", "--failed")
 	back := imported(t, out)
 	terms, err := capture.Compile([]capture.Condition{{Field: "state", Op: "is", Value: "error"}})
 	if err != nil {
@@ -239,11 +239,11 @@ func TestExportFile(t *testing.T) {
 			t.Errorf("the directory has %q, want %q", names, want)
 		}
 	}
-	if _, stderr, code := tapira(t, home, "export", "-o", path, "--url", "nowhere"); code != 1 || !strings.Contains(stderr, "no request matches") {
+	if _, stderr, code := midhop(t, home, "export", "-o", path, "--url", "nowhere"); code != 1 || !strings.Contains(stderr, "no request matches") {
 		t.Error(code, stderr)
 	}
 	only()
-	out, stderr, code := tapira(t, home, "export", "1", "-o", path)
+	out, stderr, code := midhop(t, home, "export", "1", "-o", path)
 	if code != 0 || out != "" || !strings.Contains(stderr, "wrote 1 request to "+path) {
 		t.Fatal(code, out, stderr)
 	}
@@ -252,20 +252,20 @@ func TestExportFile(t *testing.T) {
 		t.Error(fi.Mode(), err)
 	}
 	first, _ := os.ReadFile(path)
-	if _, stderr, code = tapira(t, home, "export", "-o", path); code != 1 || !strings.Contains(stderr, "--force") {
+	if _, stderr, code = midhop(t, home, "export", "-o", path); code != 1 || !strings.Contains(stderr, "--force") {
 		t.Error(code, stderr)
 	}
 	if b, _ := os.ReadFile(path); !bytes.Equal(b, first) {
 		t.Error("the file was changed")
 	}
-	if _, stderr, code = tapira(t, home, "export", "-o", path, "--force"); code != 0 {
+	if _, stderr, code = midhop(t, home, "export", "-o", path, "--force"); code != 0 {
 		t.Error(code, stderr)
 	}
 	b, _ := os.ReadFile(path)
 	if imported(t, string(b)).Count() != 5 {
 		t.Errorf("%s", b)
 	}
-	if _, stderr, code = tapira(t, home, "export", "-o", dir, "--force"); code != 1 || !strings.Contains(stderr, "not a file") {
+	if _, stderr, code = midhop(t, home, "export", "-o", dir, "--force"); code != 1 || !strings.Contains(stderr, "not a file") {
 		t.Error(code, stderr)
 	}
 	// Nothing is left of a file that could not be completed.
@@ -293,7 +293,7 @@ func TestExportFile(t *testing.T) {
 func TestExportRedacted(t *testing.T) {
 	home, s := sample(t)
 	s.Close()
-	out, stderr, code := tapira(t, home, "export", "--redact")
+	out, stderr, code := midhop(t, home, "export", "--redact")
 	if code != 0 || strings.Contains(out, "s3cret") || strings.Contains(out, "sid") || strings.Count(out, control.Redacted) != 5*5 {
 		t.Error(code, out)
 	}
@@ -309,7 +309,7 @@ func TestExportCutBody(t *testing.T) {
 	home, s := newSession(t, lim)
 	note(s, "http", "GET", "http://a.test/", 200, "", 0, "123456789").End(nil)
 	s.Close()
-	out, stderr, code := tapira(t, home, "export")
+	out, stderr, code := midhop(t, home, "export")
 	if code != 0 || !strings.Contains(stderr, "(1 with content that was not kept completely)") ||
 		!strings.Contains(out, `"text":"1234"`) || !strings.Contains(out, `"comment":"not kept completely"`) || !strings.Contains(out, `"size":9`) {
 		t.Error(code, stderr, out)
@@ -335,7 +335,7 @@ func TestExportLargeCompressed(t *testing.T) {
 		_, _ = tx.RespBody().Write(packed.Bytes())
 		tx.End(nil)
 		s.Close()
-		out, stderr, _ := tapira(t, home, "export", "-o", "-")
+		out, stderr, _ := midhop(t, home, "export", "-o", "-")
 		var har struct {
 			Log struct {
 				Entries []struct {
@@ -377,7 +377,7 @@ func TestListEscapes(t *testing.T) {
 	_, _ = tx.RespBody().Write([]byte(`{"jsonrpc":"2.0","id":1,"result":1}`))
 	tx.End(errors.New("\x1b[31mred\nfake line"))
 	s.Close()
-	out, _, _ := tapira(t, home, "ls")
+	out, _, _ := midhop(t, home, "ls")
 	if strings.ContainsAny(out, "\x1b\a") || strings.Count(out, "\n") != 3 {
 		t.Errorf("%q", out)
 	}
@@ -388,20 +388,20 @@ func TestListEscapes(t *testing.T) {
 
 func TestExportNothing(t *testing.T) {
 	home := t.TempDir()
-	if out, stderr, code := tapira(t, home, "export"); code != 1 || out != "" || stderr == "" {
+	if out, stderr, code := midhop(t, home, "export"); code != 1 || out != "" || stderr == "" {
 		t.Error("no session:", code, out, stderr)
 	}
 	home, s := newSession(t, capture.DefaultLimits)
 	note(s, "http", "GET", "http://a.test/", 200, "", 0, "") // runs
-	if out, stderr, code := tapira(t, home, "export"); code != 1 || out != "" || !strings.Contains(stderr, "no request matches") {
+	if out, stderr, code := midhop(t, home, "export"); code != 1 || out != "" || !strings.Contains(stderr, "no request matches") {
 		t.Error("empty session:", code, out, stderr)
 	}
-	if out, _, code := tapira(t, home, "ls", "--json"); code != 0 || out != "" {
+	if out, _, code := midhop(t, home, "ls", "--json"); code != 0 || out != "" {
 		t.Error("empty session:", code, out)
 	}
 }
 
-// "tapira export | head" ends as quietly as other programs do.
+// "midhop export | head" ends as quietly as other programs do.
 func TestExportBrokenPipe(t *testing.T) {
 	home, s := newSession(t, capture.DefaultLimits)
 	for range 20 {
@@ -409,7 +409,7 @@ func TestExportBrokenPipe(t *testing.T) {
 	}
 	s.Close()
 	c := exec.Command(os.Args[0], "export")
-	c.Env = append(os.Environ(), "TAPIRA_TEST_MAIN=1", "TAPIRA_HOME="+home)
+	c.Env = append(os.Environ(), "MIDHOP_TEST_MAIN=1", "MIDHOP_HOME="+home)
 	var errs bytes.Buffer
 	c.Stderr = &errs
 	out, err := c.StdoutPipe()
@@ -442,7 +442,7 @@ func TestExportToTerminal(t *testing.T) {
 	defer null.Close()
 	for f, want := range map[*os.File]int{tty: 2, null: 0} {
 		c := exec.Command(os.Args[0], "export")
-		c.Env = append(os.Environ(), "TAPIRA_TEST_MAIN=1", "TAPIRA_HOME="+home)
+		c.Env = append(os.Environ(), "MIDHOP_TEST_MAIN=1", "MIDHOP_HOME="+home)
 		var errs bytes.Buffer
 		c.Stdout, c.Stderr = f, &errs
 		_ = c.Run()

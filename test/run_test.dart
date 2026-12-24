@@ -3,16 +3,16 @@ import 'dart:io';
 import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/http_file.dart';
-import 'package:tapira/engine/run.dart';
-import 'package:tapira/ui/detail.dart';
-import 'package:tapira/ui/run_group.dart';
+import 'package:midhop/engine/http_file.dart';
+import 'package:midhop/engine/run.dart';
+import 'package:midhop/ui/detail.dart';
+import 'package:midhop/ui/run_group.dart';
 
 import 'fakes.dart';
 
 void main() {
   late Directory home;
-  setUp(() => home = Directory.systemTemp.createTempSync('tapira'));
+  setUp(() => home = Directory.systemTemp.createTempSync('midhop'));
   tearDown(() => home.deleteSync(recursive: true));
 
   test('a request changes its place, and nothing else does', () async {

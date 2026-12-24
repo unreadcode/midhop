@@ -1,8 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/format.dart';
-import 'package:tapira/engine/json_path.dart';
+import 'package:midhop/engine/format.dart';
+import 'package:midhop/engine/json_path.dart';
 
 Lines read(String json) => Lines(indentJson(json)!, json: true);
 

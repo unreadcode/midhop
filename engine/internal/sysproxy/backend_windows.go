@@ -147,15 +147,15 @@ const runKey = `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
 
 // InstallLogin registers a check that runs at every login.
 func InstallLogin(exe string) error {
-	return reg("add", runKey, "/v", "tapira-recover", "/t", "REG_SZ", "/d", `"`+exe+`" recover`, "/f")
+	return reg("add", runKey, "/v", "midhop-recover", "/t", "REG_SZ", "/d", `"`+exe+`" recover`, "/f")
 }
 
 // RemoveLogin undoes InstallLogin.
 func RemoveLogin() error {
-	if exec.Command("reg", "query", runKey, "/v", "tapira-recover").Run() != nil {
+	if exec.Command("reg", "query", runKey, "/v", "midhop-recover").Run() != nil {
 		return nil
 	}
-	return reg("delete", runKey, "/v", "tapira-recover", "/f")
+	return reg("delete", runKey, "/v", "midhop-recover", "/f")
 }
 
 func reg(args ...string) error {

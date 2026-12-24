@@ -6,15 +6,15 @@ import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/check.dart';
-import 'package:tapira/engine/client.dart';
-import 'package:tapira/engine/environments.dart';
-import 'package:tapira/engine/http_file.dart';
-import 'package:tapira/engine/keep_many.dart';
-import 'package:tapira/engine/library.dart';
-import 'package:tapira/engine/models.dart';
-import 'package:tapira/ui/compose.dart' show savedOf;
-import 'package:tapira/ui/keep_many.dart';
+import 'package:midhop/engine/check.dart';
+import 'package:midhop/engine/client.dart';
+import 'package:midhop/engine/environments.dart';
+import 'package:midhop/engine/http_file.dart';
+import 'package:midhop/engine/keep_many.dart';
+import 'package:midhop/engine/library.dart';
+import 'package:midhop/engine/models.dart';
+import 'package:midhop/ui/compose.dart' show savedOf;
+import 'package:midhop/ui/keep_many.dart';
 
 import 'fakes.dart';
 
@@ -82,7 +82,7 @@ class _Session extends FakeSession {
 
 void main() {
   late Directory home;
-  setUp(() => home = Directory.systemTemp.createTempSync('tapira'));
+  setUp(() => home = Directory.systemTemp.createTempSync('midhop'));
   tearDown(() => home.deleteSync(recursive: true));
   File at(String name) => File('${home.path}/$name');
 

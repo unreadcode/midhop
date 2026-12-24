@@ -5,8 +5,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/launcher.dart';
-import 'package:tapira/engine/session.dart';
+import 'package:midhop/engine/launcher.dart';
+import 'package:midhop/engine/session.dart';
 
 /// Stands in for the engine, so that no system proxy is touched.
 class _Engine {
@@ -84,7 +84,7 @@ class _Engine {
 }
 
 class _Launcher extends EngineLauncher {
-  _Launcher(this.home, {this.trusted = true}) : super(environment: {'TAPIRA_HOME': home});
+  _Launcher(this.home, {this.trusted = true}) : super(environment: {'MIDHOP_HOME': home});
 
   final String home;
   final bool trusted;
@@ -105,7 +105,7 @@ class _Launcher extends EngineLauncher {
 
 void main() {
   late Directory home;
-  setUp(() => home = Directory('/tmp').createTempSync('tapira-start-'));
+  setUp(() => home = Directory('/tmp').createTempSync('midhop-start-'));
   tearDown(() => home.deleteSync(recursive: true));
 
   Future<void> until(bool Function() ok) async {

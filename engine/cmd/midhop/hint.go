@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"tapira/internal/capture"
-	"tapira/internal/engine"
+	"midhop/internal/capture"
+	"midhop/internal/engine"
 )
 
 // settled gives the engine a moment to note what a program that has just
@@ -19,11 +19,11 @@ func settled(s *capture.Store) {
 }
 
 // hint explains why a run shows less than one would expect. Otherwise the
-// program seems to work and Tapira seems not to.
+// program seems to work and Midhop seems not to.
 func hint(s *capture.Store) string {
 	if s.Count() == 0 {
 		return "No request came through. Programs that ignore the proxy variables, such as native Mac apps, " +
-			"are captured only by \"tapira serve --system-proxy\" or the app."
+			"are captured only by \"midhop serve --system-proxy\" or the app."
 	}
 	var hosts []string
 	list, _ := s.List(capture.Filter{}, 0, int(s.Count()))
@@ -44,7 +44,7 @@ func hint(s *capture.Store) string {
 	if len(hosts) > len(shown) {
 		more = " and others"
 	}
-	return "The program does not trust the Tapira certificate, so its connections to " + strings.Join(shown, ", ") + more + " failed. " +
-		"If it uses the trust settings of the system, run \"tapira ca install\" once. " +
+	return "The program does not trust the Midhop certificate, so its connections to " + strings.Join(shown, ", ") + more + " failed. " +
+		"If it uses the trust settings of the system, run \"midhop ca install\" once. " +
 		"To let it connect without being read, add --passthrough " + names + "."
 }

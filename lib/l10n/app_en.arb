@@ -72,7 +72,7 @@
     }
   },
   "cutQueue": "Part of this content was not kept because the disk was too slow",
-  "encoded": "Compressed with {encoding}, which Tapira cannot unpack yet",
+  "encoded": "Compressed with {encoding}, which Midhop cannot unpack yet",
   "@encoded": {
     "placeholders": {
       "encoding": {
@@ -92,8 +92,8 @@
     }
   },
   "engineSilent": "It took too long to get ready.",
-  "engineOther": "Another version of Tapira runs in a terminal. End it there, then try again.",
-  "trustTitle": "Trust the Tapira certificate first?",
+  "engineOther": "Another version of Midhop runs in a terminal. End it there, then try again.",
+  "trustTitle": "Trust the Midhop certificate first?",
   "trustBody": "Until this computer trusts it, HTTPS fails in every app while capture is on. The certificate was made on this computer and is not shared.",
   "trust": "Trust certificate",
   "captureAnyway": "Capture without HTTPS",
@@ -202,12 +202,12 @@
   },
   "settings": "Settings",
   "upstream": "Upstream proxy",
-  "upstreamHelp": "Where Tapira sends requests, for example to Clash.",
+  "upstreamHelp": "Where Midhop sends requests, for example to Clash.",
   "upstreamAuto": "Follow the system proxy",
   "upstreamDirect": "None",
   "upstreamCustom": "Address",
   "passthrough": "Hosts that are not decrypted",
-  "passthroughHelp": "For apps that refuse the Tapira certificate. One per line; subdomains are included.",
+  "passthroughHelp": "For apps that refuse the Midhop certificate. One per line; subdomains are included.",
   "dontDecrypt": "Stop decrypting {host}",
   "@dontDecrypt": {
     "placeholders": {
@@ -422,7 +422,7 @@
   "replaceWith": "Replace with",
   "bodyRuleHelp": "Content up to 8 MB is read completely before it goes on. Event streams stay as they are.",
   "both": "Both",
-  "breakpointHelp": "Matching messages wait here until you let them go on. While Tapira is closed, nothing waits.",
+  "breakpointHelp": "Matching messages wait here until you let them go on. While Midhop is closed, nothing waits.",
   "heldRequest": "Request at a breakpoint",
   "heldResponse": "Response at a breakpoint",
   "heldNow": "{count, plural, =1{1 message waits at a breakpoint.} other{{count} messages wait at breakpoints.}}",
@@ -624,7 +624,7 @@
   "addReverse": "Add a reverse proxy",
   "removeReverse": "Remove this reverse proxy",
   "clientCerts": "Client certificates",
-  "clientCertsHelp": "For servers that ask who you are (mTLS). Any program or device that goes through Tapira uses them. PEM files without a password; only their paths are kept. If a file changes, save again.",
+  "clientCertsHelp": "For servers that ask who you are (mTLS). Any program or device that goes through Midhop uses them. PEM files without a password; only their paths are kept. If a file changes, save again.",
   "clientCertHost": "Host, subdomains included",
   "clientCertFile": "Certificate file",
   "clientKeyFile": "Key file",
@@ -661,7 +661,7 @@
       "page": {"type": "String"}
     }
   },
-  "phoneUnreachable": "If the page does not open, check that both are in the same network, that the firewall lets Tapira accept connections, and that the network lets devices reach each other.",
+  "phoneUnreachable": "If the page does not open, check that both are in the same network, that the firewall lets Midhop accept connections, and that the network lets devices reach each other.",
   "phoneDevice": "Device",
   "phoneScan": "Scan the code with the camera",
   "phoneScanHelp": "The page it opens has the certificate and these steps.",
@@ -672,7 +672,7 @@
   "phonePort": "Port",
   "phoneCert": "Install the certificate",
   "phoneCertApple": "Download it on the page and tap Allow. Install it under Settings › General › VPN & Device Management. Then turn it on under General › About › Certificate Trust Settings.",
-  "phoneCertAndroid": "Download it on the page. Search the settings for “CA certificate”, choose Install anyway, then the file tapira.crt.",
+  "phoneCertAndroid": "Download it on the page. Search the settings for “CA certificate”, choose Install anyway, then the file midhop.crt.",
   "phoneAppsAndroid": "Since Android 7, apps trust it only if their developer allows it. Copy the configuration for an app of your own.",
   "copyAndroidConfig": "Copy the app configuration",
   "phoneTry": "Open any HTTPS website",
@@ -684,7 +684,7 @@
     }
   },
   "phoneReady": "HTTPS can be read. The requests are in the list.",
-  "phoneAfter": "When you have finished, turn the proxy off on the phone. Otherwise it has no internet once Tapira quits.",
+  "phoneAfter": "When you have finished, turn the proxy off on the phone. Otherwise it has no internet once Midhop quits.",
   "favorites": "API requests",
   "ownFavorites": "No group",
   "addFavorite": "Save to API requests",
@@ -697,7 +697,7 @@
   "newGroup": "New group",
   "groupName": "Name of the group",
   "reopenTab": "Reopen closed tab",
-  "bodyLost": "The content was not text, and was not kept when Tapira was closed.",
+  "bodyLost": "The content was not text, and was not kept when Midhop was closed.",
   "formWithFiles": "Multipart",
   "oneFile": "File",
   "chooseFile": "Choose a file",

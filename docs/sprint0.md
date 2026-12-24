@@ -8,7 +8,7 @@
 |---|---|
 | A1 | curl、Node fetch、Python requests 经上游逐条收到 5 个 SSE 事件；Node 最大延迟 9 ms，Python 2.7 ms |
 | A2 | `kill -9` 引擎后 8 ms 恢复（文件替身，不含 `networksetup` 耗时） |
-| A3 | 引擎与 guardian 都被杀后，`tapira recover` 恢复成功；未测真实重启 |
+| A3 | 引擎与 guardian 都被杀后，`midhop recover` 恢复成功；未测真实重启 |
 | A4 | 上游退出后请求明确返回 502；退出时关闭代理，未恢复失效端口 |
 | A5 | 成环能被发现并终止；代理被他人改回时不争抢。**未测真实 TUN / fake-ip** |
 | A6 | 2 GB 下载，进程峰值 HTTP/1.1 18 MB、HTTP/2 23 MB，空闲 13 MB，哈希一致 |
@@ -24,7 +24,7 @@
 |---|---|
 | A1 | 通过，但没有经过上游代理端口（当时 sing-box 开 TUN、系统代理关闭）。系统 `curl`、Node `fetch`、Python `requests` 均返回 200；SSE 6 秒收到 192 条，最大间隔 0.2 s；新建连接的中位耗时 742 → 748 ms。另试了 git、npm、pip、gh、bun、Node `https` 与 WebSocket，都正常 |
 | A2 | 通过（用户执行，2026-12-23）：4 个网络服务，`kill -9` 引擎后 2 秒内全部还原，无残留。当时接管要约 4 秒，随后把写入从 28 次减到 8 次，接管降到 2.3 秒；再改为先还原正在上网的服务后重测：网络 0.9 秒恢复，全部还原 2.9 秒 |
-| A4 | 通过（用户执行，2026-12-23），上游用另一个 Tapira 实例代替 Clash：上游被 `kill -9` 后请求返回 502，没有改走直连；退出时识别出原端口已失效并关闭代理，其余 3 个服务还原，之后直连 200。全部还原用时 2.6 秒，随后改为先还原正在上网的服务，见 A2 |
+| A4 | 通过（用户执行，2026-12-23），上游用另一个 Midhop 实例代替 Clash：上游被 `kill -9` 后请求返回 502，没有改走直连；退出时识别出原端口已失效并关闭代理，其余 3 个服务还原，之后直连 200。全部还原用时 2.6 秒，随后改为先还原正在上网的服务，见 A2 |
 | A5a | 部分通过：TUN 开启、上游为 `direct` 时能抓取、不成环。该 TUN 返回真实地址，**未测 fake-ip** |
 | 识别来源程序 | 能认出 curl 等程序，每次约 0.25 ms |
 | A6 | 2 GB 下载，堆内存增量 HTTP/1.1 12 MB、HTTP/2 37 MB |
@@ -78,7 +78,7 @@ scutil --proxy
 ```bash
 cd ~/opensource/shunt
 go -C engine test ./...
-go -C engine build -o ../bin/tapira ./cmd/tapira
+go -C engine build -o ../bin/midhop ./cmd/midhop
 ```
 
 ### A1
@@ -86,11 +86,11 @@ go -C engine build -o ../bin/tapira ./cmd/tapira
 Clash 打开系统代理，关闭 TUN。
 
 ```bash
-bin/tapira run -- curl -sS https://example.com -o /dev/null -w '%{http_code} http/%{http_version}\n'
-bin/tapira run -- node -e "fetch('https://example.com').then(r=>console.log(r.status))"
-bin/tapira run -- python3 -c "import requests;print(requests.get('https://example.com').status_code)"
-bin/tapira run -- curl -N https://stream.wikimedia.org/v2/stream/recentchange
-bin/tapira ls
+bin/midhop run -- curl -sS https://example.com -o /dev/null -w '%{http_code} http/%{http_version}\n'
+bin/midhop run -- node -e "fetch('https://example.com').then(r=>console.log(r.status))"
+bin/midhop run -- python3 -c "import requests;print(requests.get('https://example.com').status_code)"
+bin/midhop run -- curl -N https://stream.wikimedia.org/v2/stream/recentchange
+bin/midhop ls
 ```
 
 第一行日志应显示 `upstream http://127.0.0.1:<Clash 端口>`。第四条应持续滚动，按 Ctrl-C 结束。注意确认系统自带的 `/usr/bin/curl` 也认 `CURL_CA_BUNDLE`。
@@ -100,16 +100,16 @@ bin/tapira ls
 终端 1：
 
 ```bash
-bin/tapira serve --system-proxy
+bin/midhop serve --system-proxy
 ```
 
 终端 2：
 
 ```bash
-bin/tapira status
-pkill -9 -f 'tapira serve'
+bin/midhop status
+pkill -9 -f 'midhop serve'
 sleep 2
-bin/tapira status
+bin/midhop status
 scutil --proxy
 ```
 
@@ -118,29 +118,29 @@ scutil --proxy
 ### A3
 
 ```bash
-bin/tapira login install
-bin/tapira serve --system-proxy
+bin/midhop login install
+bin/midhop serve --system-proxy
 ```
 
 另开终端，同时杀掉两个进程，然后重启电脑：
 
 ```bash
-pkill -9 -f 'tapira (serve|guardian)'
-bin/tapira status
+pkill -9 -f 'midhop (serve|guardian)'
+bin/midhop status
 sudo reboot
 ```
 
 `status` 应提示引擎已不在。如果 guardian 抢先完成了回滚，重做一次，或直接长按电源键强制关机。登录后：
 
 ```bash
-~/opensource/shunt/bin/tapira status
+~/opensource/shunt/bin/midhop status
 ```
 
-应显示 `no takeover pending`。测完可执行 `bin/tapira login uninstall`。
+应显示 `no takeover pending`。测完可执行 `bin/midhop login uninstall`。
 
 ### A4
 
-运行 `bin/tapira serve --system-proxy`，退出 Clash，再按 Ctrl-C。日志应出现 `is no longer running, turned off`，网络直连可用。
+运行 `bin/midhop serve --system-proxy`，退出 Clash，再按 Ctrl-C。日志应出现 `is no longer running, turned off`，网络直连可用。
 
 ### A5a 纯 TUN
 
@@ -148,7 +148,7 @@ Clash 开 TUN（fake-ip），关系统代理。
 
 ```bash
 dscacheutil -q host -a name example.com
-bin/tapira run -- curl -sS https://example.com -o /dev/null -w '%{http_code}\n'
+bin/midhop run -- curl -sS https://example.com -o /dev/null -w '%{http_code}\n'
 ```
 
 第一条应返回 `198.18.x.x`；第二条的日志应显示 `upstream direct`，并返回 200。
@@ -159,12 +159,12 @@ bin/tapira run -- curl -sS https://example.com -o /dev/null -w '%{http_code}\n'
 
 ### A5c 系统代理守护
 
-在 Clash 客户端打开“系统代理守护”，运行 `bin/tapira serve --system-proxy`。应看到一次 `another program changed the system proxy`，之后不再争抢。
+在 Clash 客户端打开“系统代理守护”，运行 `bin/midhop serve --system-proxy`。应看到一次 `another program changed the system proxy`，之后不再争抢。
 
 ### 出错时手动还原
 
 ```bash
-bin/tapira recover
+bin/midhop recover
 networksetup -setwebproxystate Wi-Fi off
 networksetup -setsecurewebproxystate Wi-Fi off
 ```
@@ -172,17 +172,17 @@ networksetup -setsecurewebproxystate Wi-Fi off
 ## 本机验收：Windows
 
 ```powershell
-go -C engine build -o ..\bin\tapira.exe .\cmd\tapira
-bin\tapira.exe status
-bin\tapira.exe serve --system-proxy
+go -C engine build -o ..\bin\midhop.exe .\cmd\midhop
+bin\midhop.exe status
+bin\midhop.exe serve --system-proxy
 ```
 
 另开窗口：
 
 ```powershell
-taskkill /F /IM tapira.exe
-bin\tapira.exe status
-bin\tapira.exe recover
+taskkill /F /IM midhop.exe
+bin\midhop.exe status
+bin\midhop.exe recover
 ```
 
 上面会同时杀掉引擎和 guardian，用来测 A3。测 A2 时，请在任务管理器“详细信息”里只结束命令行含 `serve` 的那个进程。

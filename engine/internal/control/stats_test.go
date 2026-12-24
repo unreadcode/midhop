@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"tapira/internal/capture"
+	"midhop/internal/capture"
 )
 
 func TestStats(t *testing.T) {

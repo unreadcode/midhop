@@ -22,7 +22,7 @@ import (
 	"sync"
 	"time"
 
-	"tapira/internal/home"
+	"midhop/internal/home"
 )
 
 const maxLeaves = 2048
@@ -90,7 +90,7 @@ func create(certPath, keyPath string) error {
 	now := time.Now()
 	tmpl := &x509.Certificate{
 		SerialNumber:          serial(),
-		Subject:               pkix.Name{CommonName: "Tapira local CA (" + host + ")", Organization: []string{"Tapira"}},
+		Subject:               pkix.Name{CommonName: "Midhop local CA (" + host + ")", Organization: []string{"Midhop"}},
 		NotBefore:             now.Add(-24 * time.Hour),
 		NotAfter:              now.AddDate(10, 0, 0),
 		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
@@ -129,11 +129,11 @@ func (c *CA) Fingerprint() string {
 
 // Trusted reports whether this system accepts certificates the root signs.
 func (c *CA) Trusted() bool {
-	l, err := c.Leaf("trust-check.tapira.invalid")
+	l, err := c.Leaf("trust-check.midhop.invalid")
 	if err != nil {
 		return false
 	}
-	_, err = l.Leaf.Verify(x509.VerifyOptions{DNSName: "trust-check.tapira.invalid"})
+	_, err = l.Leaf.Verify(x509.VerifyOptions{DNSName: "trust-check.midhop.invalid"})
 	return err == nil
 }
 

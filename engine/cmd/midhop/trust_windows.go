@@ -5,7 +5,7 @@ import (
 	"os"
 	"os/exec"
 
-	"tapira/internal/ca"
+	"midhop/internal/ca"
 )
 
 func certutil(args ...string) error {

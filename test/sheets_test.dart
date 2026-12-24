@@ -5,13 +5,13 @@ import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/models.dart';
-import 'package:tapira/engine/session.dart';
-import 'package:tapira/ui/compose.dart';
-import 'package:tapira/ui/detail.dart';
-import 'package:tapira/ui/record_list.dart';
-import 'package:tapira/ui/settings.dart';
-import 'package:tapira/ui/sheet.dart';
+import 'package:midhop/engine/models.dart';
+import 'package:midhop/engine/session.dart';
+import 'package:midhop/ui/compose.dart';
+import 'package:midhop/ui/detail.dart';
+import 'package:midhop/ui/record_list.dart';
+import 'package:midhop/ui/settings.dart';
+import 'package:midhop/ui/sheet.dart';
 
 import 'fakes.dart';
 

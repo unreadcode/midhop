@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/models.dart';
-import 'package:tapira/ui/messages.dart';
-import 'package:tapira/ui/palette.dart';
+import 'package:midhop/engine/models.dart';
+import 'package:midhop/ui/messages.dart';
+import 'package:midhop/ui/palette.dart';
 
 import 'fakes.dart';
 

@@ -2,9 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/condition.dart';
-import 'package:tapira/engine/models.dart';
-import 'package:tapira/engine/prefs.dart';
+import 'package:midhop/engine/condition.dart';
+import 'package:midhop/engine/models.dart';
+import 'package:midhop/engine/prefs.dart';
 
 void main() {
   final groups = Groups(hosts: [Group('api.a.test', 1), Group('b.test:8080', 1)], apps: [Group('Google Chrome', 1)]);

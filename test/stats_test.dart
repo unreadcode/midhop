@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/client.dart';
-import 'package:tapira/engine/condition.dart';
-import 'package:tapira/engine/models.dart';
-import 'package:tapira/engine/stats.dart';
-import 'package:tapira/ui/stats.dart';
+import 'package:midhop/engine/client.dart';
+import 'package:midhop/engine/condition.dart';
+import 'package:midhop/engine/models.dart';
+import 'package:midhop/engine/stats.dart';
+import 'package:midhop/ui/stats.dart';
 
 import 'fakes.dart';
 

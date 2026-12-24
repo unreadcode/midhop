@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"tapira/internal/capture"
-	"tapira/internal/rules"
+	"midhop/internal/capture"
+	"midhop/internal/rules"
 )
 
 func zip(s string) []byte {

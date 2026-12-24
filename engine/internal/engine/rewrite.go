@@ -12,8 +12,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"tapira/internal/capture"
-	"tapira/internal/rules"
+	"midhop/internal/capture"
+	"midhop/internal/rules"
 )
 
 // editHeader applies rules to a raw header block. Fields that no rule names
@@ -73,7 +73,7 @@ func noteRules(tx *capture.Tx, h rules.Hit) {
 var errBlocked = errors.New("blocked by a rule")
 
 // blockedText is the content of the answer, if there is one.
-func blockedText(r *rules.Rule) string { return "tapira: " + errBlocked.Error() + "\n" }
+func blockedText(r *rules.Rule) string { return "midhop: " + errBlocked.Error() + "\n" }
 
 // delay holds a request back. It returns false if the engine stops or, as far
 // as that is known, the client is gone.

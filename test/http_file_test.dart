@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/check.dart';
-import 'package:tapira/engine/http_file.dart';
-import 'package:tapira/engine/take.dart';
+import 'package:midhop/engine/check.dart';
+import 'package:midhop/engine/http_file.dart';
+import 'package:midhop/engine/take.dart';
 
 const _file = r'''
 # Things for the shop
@@ -211,7 +211,7 @@ void main() {
   });
 
   test('a file that changes meanwhile', () async {
-    final dir = Directory.systemTemp.createTempSync('tapira');
+    final dir = Directory.systemTemp.createTempSync('midhop');
     addTearDown(() => dir.deleteSync(recursive: true));
     final path = '${dir.path}/my list.http';
     final missing = await HttpSource.load(path, mayMiss: true);

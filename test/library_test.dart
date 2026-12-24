@@ -1,14 +1,14 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/http_file.dart';
-import 'package:tapira/engine/library.dart';
+import 'package:midhop/engine/http_file.dart';
+import 'package:midhop/engine/library.dart';
 
 void main() {
   late Directory home;
   late Library lib;
   setUp(() {
-    home = Directory.systemTemp.createTempSync('tapira');
+    home = Directory.systemTemp.createTempSync('midhop');
     lib = Library('${home.path}/favorites.http', () => ['${home.path}/other/shop.http']);
   });
   tearDown(() => home.deleteSync(recursive: true));

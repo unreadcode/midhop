@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"testing"
 
-	"tapira/internal/capture"
+	"midhop/internal/capture"
 )
 
 // The operation is known although the protocol only comes with the answer.

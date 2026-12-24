@@ -2,10 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/client.dart';
-import 'package:tapira/engine/environments.dart';
-import 'package:tapira/engine/http_file.dart';
-import 'package:tapira/engine/take.dart';
+import 'package:midhop/engine/client.dart';
+import 'package:midhop/engine/environments.dart';
+import 'package:midhop/engine/http_file.dart';
+import 'package:midhop/engine/take.dart';
 
 import 'fakes.dart';
 
@@ -102,7 +102,7 @@ void main() {
   });
 
   test('they go to the private file of the environment', () async {
-    final home = Directory.systemTemp.createTempSync('tapira');
+    final home = Directory.systemTemp.createTempSync('midhop');
     addTearDown(() => home.deleteSync(recursive: true));
     File('${home.path}/http-client.env.json').writeAsStringSync('{"dev": {"name": "", "host": "h"}}');
     final path = '${home.path}/a.http';

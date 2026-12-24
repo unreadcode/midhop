@@ -44,7 +44,7 @@ jobs:
           git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       # The tests talk to the real engine.
-      - run: go -C engine build -o ../bin/tapira ./cmd/tapira
+      - run: go -C engine build -o ../bin/midhop ./cmd/midhop
       - run: flutter pub get --enforce-lockfile
       - run: flutter gen-l10n
       - run: dart format --output none --set-exit-if-changed lib test

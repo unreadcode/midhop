@@ -16,8 +16,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"tapira/internal/capture"
-	"tapira/internal/dial"
+	"midhop/internal/capture"
+	"midhop/internal/dial"
 )
 
 // Replay is a request to send again, perhaps changed.

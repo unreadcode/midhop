@@ -25,7 +25,7 @@ class SheetWindows: NSObject, NSWindowDelegate {
     self.main = main
     engine = controller.engine
     mainView = controller.viewIdentifier
-    channel = FlutterMethodChannel(name: "tapira/windows", binaryMessenger: controller.engine.binaryMessenger)
+    channel = FlutterMethodChannel(name: "midhop/windows", binaryMessenger: controller.engine.binaryMessenger)
     super.init()
     channel.setMethodCallHandler { [weak self] call, result in self?.handle(call, result) }
     NotificationCenter.default.addObserver(

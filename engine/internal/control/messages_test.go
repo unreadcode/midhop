@@ -14,8 +14,8 @@ import (
 	"github.com/andybalholm/brotli"
 	"github.com/klauspost/compress/zstd"
 
-	"tapira/internal/capture"
-	"tapira/internal/rules"
+	"midhop/internal/capture"
+	"midhop/internal/rules"
 )
 
 func messages(t *testing.T, url string) (total int, out []Message) {

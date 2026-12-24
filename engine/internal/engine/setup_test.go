@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"tapira/internal/capture"
+	"midhop/internal/capture"
 )
 
 // The first request on a connection tells how it came about, and the others

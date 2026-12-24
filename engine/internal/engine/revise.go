@@ -13,9 +13,9 @@ import (
 	"sync"
 	"time"
 
-	"tapira/internal/capture"
-	"tapira/internal/rules"
-	"tapira/internal/script"
+	"midhop/internal/capture"
+	"midhop/internal/rules"
+	"midhop/internal/script"
 )
 
 // Rules for bodies and breakpoints need a message as a whole, so only those

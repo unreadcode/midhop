@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/models.dart';
-import 'package:tapira/engine/timeline.dart';
-import 'package:tapira/ui/timeline_bar.dart';
+import 'package:midhop/engine/models.dart';
+import 'package:midhop/engine/timeline.dart';
+import 'package:midhop/ui/timeline_bar.dart';
 
 import 'fakes.dart';
 

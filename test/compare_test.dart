@@ -2,12 +2,12 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/client.dart';
-import 'package:tapira/engine/models.dart';
-import 'package:tapira/engine/prefs.dart';
-import 'package:tapira/l10n/app_localizations.dart';
-import 'package:tapira/ui/compare.dart';
-import 'package:tapira/ui/palette.dart';
+import 'package:midhop/engine/client.dart';
+import 'package:midhop/engine/models.dart';
+import 'package:midhop/engine/prefs.dart';
+import 'package:midhop/l10n/app_localizations.dart';
+import 'package:midhop/ui/compare.dart';
+import 'package:midhop/ui/palette.dart';
 
 import 'fakes.dart' show tip;
 

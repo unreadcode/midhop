@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"tapira/internal/capture"
-	"tapira/internal/dial"
+	"midhop/internal/capture"
+	"midhop/internal/dial"
 )
 
 const maxCertNames = 100 // some certificates are for thousands of hosts

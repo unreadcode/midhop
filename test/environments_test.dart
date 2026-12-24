@@ -1,13 +1,13 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/environments.dart';
-import 'package:tapira/engine/http_file.dart';
+import 'package:midhop/engine/environments.dart';
+import 'package:midhop/engine/http_file.dart';
 
 void main() {
   late Directory home;
   setUp(() {
-    home = Directory.systemTemp.createTempSync('tapira');
+    home = Directory.systemTemp.createTempSync('midhop');
     Directory('${home.path}/api/deep').createSync(recursive: true);
     Directory('${home.path}/api/.git').createSync();
   });

@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'palette.dart';
 
-const _channel = MethodChannel('tapira/windows');
+const _channel = MethodChannel('midhop/windows');
 
 /// The windows of the app besides the main one. They share its state, as one
 /// Flutter engine draws them all. Where that does not work, [showSheet] opens

@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"tapira/internal/capture"
+	"midhop/internal/capture"
 )
 
 // harIn is what is read of an entry. Tools leave out much, and use -1 for

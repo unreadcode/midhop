@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"tapira/internal/dial"
+	"midhop/internal/dial"
 )
 
 // ownIP returns an address of this machine that is not loopback.

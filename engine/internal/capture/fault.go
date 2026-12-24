@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"tapira/internal/content"
+	"midhop/internal/content"
 )
 
 // GraphQL and JSON-RPC answer with 200 even if they could not do what was

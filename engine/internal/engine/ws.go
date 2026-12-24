@@ -4,7 +4,7 @@ import (
 	"encoding/binary"
 	"io"
 
-	"tapira/internal/capture"
+	"midhop/internal/capture"
 )
 
 // wsTap follows WebSocket frames as bytes pass by. It never alters or delays

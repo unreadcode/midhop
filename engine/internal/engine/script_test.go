@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"tapira/internal/rules"
+	"midhop/internal/rules"
 )
 
 func TestScripts(t *testing.T) {

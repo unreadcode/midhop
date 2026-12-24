@@ -6,21 +6,21 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/upload.dart';
-import 'package:tapira/engine/request_parts.dart';
-import 'package:tapira/engine/client.dart';
-import 'package:tapira/engine/condition.dart';
-import 'package:tapira/engine/http_file.dart';
-import 'package:tapira/engine/launcher.dart';
-import 'package:tapira/engine/models.dart';
-import 'package:tapira/engine/run.dart';
-import 'package:tapira/engine/session.dart';
-import 'package:tapira/engine/stats.dart';
-import 'package:tapira/engine/take.dart';
+import 'package:midhop/engine/upload.dart';
+import 'package:midhop/engine/request_parts.dart';
+import 'package:midhop/engine/client.dart';
+import 'package:midhop/engine/condition.dart';
+import 'package:midhop/engine/http_file.dart';
+import 'package:midhop/engine/launcher.dart';
+import 'package:midhop/engine/models.dart';
+import 'package:midhop/engine/run.dart';
+import 'package:midhop/engine/session.dart';
+import 'package:midhop/engine/stats.dart';
+import 'package:midhop/engine/take.dart';
 
 /// Runs against the real engine; build it first (see CLAUDE.md).
 void main() {
-  final engine = File('bin/tapira');
+  final engine = File('bin/midhop');
 
   Future<void> until(bool Function() ok) async {
     for (var i = 0; i < 500 && !ok(); i++) {
@@ -30,12 +30,12 @@ void main() {
   }
 
   test('a value of one answer is used by the next request', () async {
-    final home = Directory('/tmp').createTempSync('tapira-ui-');
+    final home = Directory('/tmp').createTempSync('midhop-ui-');
     addTearDown(() => home.deleteSync(recursive: true));
     final process = await Process.start(
       engine.absolute.path,
       ['serve', '--listen', '127.0.0.1:0', '--upstream', 'direct'],
-      environment: {'TAPIRA_HOME': home.path},
+      environment: {'MIDHOP_HOME': home.path},
     );
     addTearDown(process.kill);
     await until(() => File('${home.path}/control.sock').existsSync());
@@ -98,17 +98,17 @@ void main() {
     await run.start();
     expect((run.finished, run.failures, run.running), (3, 1, false));
     expect(seen.length, 6);
-  }, skip: engine.existsSync() ? false : 'bin/tapira is not built');
+  }, skip: engine.existsSync() ? false : 'bin/midhop is not built');
 
   test(
     'list, filter, live response, refusal without trust, and a lost engine',
     () async {
-      final home = Directory('/tmp').createTempSync('tapira-ui-');
+      final home = Directory('/tmp').createTempSync('midhop-ui-');
       addTearDown(() => home.deleteSync(recursive: true));
       final process = await Process.start(
         engine.absolute.path,
         ['serve', '--listen', '127.0.0.1:0', '--upstream', 'direct'],
-        environment: {'TAPIRA_HOME': home.path},
+        environment: {'MIDHOP_HOME': home.path},
       );
       addTearDown(process.kill);
       await until(() => File('${home.path}/control.sock').existsSync());
@@ -316,7 +316,7 @@ void main() {
       final (added, first, problem) = await client.import(har);
       expect((added, problem), (1, ''));
       final imported = await client.record(first);
-      expect((imported.app, imported.method, imported.status), ('tapira (out.har)', 'POST', 201));
+      expect((imported.app, imported.method, imported.status), ('midhop (out.har)', 'POST', 201));
       har.writeAsStringSync('nothing ' * (4 << 20)); // refused long before its end
       await expectLater(client.import(har), throwsA(isA<EngineError>()));
       await expectLater(client.import(File('${home.path}/missing.har')), throwsA(isA<FileSystemException>()));
@@ -357,13 +357,13 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 300));
       expect(session.phase, isNot(Phase.stopped));
     },
-    skip: engine.existsSync() ? false : 'bin/tapira is not built',
+    skip: engine.existsSync() ? false : 'bin/midhop is not built',
     timeout: const Timeout(Duration(seconds: 40)),
   );
 }
 
 class _Launcher extends EngineLauncher {
-  _Launcher(String home, String engine) : super(environment: {'TAPIRA_HOME': home, 'TAPIRA_ENGINE': engine});
+  _Launcher(String home, String engine) : super(environment: {'MIDHOP_HOME': home, 'MIDHOP_ENGINE': engine});
 
   /// The processes it started.
   final started = <int>[];

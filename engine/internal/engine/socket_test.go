@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"tapira/internal/capture"
+	"midhop/internal/capture"
 )
 
 // echoSocket answers every message, and shows what a client has to get right.

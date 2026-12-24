@@ -2,12 +2,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/ui/actions.dart';
+import 'package:midhop/ui/actions.dart';
 
 import 'fakes.dart';
 
 void main() {
-  const channel = MethodChannel('tapira/window');
+  const channel = MethodChannel('midhop/window');
 
   testWidgets('a HAR file is opened', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;

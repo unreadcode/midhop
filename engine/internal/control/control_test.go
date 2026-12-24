@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"tapira/internal/capture"
+	"midhop/internal/capture"
 )
 
 func newAPI(t *testing.T) (*capture.Store, *httptest.Server) {

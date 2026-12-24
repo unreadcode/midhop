@@ -6,11 +6,11 @@ import (
 	"sync"
 	"testing"
 
-	"tapira/internal/ca"
-	"tapira/internal/capture"
-	"tapira/internal/dial"
-	"tapira/internal/engine"
-	"tapira/internal/sysproxy"
+	"midhop/internal/ca"
+	"midhop/internal/capture"
+	"midhop/internal/dial"
+	"midhop/internal/engine"
+	"midhop/internal/sysproxy"
 )
 
 type fakeSystem struct {

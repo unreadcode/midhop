@@ -19,9 +19,9 @@ import (
 	"strings"
 	"time"
 
-	"tapira/internal/dial"
-	"tapira/internal/engine"
-	"tapira/internal/home"
+	"midhop/internal/dial"
+	"midhop/internal/engine"
+	"midhop/internal/home"
 )
 
 // Entry is one proxy setting, for example "web proxy of Wi-Fi".

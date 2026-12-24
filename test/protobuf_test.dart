@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/protobuf.dart';
+import 'package:midhop/engine/protobuf.dart';
 
 Uint8List hex(String s) =>
     Uint8List.fromList([for (var i = 0; i < s.length; i += 2) int.parse(s.substring(i, i + 2), radix: 16)]);

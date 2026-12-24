@@ -5,7 +5,7 @@ package main
 import (
 	"errors"
 
-	"tapira/internal/ca"
+	"midhop/internal/ca"
 )
 
 func trust(c *ca.CA) error {

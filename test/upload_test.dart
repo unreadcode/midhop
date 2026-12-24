@@ -3,11 +3,11 @@ import 'dart:io';
 import 'package:flutter/material.dart' show FilledButton, TextField;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/http_file.dart';
-import 'package:tapira/engine/request_parts.dart';
-import 'package:tapira/engine/upload.dart';
-import 'package:tapira/ui/compose.dart';
-import 'package:tapira/ui/drafts.dart';
+import 'package:midhop/engine/http_file.dart';
+import 'package:midhop/engine/request_parts.dart';
+import 'package:midhop/engine/upload.dart';
+import 'package:midhop/ui/compose.dart';
+import 'package:midhop/ui/drafts.dart';
 
 import 'fakes.dart';
 
@@ -63,7 +63,7 @@ void main() {
   });
 
   test('files next to a .http file', () async {
-    final dir = Directory.systemTemp.createTempSync('tapira');
+    final dir = Directory.systemTemp.createTempSync('midhop');
     addTearDown(() => dir.deleteSync(recursive: true));
     final path = '${dir.path}/a.http', here = dir.absolute.path;
     File(path).writeAsStringSync(
@@ -81,7 +81,7 @@ void main() {
 
   group('page', () {
     late Directory home;
-    setUp(() => home = Directory.systemTemp.createTempSync('tapira'));
+    setUp(() => home = Directory.systemTemp.createTempSync('midhop'));
     tearDown(() => home.deleteSync(recursive: true));
     Finder hinted(String hint) => find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == hint);
     Finder own(String text) => find.descendant(of: find.byType(ComposePage), matching: find.text(text));

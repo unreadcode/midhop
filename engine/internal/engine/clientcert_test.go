@@ -19,8 +19,8 @@ import (
 	"testing"
 	"time"
 
-	"tapira/internal/capture"
-	"tapira/internal/rules"
+	"midhop/internal/capture"
+	"midhop/internal/rules"
 )
 
 // identity writes a certificate and its key to files.

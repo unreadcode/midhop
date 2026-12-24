@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"tapira/internal/dial"
-	"tapira/internal/rules"
+	"midhop/internal/dial"
+	"midhop/internal/rules"
 )
 
 // Reverse is a port of this machine that stands for a server: what is sent to
@@ -79,7 +79,7 @@ func (e *Engine) applyReverse() map[Reverse]error {
 			err = fmt.Errorf("reverse proxy: port %d is there twice", c.Port)
 		}
 		if err == nil && strconv.Itoa(c.Port) == port(e.Addr()) {
-			err = fmt.Errorf("reverse proxy: port %d is the one of Tapira itself", c.Port)
+			err = fmt.Errorf("reverse proxy: port %d is the one of Midhop itself", c.Port)
 		}
 		if err != nil {
 			failed[r] = err
@@ -94,7 +94,7 @@ func (e *Engine) applyReverse() map[Reverse]error {
 	for _, r := range good {
 		u, _ := url.Parse(r.To)
 		if n, _ := strconv.Atoi(port(withPort(u))); dial.IsLoopback(u.Hostname()) && ports[n] {
-			failed[r] = fmt.Errorf("reverse proxy: %s leads back to Tapira", r.To)
+			failed[r] = fmt.Errorf("reverse proxy: %s leads back to Midhop", r.To)
 			continue
 		}
 		kept = append(kept, r)

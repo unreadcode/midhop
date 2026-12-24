@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"tapira/internal/capture"
+	"midhop/internal/capture"
 )
 
 func TestReplayFiles(t *testing.T) {

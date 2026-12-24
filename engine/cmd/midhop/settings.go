@@ -12,9 +12,9 @@ import (
 	"strings"
 	"sync"
 
-	"tapira/internal/control"
-	"tapira/internal/engine"
-	"tapira/internal/home"
+	"midhop/internal/control"
+	"midhop/internal/engine"
+	"midhop/internal/home"
 )
 
 // settings keeps what the user chose in the app. "serve" uses it wherever no

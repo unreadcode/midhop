@@ -27,7 +27,7 @@ type Device struct {
 const maxDevices = 32
 
 // CertPath is where other devices download the root certificate.
-const CertPath = "/tapira.crt"
+const CertPath = "/midhop.crt"
 
 // Devices returns those that came in since the address was shared, the latest
 // first.

@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"tapira/internal/home"
+	"midhop/internal/home"
 )
 
 // Keep leaves the session to the next engine, without the records up to after,

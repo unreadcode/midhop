@@ -1,8 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tapira/engine/code_layout.dart';
-import 'package:tapira/engine/format.dart';
+import 'package:midhop/engine/code_layout.dart';
+import 'package:midhop/engine/format.dart';
 
 String? lay(String text, Syntax syntax) => layOut(text, syntax)?.text;
 
