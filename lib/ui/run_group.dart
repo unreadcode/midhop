@@ -9,6 +9,7 @@ import '../engine/format.dart';
 import '../engine/run.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
+import 'checks.dart';
 import 'detail.dart';
 import 'environments.dart';
 import 'favorites.dart';
@@ -62,6 +63,7 @@ class _RunSheetState extends State<RunSheet> {
     if (i.detail?.error case final e? when e.isNotEmpty) e,
     if (i.detail?.fault case final f?) [f.kind, for (final e in f.errors) e.message].join('\n'),
     if (i.detail?.grpc case (final code, final text) when code > 0) 'gRPC ${grpcName(code)}\n$text'.trim(),
+    for (final c in i.broken) checkedText(t, c),
     if (i.missing.isNotEmpty) t.valuesMissing([for (final m in i.missing) '${m.name} (${m.path})'].join(', ')),
   ].join('\n');
 
@@ -123,11 +125,17 @@ class _RunSheetState extends State<RunSheet> {
               else if (i.state != RunState.waiting) ...[
                 if (d != null && d.done) Text(formatTime(d.duration), style: Type.small.copyWith(color: faint)),
                 const SizedBox(width: 8),
+                if (i.broken.isNotEmpty || i.missing.isNotEmpty) ...[
+                  Icon(CupertinoIcons.exclamationmark_circle, size: 14, color: on ? p.onSelection : p.danger),
+                  const SizedBox(width: 6),
+                ],
                 if (d != null && d.status > 0)
                   Text(
                     '${d.status}',
                     style: Type.strong.copyWith(
-                      color: on ? p.onSelection : signalColor(p, status: d.status, failed: failed && d.status < 400),
+                      color: on
+                          ? p.onSelection
+                          : signalColor(p, status: failed ? d.status : 200, failed: failed && d.status < 400),
                     ),
                   )
                 else
@@ -214,7 +222,10 @@ class _RunSheetState extends State<RunSheet> {
                   if (about.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
-                      child: SelectableText(about, style: Type.small.copyWith(color: p.danger)),
+                      child: SelectableText(
+                        about,
+                        style: Type.small.copyWith(color: shown?.state == RunState.passed ? p.faint : p.danger),
+                      ),
                     ),
                   Expanded(
                     child: shown?.id == null || widget.session.client == null

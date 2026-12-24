@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show listEquals;
 
+import 'check.dart';
 import 'http_file.dart';
 import 'request_parts.dart';
 import 'take.dart';
@@ -15,6 +16,7 @@ class Written {
     this.kind = '',
     this.http1 = false,
     this.takes = const [],
+    this.checks = const [],
     this.query = const [],
     this.fields = const [],
     this.form = const [],
@@ -30,6 +32,7 @@ class Written {
   final String kind;
   final bool http1;
   final List<Take> takes;
+  final List<Check> checks;
 
   /// The rows of the tables, if some are turned off.
   final List<Pair> query, fields, form;
@@ -54,6 +57,7 @@ class Written {
       bodyKept == o.bodyKept &&
       literal == o.literal &&
       listEquals(takes, o.takes) &&
+      listEquals(checks, o.checks) &&
       _rows(query) == _rows(o.query) &&
       _rows(fields) == _rows(o.fields) &&
       _rows(form) == _rows(o.form);
@@ -77,6 +81,17 @@ class Written {
     for (final t in j as List? ?? const []) Take((t as List)[0] as String, t[1] as String),
   ];
 
+  static List<List<String>> _checks(List<Check> checks) => [
+    for (final c in checks) [c.of.name, c.at, c.how.name, c.value],
+  ];
+
+  static List<Check> _readChecks(Object? j) => [
+    for (final c in j as List? ?? const [])
+      if (c case [final String of, final String at, final String how, final String value])
+        if ((CheckOf.values.asNameMap()[of], CheckHow.values.asNameMap()[how]) case (final of?, final how?))
+          Check(of, at, how, value),
+  ];
+
   Map<String, Object> toJson() => {
     'name': name,
     'method': method,
@@ -86,6 +101,7 @@ class Written {
     'kind': kind,
     'http1': http1,
     'takes': _takes(takes),
+    'checks': _checks(checks),
     'query': _pairs(query),
     'fields': _pairs(fields),
     'form': _pairs(form),
@@ -103,6 +119,7 @@ class Written {
     kind: j['kind'] as String? ?? '',
     http1: j['http1'] as bool? ?? false,
     takes: _readTakes(j['takes']),
+    checks: _readChecks(j['checks']),
     query: _readPairs(j['query']),
     fields: _readPairs(j['fields']),
     form: _readPairs(j['form']),
@@ -120,6 +137,7 @@ Map<String, Object> savedToJson(Saved r) => {
   'body': r.body,
   'http1': r.http1,
   'takes': Written._takes(r.takes),
+  'checks': Written._checks(r.checks),
 };
 
 Saved savedFromJson(Map<String, dynamic> j) => Saved(
@@ -130,5 +148,6 @@ Saved savedFromJson(Map<String, dynamic> j) => Saved(
   body: j['body'] as String,
   http1: j['http1'] as bool,
   takes: Written._readTakes(j['takes']),
+  checks: Written._readChecks(j['checks']),
   files: true,
 );

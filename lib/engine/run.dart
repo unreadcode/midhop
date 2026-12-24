@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'check.dart';
 import 'cookies.dart';
 import 'http_file.dart';
+import 'json_path.dart';
 import 'models.dart';
 import 'request_parts.dart';
 import 'session.dart';
@@ -41,10 +43,14 @@ class RunItem {
   /// What should have been in the answer.
   List<Take> missing = const [];
 
+  /// The checks that do not hold, with what was there instead.
+  List<Checked> broken = const [];
+
   void _clear() {
     state = RunState.waiting;
     id = detail = problem = null;
     missing = const [];
+    broken = const [];
   }
 }
 
@@ -152,11 +158,17 @@ class GroupRun extends ChangeNotifier {
         i.missing.isEmpty &&
         d != null &&
         d.error.isEmpty &&
-        d.fault == null &&
-        (d.grpc?.$1 ?? 0) == 0 &&
         d.status > 0 &&
-        d.status < 400;
+        i.broken.isEmpty &&
+        // An error may be what is asked for, but only a check of it says so.
+        (d.status < 400 ? (d.grpc?.$1 ?? 0) == 0 : i.request.checks.any((c) => c.of == CheckOf.status)) &&
+        (d.fault == null || i.request.checks.any(_ofErrors));
   }
+
+  /// Whether a check is about the errors of GraphQL or JSON-RPC.
+  static bool _ofErrors(Check c) =>
+      c.of == CheckOf.json &&
+      const {'errors', 'error'}.contains(JsonPath.parse(c.at)?.steps?.whereType<String>().firstOrNull);
 
   Future<void> _send(RunItem item, String environment) async {
     final client = _session.client, r = item.request;
@@ -189,6 +201,12 @@ class GroupRun extends ChangeNotifier {
     } finally {
       // The answer may still come when nobody waits for it any more.
       if (!taken) unawaited(cookies.follow(_session, client, id, ready.url, environment));
+    }
+    if (item.detail!.done && r.checks.isNotEmpty) {
+      item.broken = [
+        for (final c in await checkAnswer(client, item.detail!, r.checks))
+          if (!c.held) c,
+      ];
     }
     if (item.detail!.done && r.takes.isNotEmpty) {
       item.missing = await takeAll(client, id, r.takes, source: path, environment: environment);

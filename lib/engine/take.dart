@@ -23,29 +23,31 @@ class Take {
   int get hashCode => Object.hash(name, path);
 
   /// The way that the JetBrains editors write it.
-  String get script {
-    final at = [
-      for (final step in _steps!)
-        step is int
-            ? '[$step]'
-            : _identifier.hasMatch('$step')
-            ? '.$step'
-            : '[${_quoted('$step')}]',
-    ].join();
-    return 'client.global.set(${_quoted(name)}, response.body$at);';
-  }
-
-  // The end of a script must not be in it.
-  static String _quoted(String text) => jsonEncode(text).replaceAll('%}', r'\u0025}');
-
-  static final _identifier = RegExp(r'^[A-Za-z_$][\w$]*$');
+  String get script => 'client.global.set(${quoteJs(name)}, response.body${accessTo(_steps!)});';
 }
 
-const _string = r'''("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')''';
-final _set = RegExp('^client\\s*\\.\\s*global\\s*\\.\\s*set\\s*\\(\\s*$_string\\s*,\\s*response\\.body(.*?)\\s*\\)\$');
-final _access = RegExp('\\.([A-Za-z_\$][\\w\$]*)|\\[\\s*(?:(\\d+)|$_string)\\s*\\]');
+/// A string for a script, without what would end that or a line of it.
+String quoteJs(String text) =>
+    jsonEncode(text).replaceAll('%}', r'\u0025}').replaceAll('\u2028', r'\u2028').replaceAll('\u2029', r'\u2029');
 
-String? _unquote(String text) {
+final _identifier = RegExp(r'^[A-Za-z_$][\w$]*$');
+
+/// How a script gets from a value to the one that [steps] lead to.
+String accessTo(List<Object> steps) => [
+  for (final step in steps)
+    step is int
+        ? '[$step]'
+        : _identifier.hasMatch('$step')
+        ? '.$step'
+        : '[${quoteJs('$step')}]',
+].join();
+
+/// A string in a script, as one group.
+const jsString = r'''("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')''';
+final _set = RegExp('^client\\s*\\.\\s*global\\s*\\.\\s*set\\s*\\(\\s*$jsString\\s*,\\s*response\\.body(.*?)\\s*\\)\$');
+final _access = RegExp('\\.([A-Za-z_\$][\\w\$]*)|\\[\\s*(?:(\\d+)|$jsString)\\s*\\]');
+
+String? unquoteJs(String text) {
   final inner = text.substring(1, text.length - 1);
   try {
     return jsonDecode(text[0] == '"' ? text : '"${inner.replaceAll(r"\'", "'").replaceAll('"', r'\"')}"') as String;
@@ -57,34 +59,43 @@ String? _unquote(String text) {
 Take? _read(String statement) {
   final m = _set.firstMatch(statement);
   if (m == null) return null;
-  final name = _unquote(m[1]!), rest = m[2]!, steps = <Object>[];
-  for (var at = 0; at < rest.length;) {
-    final step = _access.matchAsPrefix(rest, at);
-    if (step == null) return null;
-    final value = step[1] ?? (step[2] == null ? _unquote(step[3]!) : int.tryParse(step[2]!));
-    if (value == null) return null;
-    steps.add(value);
-    at = step.end;
-  }
-  if (name == null) return null;
+  final name = unquoteJs(m[1]!), steps = stepsIn(m[2]!);
+  if (name == null || steps == null) return null;
   final take = Take(name, pathOf(steps));
   return take.valid ? take : null;
 }
 
-/// A statement behind one of these does not always run.
-final _condition = RegExp(r'^(\}\s*)?(else\s+)?(if|for|while|with)\b.*\)$|\b(else|do)$', dotAll: true);
+/// The opposite of [accessTo], or null if there is anything else in it.
+List<Object>? stepsIn(String rest) {
+  final steps = <Object>[];
+  for (var at = 0; at < rest.length;) {
+    final step = _access.matchAsPrefix(rest, at);
+    if (step == null) return null;
+    final value = step[1] ?? (step[2] == null ? unquoteJs(step[3]!) : int.tryParse(step[2]!));
+    if (value == null) return null;
+    steps.add(value);
+    at = step.end;
+  }
+  return steps;
+}
 
-/// What a script takes from the answer, and where it says so. Scripts are not
-/// run: only plain statements of this one kind count, and none that is within
-/// a function or behind a condition.
-List<(Take, int, int)> takesIn(String script) {
-  final out = <(Take, int, int)>[];
+/// A statement behind one of these does not always run, or is part of it.
+final _condition = RegExp(r'^(\}\s*)?(else\s+)?(if|for|while|with)\b.*\)$|\b(else|do)$|[=&|?:,]$', dotAll: true);
+
+/// What a script takes from the answer, and where it says so.
+List<(Take, int, int)> takesIn(String script) => statementsIn(script, _read);
+
+/// The statements of a script that [read] knows, and where they are. Scripts
+/// are not run: only plain statements count, and none that is within a function
+/// or behind a condition.
+List<(T, int, int)> statementsIn<T extends Object>(String script, T? Function(String statement) read) {
+  final out = <(T, int, int)>[];
   var from = -1, depth = 0, before = '';
   void end(int to, {required bool closed}) {
     if (from < 0) return;
     final text = script.substring(from, to).trimRight();
     if (!_condition.hasMatch(before)) {
-      if (_read(text) case final take?) out.add((take, from, closed ? to + 1 : from + text.length));
+      if (read(text) case final found?) out.add((found, from, closed ? to + 1 : from + text.length));
     }
     before = closed ? '' : text;
     from = -1;
