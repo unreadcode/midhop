@@ -112,6 +112,7 @@ func (e *Engine) Handler() http.Handler {
 	m.HandleFunc("GET /records", e.records)
 	m.HandleFunc("GET /records/{id}", e.record)
 	m.HandleFunc("GET /groups", e.groups)
+	m.HandleFunc("GET /stats", e.stats)
 	m.HandleFunc("GET /records/{id}/request", func(w http.ResponseWriter, r *http.Request) { e.body(w, r, false) })
 	m.HandleFunc("GET /records/{id}/response", func(w http.ResponseWriter, r *http.Request) { e.body(w, r, true) })
 	m.HandleFunc("GET /records/{id}/messages", e.messages)

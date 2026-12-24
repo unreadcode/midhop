@@ -305,6 +305,20 @@
   "markedOnes": "Marked",
   "compare": "Compare",
   "compareHelp": "Choose two requests to compare them",
+  "statistics": "Statistics",
+  "statsTotal": "Total",
+  "statsMedian": "Median",
+  "statsTime": "Total time",
+  "statsP95Help": "95% of the requests took no longer.",
+  "statsTimesHelp": "Without WebSockets, event streams, tunnels and open requests",
+  "statsRest": "{count, plural, =1{1 more with fewer requests is} other{{count} more with fewer requests are}} not listed",
+  "@statsRest": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "noDifference": "No difference",
   "sameLines": "{count} equal lines",
   "@sameLines": {
