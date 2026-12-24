@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'code_layout.dart';
 import 'graphql.dart';
+import 'json_table.dart';
 
 String formatSize(int bytes) {
   if (bytes < 1000) return '$bytes B';
@@ -419,6 +420,10 @@ class TextBody {
   /// The colours of [pretty], unless it is JSON.
   CodeText? code;
   Lines? pretty, query;
+
+  /// The list of objects in it, if it is JSON that has one to show. Whoever reads
+  /// a long body aside should ask for it there.
+  late final JsonTable? table = code == null && pretty != null ? JsonTable.read(pretty!.text) : null;
 
   /// Line [i] of [pretty] in coloured parts.
   List<(CodePart?, String)> parts(int i) => switch (code) {

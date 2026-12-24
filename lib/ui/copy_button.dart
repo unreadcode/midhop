@@ -11,7 +11,7 @@ import 'palette.dart';
 class CopyButton extends StatefulWidget {
   const CopyButton(this.text, {super.key, this.tooltip, this.icon = CupertinoIcons.doc_on_doc, this.size = 15});
 
-  final String Function() text;
+  final FutureOr<String> Function() text;
   final String? tooltip;
   final IconData icon;
   final double size;
@@ -24,7 +24,7 @@ class _CopyButtonState extends State<CopyButton> {
   bool _copied = false;
 
   Future<void> _copy() async {
-    await Clipboard.setData(ClipboardData(text: widget.text()));
+    await Clipboard.setData(ClipboardData(text: await widget.text()));
     if (!mounted) return;
     setState(() => _copied = true);
     await Future<void>.delayed(const Duration(seconds: 1));
