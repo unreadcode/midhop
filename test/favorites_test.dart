@@ -8,8 +8,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tapira/engine/environments.dart';
+import 'package:tapira/engine/http_file.dart';
 import 'package:tapira/ui/draft_pages.dart';
+import 'package:tapira/ui/drafts.dart';
 import 'package:tapira/ui/library_pane.dart';
+import 'package:tapira/ui/panel.dart';
 
 import 'fakes.dart';
 
@@ -393,6 +396,70 @@ void main() {
     expect(s.fake.sent, hasLength(1));
     final kept = Environments.near(own().path);
     expect((kept.values('dev')['who'], kept.values('live')['who']), ('Ada', null));
+    s.prefs.saveNow();
+  });
+
+  testWidgets('of two requests with one name, the one that is open is changed', (tester) async {
+    own().writeAsStringSync('### Me\nGET https://a.test/me\nX-As: ada\n\n### Me\nGET https://a.test/me\nX-As: bob\n');
+    final s = await open(tester);
+    await press(tester, LogicalKeyboardKey.keyB);
+    await tester.tap(find.text('Me').first);
+    await settle(tester);
+    await tester.tap(find.text('Checks'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add a check'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await settle(tester);
+    final d = Drafts.of(s).current!;
+    expect((d.saved!.headers, d.changed), ('X-As: ada', false));
+    expect([for (final r in HttpFile.parse(own().readAsStringSync()).requests) r.checks.length], [1, 0]);
+    s.prefs.saveNow();
+  });
+
+  testWidgets('a WebSocket stays one when a variable stands for its server', (tester) async {
+    final env = File('${home.path}/http-client.env.json')
+      ..writeAsStringSync(r'{"$shared": {"baseUrl": "wss://a.test"}}');
+    own().writeAsStringSync('### Live\nWEBSOCKET {{baseUrl}}/live\n');
+    final s = await open(tester);
+    await press(tester, LogicalKeyboardKey.keyB);
+    await tester.tap(find.text('Live'));
+    await settle(tester);
+    final d = Drafts.of(s).current!;
+    expect((d.method, d.changed), ('WS', false));
+    await tester.enterText(hinted('https://'), '{{baseUrl}}/live2');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await settle(tester);
+    expect(own().readAsStringSync(), contains('WEBSOCKET {{baseUrl}}/live2'));
+    // What the variable stands for decides in the end.
+    env.writeAsStringSync(r'{"$shared": {"baseUrl": "https://a.test"}}');
+    await tester.tap(find.widgetWithText(FilledButton, 'Connect'));
+    await settle(tester);
+    expect((s.fake.sent.last['method'], s.fake.sent.last['url']), ('GET', 'https://a.test/live2'));
+    s.prefs.saveNow();
+  });
+
+  testWidgets('both halves of the page have room at the smallest window', (tester) async {
+    own().writeAsStringSync('### Mine\nGET https://a.test/x\n');
+    // The letters of the font for tests are as wide as these.
+    final s = await open(tester, locale: const Locale('zh'), size: const Size(960, 480));
+    s.fake.text = '{"code":0,"data":{"items":[{"name":"Ada","n":1},{"name":"Bob","n":2}]}}';
+    await press(tester, LogicalKeyboardKey.keyB);
+    await tester.tap(find.text('Mine'));
+    await settle(tester);
+    await tester.tap(find.widgetWithText(FilledButton, '发送'));
+    await settle(tester);
+    await tester.tap(find.text('表格'));
+    await settle(tester);
+    await tester.tap(find.text('头信息').first);
+    await tester.pumpAndSettle();
+    final divider = find.byWidgetPredicate((w) => w is Gutter && w.axis == Axis.vertical).last;
+    for (final by in [600.0, -900.0]) {
+      await tester.drag(divider, Offset(0, by));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: '$by');
+    }
     s.prefs.saveNow();
   });
 

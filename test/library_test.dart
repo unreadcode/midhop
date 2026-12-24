@@ -14,6 +14,31 @@ void main() {
   tearDown(() => home.deleteSync(recursive: true));
   List<String> names() => [for (final g in lib.groups) Library.nameOf(g.path)];
 
+  test('a request takes along all that was written for it', () async {
+    final own = File('${home.path}/favorites.http')
+      ..writeAsStringSync(
+        '@host = https://a.test\n\n### one\nGET https://a.test/1\n\n'
+        '### two\n// why it is here\n# @name second\n@late = 7\n< {% request.variables.set("a", "b") %}\n'
+        'GET https://a.test/2 HTTP/2\n# X-Debug: 1\nAccept: */*\n\n> {% client.test("mine", function() {}) %}\n\n'
+        '### three\nGET https://a.test/3\n',
+      );
+    await lib.load();
+    final to = await lib.addGroup('Mine', '### first\r\nGET https://a.test/0\r\n');
+    final from = lib.at(own.path);
+    await lib.move(from, from.file.requests[1], to);
+    expect(
+      own.readAsStringSync(),
+      '@host = https://a.test\n\n### one\nGET https://a.test/1\n\n###\n@late = 7\n\n### three\nGET https://a.test/3\n',
+    );
+    expect(
+      File(to).readAsStringSync().replaceAll('\r\n', '\n').trimRight(),
+      '### first\nGET https://a.test/0\n\n'
+      '### two\n// why it is here\n# @name second\n< {% request.variables.set("a", "b") %}\n'
+      'GET https://a.test/2 HTTP/2\n# X-Debug: 1\nAccept: */*\n\n> {% client.test("mine", function() {}) %}',
+    );
+    expect(File(to).readAsStringSync().replaceAll('\r\n', ''), isNot(contains('\n')));
+  });
+
   test('groups are files next to the one for the rest', () async {
     await lib.load();
     expect(names(), ['shop']);

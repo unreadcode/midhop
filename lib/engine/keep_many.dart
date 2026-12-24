@@ -182,11 +182,12 @@ class KeepMany extends ChangeNotifier {
     r.body,
   ].join('\n');
 
-  /// The server that all chosen ones share, or null.
+  /// The server that all chosen ones share, or null. That of a WebSocket would
+  /// be of no use for requests.
   String? get _server {
     String? server;
     for (final i in chosen) {
-      final own = RegExp(r'^[a-z]+://[^/?#\s]+', caseSensitive: false).stringMatch(i.request!.url);
+      final own = RegExp(r'^https?://[^/?#\s]+', caseSensitive: false).stringMatch(i.request!.url);
       if (own == null || server != null && own != server) return null;
       server = own;
     }
@@ -212,6 +213,10 @@ class KeepMany extends ChangeNotifier {
   _Base? _baseIn(String? path, String server) {
     final all = Environments.near(path ?? _library.own);
     if (all.bad.isNotEmpty) return null;
+    // The value of an environment wins over all others. If some have one, one of
+    // them has to be for this server.
+    final chosen = {for (final name in all.names) ?all.values(name)[variable]};
+    if (chosen.isNotEmpty && !chosen.contains(server)) return null;
     final shared = all.values(Environments.shared)[variable];
     final now = path == null ? shared : HttpSource.read(path, mayMiss: true).file.variables[variable] ?? shared;
     if (now == server) return _Base.there;

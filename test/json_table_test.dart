@@ -248,6 +248,14 @@ void main() {
       return [for (final e in found) (e.widget as Text).data!];
     }
 
+    testWidgets('the menu opens at the pointer', (tester) async {
+      await show(tester, '[{"name":"Ada","n":1},{"name":"Bob","n":2}]');
+      final at = tester.getTopLeft(find.text('Bob')) + const Offset(10, 8);
+      await tester.tapAt(at, buttons: kSecondaryButton, kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.byType(MenuItemButton).first).dy, inInclusiveRange(at.dy, at.dy + 10));
+    });
+
     testWidgets('is offered only for a list of objects', (tester) async {
       for (final json in ['{"a":1}', '[1,2]', '[]', 'text', '{"a":[{"x":1}],"b":[{"x":1}]}']) {
         await tester.pumpWidget(const SizedBox());

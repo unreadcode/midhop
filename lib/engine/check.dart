@@ -165,7 +165,7 @@ class Checked {
 
 /// A text of a server to show in a line: short, and without what could make it
 /// look like something else.
-String _shown(String text) {
+String inLine(String text) {
   const most = 200;
   final runes = text.substring(0, min(text.length, 2 * most + 2)).runes;
   final start = String.fromCharCodes(
@@ -206,7 +206,7 @@ Checked _compare(Check check, String found, {bool number = false}) {
                 _ => false,
               },
   };
-  return Checked(check, held: held, found: _shown(found));
+  return Checked(check, held: held, found: inLine(found));
 }
 
 /// Compares the answer [d], which has to be complete, with what it should be.
@@ -267,8 +267,8 @@ Checked _inJson(Check check, Lines json) {
   if (value == null) return Checked(check, held: false, lack: Lack.missing);
   if (value.startsWith(RegExp(r'[{\[]'))) {
     return check.how == CheckHow.exists
-        ? Checked(check, held: true, found: _shown(value))
-        : Checked(check, held: false, found: _shown(value), lack: Lack.notSimple);
+        ? Checked(check, held: true, found: inLine(value))
+        : Checked(check, held: false, found: inLine(value), lack: Lack.notSimple);
   }
   return _compare(check, plainValue(value), number: !value.startsWith('"'));
 }

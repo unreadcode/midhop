@@ -4,21 +4,21 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../engine/cookies.dart';
+import '../engine/environments.dart';
 import '../engine/format.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
 import 'environments.dart';
+import 'favorites.dart';
 import 'palette.dart';
 import 'sheet.dart';
 import 'windows.dart';
 
-/// Opens the cookies that requests from here carry in the environment in use,
-/// which is one of [environments] or none.
+/// Opens the cookies that requests from here carry in the environment in use.
 class ShowCookies extends StatelessWidget {
-  const ShowCookies({super.key, required this.session, required this.environments});
+  const ShowCookies({super.key, required this.session});
 
   final EngineSession session;
-  final Set<String> environments;
 
   @override
   Widget build(BuildContext context) => IconButton(
@@ -28,17 +28,16 @@ class ShowCookies extends StatelessWidget {
       showSheet<void>(
         context,
         kind: 'cookies',
-        builder: (_) => CookieSheet(session: session, environments: environments),
+        builder: (_) => CookieSheet(session: session),
       ),
     ),
   );
 }
 
 class CookieSheet extends StatelessWidget {
-  const CookieSheet({super.key, required this.session, required this.environments});
+  const CookieSheet({super.key, required this.session});
 
   final EngineSession session;
-  final Set<String> environments;
 
   static String _host(Cookie c) => c.subdomains ? '*.${c.host}' : c.host;
 
@@ -46,7 +45,7 @@ class CookieSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final cookies = Cookies.of(session), environment = session.prefs.environment;
     return ListenableBuilder(
-      listenable: Listenable.merge([cookies, environment]),
+      listenable: Listenable.merge([cookies, environment, Environments.saved, libraryOf(session)]),
       builder: (context, _) {
         final t = AppLocalizations.of(context), p = Palette.of(context), now = environment.value;
         final hosts = <String, List<Cookie>>{};
@@ -66,7 +65,7 @@ class CookieSheet extends StatelessWidget {
           title: t.cookies,
           width: 680,
           height: 460,
-          leading: EnvironmentChoice(session: session, names: environments),
+          leading: EnvironmentChoice(session: session, names: environmentNames(session)),
           actions: [
             TextButton(onPressed: rows.isEmpty ? null : () => cookies.clear(now), child: Text(t.clearConditions)),
           ],

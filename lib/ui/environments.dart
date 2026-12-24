@@ -13,6 +13,13 @@ import 'palette.dart';
 import 'sheet.dart';
 import 'windows.dart';
 
+/// The names of the environments that the kept requests have now, except those
+/// in the files of [but].
+Set<String> environmentNames(EngineSession session, {Environments? but}) => {
+  for (final s in libraryOf(session).all)
+    if (Environments.near(s.path) case final e when e.path != but?.path) ...e.names,
+};
+
 /// Opens the environments for the requests in the file [path].
 Future<void> showEnvironments(BuildContext context, EngineSession session, String path) {
   final environments = Environments.near(path);
@@ -188,8 +195,15 @@ class _EditorState extends State<_Editor> {
       if (problem == null) rethrow;
       return setState(() => _error = problem);
     }
+    // Another file may have environments of the same name, whose cookies stay.
+    final others = environmentNames(widget.session, but: widget.environments);
     Cookies.of(widget.session).renamed({
-      for (final name in widget.environments.names) name: _all.where((e) => e.was == name).firstOrNull?.now.name,
+      for (final name in widget.environments.names)
+        if (!others.contains(name))
+          name: switch (_all.where((e) => e.was == name).firstOrNull?.now.name) {
+            final now? when !others.contains(now) => now,
+            _ => null,
+          },
     });
     final now = prefs.environment.value;
     final next = _first && now.isEmpty

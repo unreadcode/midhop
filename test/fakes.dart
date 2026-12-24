@@ -89,7 +89,8 @@ class FakeClient extends EngineClient {
   String moreAsked = '', moreAnswered = '';
   Settings settingsNow = Settings(upstream: 'auto', passthrough: ['bank.example.com']);
 
-  static const _json = '{"user":{"name":"Ada","tags":["admin","beta"],"active":true},"count":42}';
+  /// What every answer says.
+  String text = '{"user":{"name":"Ada","tags":["admin","beta"],"active":true},"count":42}';
 
   @override
   Future<Detail> record(int id) async {
@@ -172,7 +173,7 @@ class FakeClient extends EngineClient {
         },
       'rules': id == 1 ? ['Test header'] : null,
       'req': {'size': id == 2 ? 27 : 0, 'stored': id == 2 ? 27 : 0},
-      'resp': {'size': _json.length, 'stored': _json.length},
+      'resp': {'size': text.length, 'stored': text.length},
     });
   }
 
@@ -181,7 +182,7 @@ class FakeClient extends EngineClient {
       ? throw EngineError(410, 'this body was removed')
       : id == grpcId
       ? BodyData(Uint8List.fromList([0, 0, 0, 0, 6, 8, 1, 0x12, 2, 104, 105]), '')
-      : BodyData(utf8.encode(response ? _json : (id == 2 ? 'name=Ada+L&city=Z%C3%BCrich&x' : '')), '');
+      : BodyData(utf8.encode(response ? text : (id == 2 ? 'name=Ada+L&city=Z%C3%BCrich&x' : '')), '');
 
   /// Messages in place of the usual ones.
   List<Message>? talk;

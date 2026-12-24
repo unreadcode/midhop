@@ -120,6 +120,33 @@ void main() {
     }, timeout: const Timeout(Duration(minutes: 2)));
   }
 
+  for (final language in Language.values) {
+    test('${language.title} makes up no type for a body', () async {
+      final (suffix, command, probe) = _run[language]!;
+      if (!await _here(probe)) return markTestSkipped('${probe.first} is not installed');
+      final dir = Directory.systemTemp.createTempSync('tapira-code');
+      final got = <(String?, String)>[];
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((r) async {
+        got.add((r.headers.value('content-type'), await utf8.decodeStream(r)));
+        await r.response.close();
+      });
+      final file = File('${dir.path}/request.$suffix')
+        ..writeAsStringSync(
+          toCode(language, method: 'POST', url: 'http://127.0.0.1:${server.port}/', headers: [], body: '{"é": 1}'),
+        );
+      final out = await Process.run(
+        command.first,
+        [...command.skip(1), file.path],
+        environment: {'NO_PROXY': '*', 'no_proxy': '*'},
+      );
+      await server.close(force: true);
+      dir.deleteSync(recursive: true);
+      expect(got.single.$1 ?? '', isEmpty, reason: '${out.stderr}');
+      expect(got.single.$2, '{"é": 1}');
+    }, timeout: const Timeout(Duration(minutes: 2)));
+  }
+
   test('Go code is formatted', () async {
     if (!await _here(['gofmt', '-h']) && !await _here(['go', 'version'])) return markTestSkipped('no Go');
     for (final c in cases) {

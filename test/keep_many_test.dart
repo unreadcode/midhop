@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tapira/engine/check.dart';
 import 'package:tapira/engine/client.dart';
 import 'package:tapira/engine/environments.dart';
 import 'package:tapira/engine/http_file.dart';
@@ -219,6 +220,50 @@ void main() {
 
       final theirs = File('${home.path}/shop/shop.http')..createSync(recursive: true);
       expect(later.serverFor(theirs.path), isNull);
+    });
+
+    test('a variable that environments have is not taken for another server', () async {
+      Environments.near(s.favorites).put('dev', {'baseUrl': 'https://api.dev.test'});
+      s.many.put(1, url: 'https://payments.test/1', header: 'authorization: Bearer secret\r\n');
+      final all = await load([1]);
+      expect((all.serverFor(null), all.serverFor(s.favorites)), (null, null));
+      Environments.near(s.favorites).put('live', {'baseUrl': 'https://payments.test'});
+      expect((await load([1])).serverFor(null), 'https://payments.test');
+    });
+
+    test('a WebSocket gives no variable that requests could not use', () async {
+      s.many
+        ..put(1, kind: 'websocket', url: 'wss://a.test/live')
+        ..put(2, kind: 'websocket', url: 'wss://a.test/chat');
+      expect((await load([1, 2])).serverFor(null), isNull);
+    });
+
+    test('a body that was compressed is kept as text', () async {
+      s.many.put(
+        1,
+        method: 'POST',
+        header: 'content-type: application/json\r\ncontent-encoding: gzip\r\n',
+        body: utf8.encode('{"plain":true}'),
+      );
+      expect((await load([1])).items.single.request!.headers, 'content-type: application/json');
+    });
+
+    test('a change goes to the request that was read, not to one of the same name', () async {
+      s.many
+        ..put(1, header: 'authorization: Bearer ada\r\n')
+        ..put(2, header: 'authorization: Bearer bob\r\n');
+      await (await load([1, 2])).save(path: s.favorites);
+      final source = HttpSource.read(s.favorites), all = source.file.requests;
+      expect({for (final r in all) r.name}, hasLength(1));
+      for (final i in [0, 1]) {
+        final (after, at) = await source.change(
+          old: all[i],
+          to: all[i].checking(const [Check.status(CheckHow.equal, '200')]),
+        );
+        expect((at, after.file.requests[at].headers), (i, all[i].headers));
+      }
+      final (after, at) = await source.change(to: all[0]);
+      expect((at, after.file.requests.length), (2, 3));
     });
 
     test('a value that comes meanwhile is not used for another server', () async {

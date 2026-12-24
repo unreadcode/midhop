@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
@@ -46,9 +47,15 @@ void compose(EngineSession session, {Detail? from, BodyData? body, HttpSource? s
 Saved? savedOf(Detail d, BodyData? body) {
   if (isSocket(d)) return Saved(method: _socketMethod, url: urlToSend(d), headers: headersToSend(d));
   final text = editableBody(d.request, body);
-  return text == null
-      ? null
-      : Saved(method: d.method, url: d.url, headers: headersToSend(d), body: text, http1: d.proto.startsWith('HTTP/1'));
+  if (text == null) return null;
+  final headers = headersToSend(d);
+  return Saved(
+    method: d.method,
+    url: d.url,
+    headers: text.isEmpty ? headers : withoutEncoding(headers),
+    body: text,
+    http1: d.proto.startsWith('HTTP/1'),
+  );
 }
 
 /// Sends a captured request again as it was, and returns the new record.
@@ -175,7 +182,8 @@ class _ComposePageState extends State<ComposePage> {
   /// What the answer has to be like.
   late final _checks = CheckRows(widget.draft.written?.checks ?? widget.draft.saved?.checks ?? const [], _typed);
 
-  bool get _socket => isSocketUrl(_url.text);
+  /// A variable may stand for its server.
+  bool get _socket => isSocketUrl(_url.text) || _method.text == _socketMethod && _url.text.trimLeft().startsWith('{{');
   bool get _connected => _answer?.id == _sent && (_answer?.writable ?? false);
 
   @override
@@ -201,7 +209,7 @@ class _ComposePageState extends State<ComposePage> {
     for (final c in [_token, _user, _password]) {
       c.addListener(_authTyped);
     }
-    _cookies?.addListener(_typed);
+    Cookies.of(widget.session).addListener(_typed);
     Environments.saved.addListener(_readEnvironments);
     widget.session.prefs.environment.addListener(_readEnvironments);
     widget.draft.addListener(_keptElsewhere);
@@ -216,7 +224,7 @@ class _ComposePageState extends State<ComposePage> {
   void dispose() {
     _urlFocus.dispose();
     widget.draft.removeListener(_keptElsewhere);
-    _cookies?.removeListener(_typed);
+    Cookies.of(widget.session).removeListener(_typed);
     Environments.saved.removeListener(_readEnvironments);
     widget.session.prefs.environment.removeListener(_readEnvironments);
     for (final c in [_method, _url, _headers, _body, _file, _token, _user, _password]) {
@@ -511,8 +519,8 @@ class _ComposePageState extends State<ComposePage> {
     );
   }
 
-  /// Those that go along. A captured request is sent as it was.
-  late final Cookies? _cookies = widget.draft.captured ? null : Cookies.of(widget.session);
+  /// Those that go along. A captured request is sent as it was, until it is kept.
+  Cookies? get _cookies => widget.draft.captured && _source == null ? null : Cookies.of(widget.session);
 
   /// What will be added to the headers, and a way to leave it out.
   Widget _cookieLine(AppLocalizations t, Palette p) {
@@ -561,7 +569,7 @@ class _ComposePageState extends State<ComposePage> {
       name: widget.draft.name,
       method: _socket ? _socketMethod : (method.isEmpty || method == _socketMethod ? 'GET' : method),
       url: _url.text.trim(),
-      headers: _headers.text.trim(),
+      headers: (widget.draft.captured ? withoutEncoding(_headers.text) : _headers.text).trim(),
       body: _bodyKind == _BodyKind.none ? '' : _body.text,
       http1: _http1,
       takes: [
@@ -594,14 +602,16 @@ class _ComposePageState extends State<ComposePage> {
     final file = _source, from = widget.session.sentFrom[_sent];
     if (file == null || from == null || from.$1 != file.path || from.$2.same(_saved!)) return;
     final source = await HttpSource.load(file.path);
-    if (!mounted) return;
+    final now = source.file.requests.where(from.$2.same).firstOrNull;
+    if (!mounted || now == null) return;
+    final before = _saved!.takes;
     setState(() {
       final names = {for (final take in _takes) take.value.name};
-      for (final take in from.$2.takes) {
-        if (!names.contains(take.name)) _takes.add(TakeFields(take, _typed));
+      for (final take in now.takes) {
+        if (!before.contains(take) && !names.contains(take.name)) _takes.add(TakeFields(take, _typed));
       }
     });
-    widget.draft.keptAs(source, from.$2);
+    widget.draft.keptAs(source, now);
   }
 
   /// Keeps the request, or the changes to the one that is kept.
@@ -616,30 +626,24 @@ class _ComposePageState extends State<ComposePage> {
     setState(() => _error = '');
     try {
       if (_bodyKind == _BodyKind.multipart && misread(_formPairs)) throw NotStorable();
-      final HttpSource? source;
-      final isNew = _source == null;
       if (_source case final file?) {
-        await file.change(old: _saved, to: now);
-        source = await HttpSource.load(file.path);
-      } else {
-        source = await keepFavorite(context, widget.session, now, group: widget.draft.group);
-      }
-      if (source == null || !mounted) return;
-      widget.draft.keptAs(
-        source,
+        final old = _saved!, alone = file.file.requests.where(old.same).length < 2;
+        final (source, at) = await file.change(old: old, to: now);
         // As it reads now, or the next change would not find it.
-        // A new one is at the end, maybe under a name from the dialog.
-        isNew
-            ? source.file.requests.last
-            : source.file.requests.lastWhere(
-                (r) =>
-                    r.method == now.method &&
-                    r.url == now.url &&
-                    r.body.trim() == now.body.trim() &&
-                    r.name == now.name, // the only thing that tells a copy apart
-                orElse: () => now,
-              ),
-      );
+        final saved = source.file.requests.elementAtOrNull(at) ?? now;
+        // What was sent before goes on with it, but not what an equal one sent.
+        widget.session.sentFrom.updateAll(
+          (_, from) =>
+              from.$1 == file.path && (identical(from.$2, old) || alone && from.$2.same(old)) ? (from.$1, saved) : from,
+        );
+        if (!mounted) return;
+        widget.draft.keptAs(source, saved);
+      } else {
+        final source = await keepFavorite(context, widget.session, now, group: widget.draft.group);
+        if (source == null || !mounted) return;
+        // At the end, maybe under a name from the dialog.
+        widget.draft.keptAs(source, source.file.requests.last);
+      }
       _readEnvironments();
     } on Exception catch (e) {
       final problem = favoriteProblem(t, e);
@@ -731,7 +735,7 @@ class _ComposePageState extends State<ComposePage> {
       if (cookies != null && _withCookies) headers = cookies.add(headers, url, environment);
       final client = session.connected;
       final id = await client.replay(
-        method: now.method,
+        method: now.method == _socketMethod && !isSocketUrl(url) ? 'GET' : now.method,
         url: url,
         headers: headers,
         body: keep ? '' : body,
@@ -756,7 +760,7 @@ class _ComposePageState extends State<ComposePage> {
       setState(() {
         _sent = id;
         _answer = null;
-        _checks.sent(id, _source == null || isSocketUrl(url) ? const [] : now.checks);
+        _checks.sent(client, id, _source == null || isSocketUrl(url) ? const [] : now.checks);
       });
     } on EngineError catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -1226,7 +1230,9 @@ class _ComposePageState extends State<ComposePage> {
             Expanded(
               child: LayoutBuilder(
                 builder: (context, box) {
-                  final room = box.maxHeight - Sizes.gap, least = room / 4;
+                  final room = box.maxHeight - Sizes.gap;
+                  // Enough for all that stands above and below the contents.
+                  final least = max(room / 4, min(room / 2, 130.0));
                   final first = (room * _share).clamp(least, room - least).toDouble();
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,

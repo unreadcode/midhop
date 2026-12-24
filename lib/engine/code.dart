@@ -39,6 +39,9 @@ class _Request {
   final String? body;
 
   bool get hasBody => body != '';
+
+  /// Whether nothing says what the body is. Some languages would make it up.
+  bool get untyped => hasBody && !headers.any((h) => h.$1.toLowerCase() == 'content-type');
 }
 
 /// One field for each name, because most languages keep them in a map. HTTP/2
@@ -98,7 +101,12 @@ String _javascript(_Request r) {
       for (final (name, value) in r.headers) '    ${_script(name)}: ${bytes(value)},',
       '  },',
     ],
-    if (r.hasBody && !bare) "  body: ${r.body == null ? "await readFile(${_script(r.file)})" : _script(r.body!)},",
+    if (r.hasBody && !bare)
+      '  body: ${switch (r.body) {
+        null => 'await readFile(${_script(r.file)})',
+        final text when r.untyped => 'new TextEncoder().encode(${_script(text)})',
+        final text => _script(text),
+      }},',
   ];
   return [
     if (r.body == null && !bare) ...["import { readFile } from 'node:fs/promises';", ''],
@@ -203,8 +211,9 @@ String _php(_Request r) {
       '    CURLOPT_NOBODY => true,'
     else if (r.method != 'GET' || r.hasBody)
       '    CURLOPT_CUSTOMREQUEST => ${text(r.method)},',
-    if (r.headers.isNotEmpty) ...[
+    if (r.headers.isNotEmpty || r.untyped) ...[
       '    CURLOPT_HTTPHEADER => [',
+      if (r.untyped) "        'Content-Type:',",
       for (final (name, value) in r.headers) '        ${text(value.isEmpty ? '$name;' : '$name: $value')},',
       '    ],',
     ],
@@ -234,6 +243,10 @@ String _swift(_Request r) {
     'var request = URLRequest(url: URL(string: ${text(r.url)})!)',
     if (r.method != 'GET') 'request.httpMethod = ${text(r.method)}',
     for (final (name, value) in r.headers) 'request.setValue(${text(value)}, forHTTPHeaderField: ${text(name)})',
+    if (r.untyped && r.method != 'GET') ...[
+      '// The original has no type. URLSession would say that it is a form.',
+      'request.setValue("", forHTTPHeaderField: "Content-Type")',
+    ],
     if (r.hasBody && r.method == 'GET')
       '// The original has a body, which URLSession does not send with GET.'
     else if (r.body == null)

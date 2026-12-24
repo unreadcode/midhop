@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../engine/code.dart';
+import '../engine/cookies.dart';
 import '../engine/copy_as.dart';
 import '../engine/http_file.dart';
 import '../engine/session.dart';
@@ -24,10 +25,18 @@ List<Widget> keptCopies(
   Widget item(String label, Future<void> Function() run) =>
       MenuItemButton(onPressed: () => unawaited(attempt(run)), child: Text(label));
   Widget copy(String label, String Function(Ready) write) => item(label, () async {
-    final ready = await source.ready(r, session.prefs.environment.value);
-    await Clipboard.setData(ClipboardData(text: write(ready)));
+    final environment = session.prefs.environment.value, ready = await source.ready(r, environment);
+    // As it would be sent.
+    final headers = Cookies.of(session).add(ready.headers, ready.url, environment);
+    await Clipboard.setData(ClipboardData(text: write(ready.having(headers))));
     // Such as a token, which the request itself does not show.
-    say('${r.url}\n${r.headers}\n${r.body}'.contains('{{') ? t.copiedWithValues : t.copied);
+    say(
+      headers != ready.headers
+          ? t.copiedWithCookies
+          : '${r.url}\n${r.headers}\n${r.body}'.contains('{{')
+          ? t.copiedWithValues
+          : t.copied,
+    );
   });
   return [
     item(t.duplicate, () async {

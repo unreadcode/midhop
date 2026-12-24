@@ -122,6 +122,12 @@ class CookieJar {
     return changed;
   }
 
+  /// A path the way that addresses have it here: "%7E" is "~", and "%2f" is "%2F".
+  static String _written(String path) {
+    final same = Uri.tryParse('http://a${path.replaceAll('?', '%3F').replaceAll('#', '%23')}')?.path ?? '';
+    return same.isEmpty ? path : same;
+  }
+
   bool _put(SetCookie set, Uri from, DateTime now) {
     // SameSite is about pages of other sites, and there are none here.
     if (set.problem != null && set.problem != CookieProblem.crossSite) return false;
@@ -135,7 +141,7 @@ class CookieJar {
       set.name,
       set.value,
       host: set.host,
-      path: set.path,
+      path: _written(set.path),
       subdomains: set.subdomains && set.host.contains('.'),
       secure: set.secure,
       until: set.until,

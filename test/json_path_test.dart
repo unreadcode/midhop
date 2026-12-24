@@ -54,6 +54,14 @@ void main() {
     expect(JsonPath.parse('..name')!.select(json)!.$2, 3);
   });
 
+  test('of repeated keys the last one counts', () {
+    String? one(String path, String json) => JsonPath.parse(path)!.select(read(json))?.$1;
+    expect(one('a', '{"a":1,"a":2}'), '2');
+    expect(one('a.b', '{"a":{"b":1},"a":{"b":2}}'), '2');
+    expect(one('a.b', '{"a":{"b":1},"a":{}}'), isNull, reason: 'as in JavaScript');
+    expect(one('..a', '{"a":1,"a":2}'), '[\n  1,\n  2\n]');
+  });
+
   test('every line has a path that leads back to it', () {
     for (final json in [json, read('[1,[2,{"a":[{}]}],"b"]'), read('7')]) {
       for (var i = 0; i < json.length; i++) {

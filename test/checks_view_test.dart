@@ -3,13 +3,33 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tapira/engine/check.dart';
+import 'package:tapira/engine/client.dart';
+import 'package:tapira/engine/environments.dart';
 import 'package:tapira/engine/http_file.dart';
 import 'package:tapira/engine/run.dart';
 import 'package:tapira/engine/take.dart';
 import 'package:tapira/ui/checks.dart';
+import 'package:tapira/ui/detail.dart';
 import 'package:tapira/ui/run_group.dart';
 
 import 'fakes.dart';
+
+/// Its engine can be replaced by a new one, whose records have the same numbers.
+class _Restarted extends FakeSession {
+  _Restarted({super.home}) : super([]);
+  FakeClient? next;
+
+  @override
+  EngineClient? get client => next ?? fake;
+  @override
+  EngineClient get connected => next ?? fake;
+
+  void again() {
+    next = FakeClient();
+    tick++;
+    notifyListeners();
+  }
+}
 
 void main() {
   late Directory home;
@@ -98,6 +118,103 @@ void main() {
     await settle(tester);
     expect(find.descendant(of: sheet, matching: find.text(text)), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the response stays in sight however much does not hold', (tester) async {
+    final path = '${home.path}/Shop.http';
+    File(path).writeAsStringSync(
+      HttpFile.parse('').add(
+        Saved(
+          name: 'Mine',
+          url: 'https://a.test/',
+          checks: [
+            Check.json('user.name', CheckHow.equal, 'x' * 3600),
+            for (var i = 0; i < 30; i++) Check.json('data.field$i', CheckHow.exists),
+          ],
+        ),
+      ),
+    );
+    final s = FakeSession([record(1, 200)], home: home.path);
+    await pump(tester, s, const Locale('en'), Brightness.light, const Size(1280, 800));
+    showRun(tester.element(find.byType(Scaffold).first), s, path).ignore();
+    await settle(tester);
+    final sheet = find.byType(RunSheet);
+    await tester.tap(find.descendant(of: sheet, matching: find.text('Run')));
+    await settle(tester);
+    await tester.tap(find.descendant(of: sheet, matching: find.text('Mine')));
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.byType(DetailPane)).height, greaterThan(200));
+  });
+
+  testWidgets('the records of another engine are not compared', (tester) async {
+    File(
+      '${home.path}/Shop.http',
+    ).writeAsStringSync(HttpFile.parse('').add(const Saved(name: 'Mine', url: 'https://mine.test/a', checks: [ok])));
+    final s = _Restarted(home: home.path)..fake.pending = true;
+    await pump(tester, s, const Locale('en'), Brightness.light, const Size(1280, 800));
+    await tester.tap(tip('API requests'));
+    await settle(tester);
+    await tester.tap(find.text('Mine'));
+    await settle(tester);
+    // It never settles while the answer is on its way.
+    Future<void> wait() async {
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+    }
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Send'));
+    await wait();
+    s.again();
+    await wait();
+    expect(s.next!.sent, isEmpty);
+    expect(find.text('Checks 1/1'), findsNothing);
+    s.prefs.saveNow();
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('changes can be saved again and again after sending', (tester) async {
+    final file = File('${home.path}/Shop.http')
+      ..writeAsStringSync(
+        HttpFile.parse(
+          '',
+        ).add(const Saved(name: 'Mine', url: 'https://mine.test/', takes: [Take('name', 'user.name')])),
+      );
+    Saved kept() => HttpFile.parse(file.readAsStringSync()).requests.single;
+    final s = FakeSession([record(1, 200)], home: home.path);
+    await pump(tester, s, const Locale('en'), Brightness.light, const Size(1280, 800));
+    Future<void> tap(Finder f) async {
+      await tester.tap(f);
+      await settle(tester);
+    }
+
+    final save = find.widgetWithText(TextButton, 'Save'), send = find.widgetWithText(FilledButton, 'Send');
+    await tap(tip('API requests'));
+    await tap(find.text('Mine'));
+    await tap(send);
+    await tap(find.textContaining('Variables from the response').first);
+    await tap(find.byTooltip('Remove this value'));
+    await tap(find.text('Checks'));
+    await tap(find.text('Add a check'));
+    await tap(save);
+    expect(kept().checks, const [ok]);
+    expect(kept().takes, isEmpty);
+    Environments.near(file.path).put('', {'name': 'by hand'});
+    await tap(send);
+    expect(tester.widget<TextButton>(save).onPressed, isNull, reason: 'nothing was typed');
+    expect(
+      Environments.near(file.path).values(Environments.shared)['name'],
+      'by hand',
+      reason: 'a value that is not taken any more',
+    );
+    await tester.enterText(find.descendant(of: find.byType(ChecksView), matching: find.byType(TextField)), '403');
+    await settle(tester);
+    await tap(save);
+    expect(find.textContaining('changed meanwhile'), findsNothing);
+    expect(kept().checks, const [refused]);
+    expect(kept().takes, isEmpty);
   });
 
   for (final (locale, size) in [

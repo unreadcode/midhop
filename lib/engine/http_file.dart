@@ -121,6 +121,9 @@ class Ready extends Saved {
 
   /// The body instead, if files are in it.
   final List<Piece> pieces;
+
+  Ready having(String headers) =>
+      Ready(name: name, method: method, url: url, headers: headers, body: body, http1: http1, pieces: pieces);
 }
 
 /// The request holds something that the format has no way to write.
@@ -412,6 +415,28 @@ class HttpFile {
     before.addAll([if (before.isNotEmpty) '', _title(r.name), ..._write(r), ..._script(r.takes, r.checks), '']);
   }
 
+  /// The lines of a request that was [old]. They stay as they are if only what
+  /// follows them changes, or else the comments between the headers do.
+  List<String> _rewrite(_Place p, Saved old, Saved r) {
+    if (r.method == old.method &&
+        r.url == old.url &&
+        r.headers == old.headers &&
+        r.body == old.body &&
+        r.http1 == old.http1) {
+      return _lines.sublist(p.start, p.end);
+    }
+    final out = _write(r), blank = out.indexOf(''), end = blank < 0 ? out.length : blank;
+    var i = p.start + 1, at = 1;
+    while (i < p.end && RegExp(r'^\s+[?&/]').hasMatch(_lines[i])) {
+      i++;
+    }
+    final head = out.sublist(0, end);
+    for (; i < p.end && _lines[i].trim().isNotEmpty; i++, at++) {
+      if (_comment(_lines[i])) head.insert(min(at, head.length), _lines[i]);
+    }
+    return [...head, ...out.sublist(end)];
+  }
+
   /// The file with the request at [index] changed.
   String replace(int index, Saved r) {
     final p = _places[index], old = requests[index], named = r.name != old.name;
@@ -425,7 +450,7 @@ class HttpFile {
       ..._lines.sublist(0, p.title >= 0 ? p.title : p.start),
       if (named) _title(r.name) else if (p.title >= 0) _lines[p.title],
       if (p.title >= 0) ..._lines.sublist(p.title + 1, p.start),
-      ..._write(r),
+      ..._rewrite(p, old, r),
       ...recheck ? _recheck(script, r.checks) : script,
       ..._lines.sublist(p.to),
     ]);
@@ -475,23 +500,45 @@ class HttpFile {
   /// [name]. Variables count in the whole file, and what other editors call
   /// the request is only for one, so these are not repeated.
   String duplicate(int index, String name) {
+    final p = _places[index];
+    return _text([
+      ..._lines.sublist(0, p.to),
+      if (_lines[p.to - 1].trim().isNotEmpty) '',
+      ..._block(index, name, copy: true),
+      ..._lines.sublist(p.to),
+    ]);
+  }
+
+  /// The file with a request of [other] at its end, along with the comments and
+  /// scripts that are written for it there.
+  String take(HttpFile other, int index) {
+    final r = other.requests[index], end = <String>[];
+    _add(end, r); // fails if it cannot be in another file
+    final out = [..._lines];
+    while (out.isNotEmpty && out.last.trim().isEmpty) {
+      out.removeLast();
+    }
+    final block = other._block(index, r.name);
+    while (block.last.trim().isEmpty) {
+      block.removeLast();
+    }
+    return _text([...out, if (out.isNotEmpty) '', ...block, '']);
+  }
+
+  /// All that is written for a request, under the title [name]. Variables are
+  /// left out, because they are there for the whole file. A name in a comment
+  /// is for other editors, and a [copy] cannot have the same.
+  List<String> _block(int index, String name, {bool copy = false}) {
     final p = _places[index], above = <String>[];
     var script = false;
     for (final l in _lines.sublist(p.title >= 0 ? p.title + 1 : p.from, p.start)) {
-      if (!script && (_variable.hasMatch(l.trim()) || _name.hasMatch(l.trim()))) continue;
+      if (!script && (_variable.hasMatch(l.trim()) || copy && _name.hasMatch(l.trim()))) continue;
       if (l.trim().isEmpty && above.isEmpty) continue;
       if (l.trim().startsWith('< {%')) script = true;
       if (l.contains('%}')) script = false;
       above.add(l);
     }
-    return _text([
-      ..._lines.sublist(0, p.to),
-      if (_lines[p.to - 1].trim().isNotEmpty) '',
-      _title(name),
-      ...above,
-      ..._lines.sublist(p.start, p.to),
-      ..._lines.sublist(p.to),
-    ]);
+    return [_title(name), ...above, ..._lines.sublist(p.start, p.to)];
   }
 
   static final _use = RegExp(r'\{\{\s*([^{}]+?)\s*\}\}');
@@ -690,20 +737,33 @@ class HttpSource {
     return (after, after.file.requests[i + 1]);
   }
 
+  /// Moves a request that was read to the end of the file [to].
+  Future<void> move(Saved r, String to) async {
+    final now = await load(path), other = await load(to, mayMiss: true);
+    for (final s in [now, other]) {
+      if (s.error.isNotEmpty) throw FileSystemException(s.error, s.path);
+    }
+    final i = _find(now, r), text = other.file.take(now.file, i);
+    // Twice is better than not at all.
+    File(to).writeAsStringSync(text, flush: true);
+    File(path).writeAsStringSync(now.file.remove(i), flush: true);
+    saved.value++;
+  }
+
   /// Changes the file as it is now, not as it was when it was read. [old] is
   /// the request to replace, or to remove if [to] is null; without it, [to] is
-  /// added.
-  Future<void> change({Saved? old, Saved? to}) async {
+  /// added. Returns the file as it is then, and where in it the request is or was.
+  Future<(HttpSource, int)> change({Saved? old, Saved? to}) async {
     final now = await load(path, mayMiss: true);
     if (now.error.isNotEmpty) throw FileSystemException(now.error, path);
-    final String text;
-    if (old == null) {
-      text = now.file.add(to!);
-    } else {
-      final i = _find(now, old);
-      text = to == null ? now.file.remove(i) : now.file.replace(i, to);
-    }
+    final i = old == null ? now.file.requests.length : _find(now, old);
+    final text = old == null
+        ? now.file.add(to!)
+        : to == null
+        ? now.file.remove(i)
+        : now.file.replace(i, to);
     File(path).writeAsStringSync(text, flush: true);
     saved.value++;
+    return (HttpSource(path, HttpFile.parse(text)), i);
   }
 }

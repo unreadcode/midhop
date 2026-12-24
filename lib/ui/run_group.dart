@@ -216,28 +216,34 @@ class _RunSheetState extends State<RunSheet> {
             ),
             VerticalDivider(width: 1, thickness: 1, color: p.line),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (about.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
-                      child: SelectableText(
-                        about,
-                        style: Type.small.copyWith(color: shown?.state == RunState.passed ? p.faint : p.danger),
-                      ),
-                    ),
-                  Expanded(
-                    child: shown?.id == null || widget.session.client == null
-                        ? const SizedBox()
-                        : DetailPane(
-                            key: ValueKey(shown!.id),
-                            session: widget.session,
-                            id: shown.id!,
-                            onClose: () => setState(() => _shown = null),
+              child: LayoutBuilder(
+                builder: (context, box) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (about.isNotEmpty)
+                      ConstrainedBox(
+                        // Leaves room for the answer, however much there is to say.
+                        constraints: BoxConstraints(maxHeight: box.maxHeight * .4),
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+                          child: SelectableText(
+                            about,
+                            style: Type.small.copyWith(color: shown?.state == RunState.passed ? p.faint : p.danger),
                           ),
-                  ),
-                ],
+                        ),
+                      ),
+                    Expanded(
+                      child: shown?.id == null || widget.session.client == null
+                          ? const SizedBox()
+                          : DetailPane(
+                              key: ValueKey(shown!.id),
+                              session: widget.session,
+                              id: shown.id!,
+                              onClose: () => setState(() => _shown = null),
+                            ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],

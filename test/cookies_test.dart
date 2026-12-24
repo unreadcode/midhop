@@ -2,13 +2,19 @@ import 'dart:convert';
 import 'dart:io' hide Cookie;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tapira/engine/client.dart';
 import 'package:tapira/engine/cookies.dart';
+import 'package:tapira/engine/environments.dart';
+import 'package:tapira/engine/http_file.dart';
 import 'package:tapira/engine/models.dart';
 import 'package:tapira/engine/run.dart';
 import 'package:tapira/ui/compose.dart';
 import 'package:tapira/ui/cookies.dart';
+import 'package:tapira/ui/drafts.dart';
+import 'package:tapira/ui/environments.dart';
+import 'package:tapira/ui/kept_menu.dart';
 
 import 'fakes.dart';
 
@@ -48,6 +54,14 @@ void main() {
     }
     return jar;
   }
+
+  test('a path can be written in several ways', () {
+    for (final path in ['/%7Eme', '/a%2fb', '/é', '/a%20b', '/a%']) {
+      final jar = jarOf([('https://a.test/x', 'a=1; Path=$path')]);
+      expect(jar.header('https://a.test$path/y', now), 'a=1', reason: path);
+      expect(jar.header('https://a.test/y', now), '', reason: path);
+    }
+  });
 
   test('a cookie goes to the addresses it is for', () {
     const login = 'https://www.a.test/v1/login';
@@ -201,6 +215,148 @@ void main() {
       expect(s.prefs.environment.value, 'test');
       expect((cookies.list('dev').length, cookies.list('test').length), (0, 1));
       cookies.saveNow();
+      s.prefs.saveNow();
+    });
+
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+      await tester.pumpAndSettle();
+    }
+
+    for (final gone in [false, true]) {
+      final what = gone ? 'removed' : 'renamed';
+      testWidgets('an environment $what in the file of a project leaves the cookies of others', (tester) async {
+        final project = Directory('${home.path}/project')..createSync();
+        File('${home.path}/http-client.env.json').writeAsStringSync('{"dev": {"a": "1"}, "live": {"a": "2"}}');
+        File('${home.path}/favorites.http').writeAsStringSync('### x\nGET https://a.test/\n');
+        final api = File('${project.path}/api.http')..writeAsStringSync('### y\nGET https://b.test/\n');
+        File('${project.path}/http-client.env.json').writeAsStringSync('{"dev": {"b": "1"}, "own": {"b": "2"}}');
+        final s = FakeSession([], home: home.path), cookies = Cookies.of(s);
+        s.prefs.httpFiles = [api.path];
+        const url = 'https://a.test/';
+        for (final e in ['dev', 'live', 'own']) {
+          cookies.take(await answer('sid=$e'), url, e);
+        }
+        await pump(tester, s, const Locale('en'), Brightness.dark, const Size(1280, 800));
+        await tester.tap(tip('API requests'));
+        await settle(tester);
+        showEnvironments(tester.element(find.byType(Scaffold).first), s, api.path).ignore();
+        await settle(tester);
+        final box = find.byType(Dialog);
+        for (final (name, next) in [('dev', 'live'), ('own', 'mine')]) {
+          final row = find.descendant(of: box, matching: find.text(name));
+          if (row.evaluate().isNotEmpty) await tester.tap(row.first);
+          await tester.pumpAndSettle();
+          if (gone) {
+            await tester.tap(find.descendant(of: box, matching: find.byTooltip('Remove this environment')));
+          } else {
+            final field = find.byWidgetPredicate((w) => w is TextField && w.controller?.text == name);
+            await tester.enterText(field.last, next);
+          }
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(find.descendant(of: box, matching: find.text('Save')));
+        await settle(tester);
+        expect((cookies.header(url, 'dev'), cookies.header(url, 'live')), ('sid=dev', 'sid=live'));
+        expect((cookies.header(url, 'own'), cookies.header(url, 'mine')), ('', gone ? '' : 'sid=own'));
+        cookies.saveNow();
+        s.prefs.saveNow();
+      });
+    }
+
+    testWidgets('the window offers the environments there are now', (tester) async {
+      File('${home.path}/http-client.env.json').writeAsStringSync('{"dev": {"a": "1"}}');
+      File('${home.path}/favorites.http').writeAsStringSync('### x\nGET https://a.test/\n');
+      final s = FakeSession([], home: home.path);
+      await pump(tester, s, const Locale('en'), Brightness.dark, const Size(1280, 800));
+      await tester.tap(tip('API requests'));
+      await settle(tester);
+      await tester.tap(tip('Cookies'));
+      await settle(tester);
+      Environments.near('${home.path}/favorites.http').save([
+        Environment(Environments.shared, [], was: Environments.shared),
+        Environment('test', [EnvironmentValue('a', '1')], was: 'dev'),
+        Environment('live', [EnvironmentValue('a', '2')]),
+      ]);
+      await settle(tester);
+      final choice = find.descendant(of: find.byType(CookieSheet), matching: find.byType(EnvironmentChoice));
+      expect(tester.widget<EnvironmentChoice>(choice).names.toList(), ['test', 'live']);
+      s.prefs.saveNow();
+    });
+
+    for (final restart in [false, true]) {
+      testWidgets('a captured request carries them once it is kept${restart ? ', also later' : ''}', (tester) async {
+        Future<FakeSession> open() async {
+          final s = FakeSession([record(1, 200)], home: home.path);
+          await pump(tester, s, const Locale('en'), Brightness.dark, const Size(1280, 800));
+          await settle(tester);
+          return s;
+        }
+
+        Future<void> tap(Finder f) async {
+          await tester.tap(f);
+          await settle(tester);
+        }
+
+        var s = await open();
+        compose(s, from: await s.fake.record(1));
+        await settle(tester);
+        await tap(find.widgetWithText(TextButton, 'Save'));
+        await tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Save')));
+        expect(Drafts.of(s).current!.source, isNotNull);
+        if (restart) {
+          Drafts.of(s).saveNow();
+          await tester.pumpWidget(const SizedBox());
+          s = await open();
+          Drafts.of(s).showPage();
+          await settle(tester);
+        }
+        s.fake.moreAnswered = 'set-cookie: sid=1; Path=/\r\n';
+        final send = find.widgetWithText(FilledButton, 'Send');
+        await tap(send);
+        await tap(send);
+        expect(s.fake.sent.last['headers'], contains('Cookie: sid=1'));
+        Cookies.of(s).saveNow();
+        s.prefs.saveNow();
+      });
+    }
+
+    testWidgets('a copy has those that go along', (tester) async {
+      final file = File('${home.path}/Shop.http')..writeAsStringSync('### Mine\nGET https://a.test/x\n');
+      final s = FakeSession([], home: home.path);
+      await pump(tester, s, const Locale('en'), Brightness.dark, const Size(1280, 800));
+      final copied = <String>[], messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') copied.add((call.arguments as Map)['text'] as String);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      Future<void> copy() async {
+        final source = HttpSource.read(file.path);
+        final items = keptCopies(
+          tester.element(find.byType(Scaffold).first),
+          s,
+          source,
+          source.file.requests.single,
+          (run) => run(),
+        );
+        final curl = (items.whereType<SubmenuButton>().single.menuChildren.first as MenuItemButton).onPressed!;
+        await tester.runAsync(() async => curl());
+        await settle(tester);
+      }
+
+      await copy();
+      expect(copied.last, isNot(contains('ookie')));
+      expect(find.text('Copied'), findsOneWidget);
+      Cookies.of(s).take(await answer('sid=1; Path=/'), 'https://a.test/', '');
+      await copy();
+      expect(copied.last, contains('Cookie: sid=1'));
+      expect(find.text('Copied with cookies'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      Cookies.of(s).saveNow();
       s.prefs.saveNow();
     });
 

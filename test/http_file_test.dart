@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tapira/engine/check.dart';
 import 'package:tapira/engine/http_file.dart';
 
 const _file = r'''
@@ -41,6 +42,22 @@ https://plain.test/x
 ''';
 
 void main() {
+  test('comments of a request stay when it is changed', () {
+    const text = '### Mine\nGET https://a.test/ HTTP/2\n# X-Debug: 1\nAccept: */*\n// Cookie: a=b\n';
+    final f = HttpFile.parse(text), r = f.requests.single;
+    final checked = f.replace(0, r.checking(const [Check.status(CheckHow.equal, '200')]));
+    expect(checked, startsWith('$text\n> {%\n'));
+    expect(f.replace(0, r.named('Other')), text.replaceFirst('Mine', 'Other'));
+    Saved typed(String headers, [String body = '']) =>
+        Saved(name: r.name, url: r.url, headers: headers, body: body, files: true);
+    expect(f.replace(0, typed('Accept: text/html')), contains('# X-Debug: 1\nAccept: text/html\n// Cookie: a=b\n'));
+    expect(f.replace(0, typed('Accept: */*', 'x')), contains('# X-Debug: 1\nAccept: */*\n// Cookie: a=b\n\nx\n'));
+    expect(f.replace(0, typed('')), contains('# X-Debug: 1\n// Cookie: a=b\n'));
+    final all = f.replace(0, typed('A: 1\nB: 2\nC: 3'));
+    expect(HttpFile.parse(all).requests.single.headers, 'A: 1\nB: 2\nC: 3', reason: 'comments hide nothing');
+    expect('#'.allMatches(all).length + '//'.allMatches(all).length, 6);
+  });
+
   test('reads what the editors write', () {
     final f = HttpFile.parse(_file), r = f.requests;
     expect(

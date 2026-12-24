@@ -78,7 +78,7 @@ class _LibraryPaneState extends State<LibraryPane> {
 
   void _changed() {
     if (!mounted) return;
-    setState(() => _environments = {for (final s in _library.all) ...Environments.near(s.path).names});
+    setState(() => _environments = environmentNames(_session));
   }
 
   Future<void> _try(Future<void> Function() work) async {
@@ -374,7 +374,7 @@ class _LibraryPaneState extends State<LibraryPane> {
                     child: EnvironmentChoice(session: _session, names: _environments),
                   ),
                 ),
-                ShowCookies(session: _session, environments: _environments),
+                ShowCookies(session: _session),
                 EditEnvironments(session: _session, path: _session.favorites),
               ],
             ),

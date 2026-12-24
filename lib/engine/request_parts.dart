@@ -44,6 +44,10 @@ class Pair {
       s.splitMapJoin(_variable, onMatch: (m) => m[0]!, onNonMatch: Uri.encodeQueryComponent);
 }
 
+/// The headers for a body that is given as text, and so not compressed any more.
+String withoutEncoding(String headers) =>
+    headers.split('\n').where((l) => !l.trimLeft().toLowerCase().startsWith('content-encoding:')).join('\n');
+
 /// Reads "a=1&b=2".
 List<Pair> pairsOf(String encoded) {
   String decode(String s) {

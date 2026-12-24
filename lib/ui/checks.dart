@@ -41,7 +41,7 @@ String checkedText(AppLocalizations t, Checked c) {
   final wanted = [
     if (check.of == CheckOf.status) t.fieldStatus else check.at,
     _wayName(t, check.how),
-    if (check.how != CheckHow.exists) check.value.isEmpty ? '""' : check.value,
+    if (check.how != CheckHow.exists) check.value.isEmpty ? '""' : inLine(check.value),
   ].join(' ');
   return t.checkBroken(wanted, _foundText(t, c));
 }
@@ -106,6 +106,7 @@ class CheckRows {
   final _removed = <CheckFields>[]; // still shown until the next frame
   bool _gone = false;
 
+  EngineClient? _client; // another one starts over with the numbers
   int? _record;
   List<Check> _asked = const [];
   List<Checked> _results = const [];
@@ -127,7 +128,8 @@ class CheckRows {
   }
 
   /// The request was sent as the record [id].
-  void sent(int id, List<Check> checks) {
+  void sent(EngineClient client, int id, List<Check> checks) {
+    _client = client;
     _record = id;
     _asked = checks;
     _results = const [];
@@ -135,7 +137,7 @@ class CheckRows {
 
   /// Compares the answer once it is complete.
   Future<void> compare(EngineClient client, Detail d) async {
-    if (!d.done || d.id != _record || _asked.isEmpty) return;
+    if (!d.done || client != _client || d.id != _record || _asked.isEmpty) return;
     final asked = _asked;
     _asked = const [];
     final List<Checked> results;
@@ -144,7 +146,7 @@ class CheckRows {
     } on IOException {
       return; // the session reports a lost engine
     }
-    if (_gone || d.id != _record) return;
+    if (_gone || client != _client || d.id != _record) return;
     _results = results;
     _changed();
   }

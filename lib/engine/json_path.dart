@@ -72,7 +72,9 @@ class JsonPath {
               ]
             : [from];
         for (final parent in within) {
-          next.addAll(step.of(json, parent));
+          final all = step.of(json, parent);
+          // Of repeated keys the last one counts, as in JavaScript.
+          next.addAll(single && all.isNotEmpty ? [all.last] : all);
         }
       }
       found = next.toList();

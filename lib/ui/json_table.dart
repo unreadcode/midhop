@@ -177,7 +177,10 @@ class JsonTableViewState extends State<JsonTableView> {
     _focus.requestFocus();
     final x = e.localPosition.dx, at = (e.localPosition.dy + _down.offset) ~/ _height;
     setState(() => _picked = at < _table.length && x < _edges.last ? (at, _columnAt(x)) : null);
-    if (e.buttons == kSecondaryButton) _menu.currentState?.open(e.localPosition - Offset(_side.offset, 0));
+    // The menu also spans the titles.
+    if (e.buttons == kSecondaryButton) {
+      _menu.currentState?.open(e.localPosition + Offset(-_side.offset, Sizes.control));
+    }
   }
 
   List<Widget> _menuItems() {
