@@ -15,11 +15,19 @@ import 'sheet.dart';
 
 /// Keeps what the request asks for once its answer is there. [source] is the
 /// file it is from, and [saved] what it was there, if it is the same still.
-void followUp(AppLocalizations t, EngineSession session, int id, HttpSource source, {Saved? saved, List<Take>? takes}) {
+/// The values go to the [environment] that it was sent in.
+void followUp(
+  AppLocalizations t,
+  EngineSession session,
+  int id,
+  HttpSource source, {
+  required String environment,
+  Saved? saved,
+  List<Take>? takes,
+}) {
   if (saved != null) session.sentFrom[id] = (source.path, saved);
   final all = takes ?? saved?.takes ?? const [], client = session.client;
   if (all.isEmpty || client == null) return;
-  final environment = session.prefs.environment.value;
   unawaited(() async {
     try {
       final missing = await takeAll(client, id, all, source: source.path, environment: environment);

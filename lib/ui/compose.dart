@@ -742,7 +742,15 @@ class _ComposePageState extends State<ComposePage> {
       if (cookies != null) unawaited(cookies.follow(session, client, id, url, environment));
       if (d != null && isSocket(d) && isSocketUrl(url)) session.reopened[id] = d.id;
       if (_source case final source? when !isSocketUrl(url)) {
-        followUp(t, session, id, source, saved: _saved!.same(now) ? _saved : null, takes: now.takes);
+        followUp(
+          t,
+          session,
+          id,
+          source,
+          environment: environment,
+          saved: _saved!.same(now) ? _saved : null,
+          takes: now.takes,
+        );
       }
       if (!mounted) return;
       setState(() {

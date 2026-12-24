@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart' show kSecondaryButton;
@@ -6,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tapira/engine/environments.dart';
 import 'package:tapira/ui/draft_pages.dart';
 import 'package:tapira/ui/library_pane.dart';
 
@@ -368,6 +370,29 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Send'));
     await settle(tester);
     expect(s.fake.sent.last['url'], 'https://a.test/Ada/42');
+    s.prefs.saveNow();
+  });
+
+  testWidgets('a value goes to the environment that the request was sent in', (tester) async {
+    own().writeAsStringSync(
+      '### Login\nPOST https://a.test/login\n\n> {% client.global.set("who", response.body.user.name) %}\n',
+    );
+    File('${home.path}/http-client.env.json').writeAsStringSync('{"dev": {"a": "1"}, "live": {"a": "2"}}');
+    final s = await open(tester);
+    s.prefs.environment.value = 'dev';
+    await press(tester, LogicalKeyboardKey.keyB);
+    await tester.tap(find.text('Login'));
+    await tester.pumpAndSettle();
+    final gate = Completer<void>();
+    s.fake.slow = gate.future;
+    await tester.tap(find.widgetWithText(FilledButton, 'Send'));
+    await settle(tester);
+    s.prefs.environment.value = 'live';
+    gate.complete();
+    await settle(tester);
+    expect(s.fake.sent, hasLength(1));
+    final kept = Environments.near(own().path);
+    expect((kept.values('dev')['who'], kept.values('live')['who']), ('Ada', null));
     s.prefs.saveNow();
   });
 

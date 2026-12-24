@@ -62,7 +62,7 @@ class FakeClient extends EngineClient {
     return gone ? throw const SocketException('gone') : figures(by);
   }
 
-  /// Holds answers back until it ends.
+  /// Holds figures and what is sent back until it ends.
   Future<void>? slow;
 
   @override
@@ -215,6 +215,7 @@ class FakeClient extends EngineClient {
     int bodyFrom = 0,
     bool http1 = false,
   }) async {
+    if (slow case final wait?) await wait;
     if (gone) throw const SocketException('gone');
     if (url.contains('refused')) throw EngineError(400, 'refused');
     sent.add({
