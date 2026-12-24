@@ -61,6 +61,7 @@ class _RunSheetState extends State<RunSheet> {
     if (i.problem case final e?) _problem(t, e),
     if (i.detail?.error case final e? when e.isNotEmpty) e,
     if (i.detail?.fault case final f?) [f.kind, for (final e in f.errors) e.message].join('\n'),
+    if (i.detail?.grpc case (final code, final text) when code > 0) 'gRPC ${grpcName(code)}\n$text'.trim(),
     if (i.missing.isNotEmpty) t.valuesMissing([for (final m in i.missing) '${m.name} (${m.path})'].join(', ')),
   ].join('\n');
 

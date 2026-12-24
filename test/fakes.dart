@@ -87,6 +87,7 @@ class FakeClient extends EngineClient {
       4 || socketId => ('websocket', 'GET', ''),
       5 => ('event', 'TLS', ''),
       grpcId => ('http', 'POST', 'application/grpc'),
+      webCallId => ('http', 'POST', 'application/grpc-web+proto'),
       _ => ('http', 'GET', 'application/json; charset=utf-8'),
     };
     return Detail.fromJson({
@@ -140,6 +141,7 @@ class FakeClient extends EngineClient {
           '${id == 2 ? 'content-type: application/x-www-form-urlencoded\r\n' : ''}$moreAsked',
       'resp_header': ':status: 200\r\ncontent-type: $type\r\n$moreAnswered',
       if (id == grpcId) 'resp_trailer': 'Grpc-Status: 5\r\nGrpc-Message: no%20such%20user\r\n',
+      if (id == webCallId) 'call': {'code': 7, 'message': '100% closed'},
       'error': id == 5 ? 'client rejected the TLS handshake (consider --passthrough pinned.example.com)' : '',
       'done': id != 3 && id != socket && !pending,
       'writable': id == socket,
@@ -206,8 +208,11 @@ class FakeClient extends EngineClient {
       if (pieces.isNotEmpty) 'pieces': pieces,
     });
     if (url.startsWith('ws')) return socket = socketId;
-    return 1;
+    return answers;
   }
+
+  /// The record of what is sent.
+  int answers = 1;
 
   /// The WebSocket that is open, and what was sent over it.
   int? socket;
@@ -371,6 +376,9 @@ Held heldMessage(int id, {int status = 0}) => Held.fromJson({
 
 /// The record of a gRPC call that failed.
 const grpcId = 60;
+
+/// The record of a gRPC-Web call that failed.
+const webCallId = 63;
 
 /// The record of a GraphQL query that was answered in part.
 const faultId = 61;

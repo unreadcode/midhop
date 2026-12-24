@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'condition.dart';
+import 'format.dart';
 
 /// The steps to a new connection to the server. A step that was not needed
 /// took no time.
@@ -92,7 +93,8 @@ class Summary {
   final String op;
   final int status;
 
-  /// The status of a gRPC call that failed, for which HTTP has 200, or 0.
+  /// The status of a gRPC, gRPC-Web or Connect call that failed, for which HTTP
+  /// mostly has 200, or 0.
   final int grpc;
 
   /// "failed" or "partial" if GraphQL or JSON-RPC reported errors, for which
@@ -459,6 +461,10 @@ class Detail {
       rules = (j['rules'] as List? ?? const []).cast<String>(),
       sentTo = j['sent_to'] as String? ?? '',
       fault = j['fault'] == null ? null : Fault.fromJson(j['fault'] as Map<String, dynamic>),
+      grpc = switch (j['call']) {
+        {'code': final int code} && final Map<String, dynamic> call => (code, call['message'] as String? ?? ''),
+        _ => grpcStatus((j['resp_header'] as String? ?? '') + (j['resp_trailer'] as String? ?? '')),
+      },
       note = j['note'] as String? ?? '',
       log = j['log'] as String? ?? '',
       held = j['held'] as String? ?? '',
@@ -484,6 +490,10 @@ class Detail {
 
   /// What GraphQL or JSON-RPC says that went wrong.
   final Fault? fault;
+
+  /// How a call of gRPC, gRPC-Web or Connect ended, and what the server said
+  /// about it.
+  final (int, String)? grpc;
   final String requestHeader;
   final String responseHeader;
   final String error;

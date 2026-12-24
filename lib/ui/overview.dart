@@ -38,7 +38,7 @@ class _OverviewState extends State<Overview> {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context), p = Palette.of(context), d = widget.detail;
     final failed = d.error.isNotEmpty, waited = d.firstByte > Duration.zero;
-    final type = contentType(d.responseHeader), grpc = grpcStatus(d.responseHeader);
+    final type = contentType(d.responseHeader), grpc = d.grpc;
     final (state, colour) = d.held.isNotEmpty
         ? (d.held == 'request' ? t.heldRequest : t.heldResponse, p.warning)
         : failed
