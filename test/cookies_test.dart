@@ -547,6 +547,7 @@ void main() {
       final address = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'https://');
       await tester.tap(tip('API requests'));
       await settle();
+      await newRequest(tester);
       await tester.enterText(address, 'https://a.test/login');
       await tester.pumpAndSettle();
       expect(await send('Send'), '');

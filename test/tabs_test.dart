@@ -398,6 +398,7 @@ void main() {
     file('Shop').writeAsStringSync('@host = https://shop.test\n');
     final s = await open(tester, login, 'Login');
     await menu(tester, row('Shop'), 'New request');
+    await newRequest(tester, asked: true);
     await type(
       tester,
       find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'https://').hitTestable(),

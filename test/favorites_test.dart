@@ -176,6 +176,7 @@ void main() {
 
     // A new one goes to the group that it was started from.
     await menu(tester, 'Users', 'New request');
+    await newRequest(tester, asked: true);
     await tester.enterText(hinted('https://'), 'https://a.test/me');
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, 'Save'));
@@ -224,6 +225,9 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    // For which no group was chosen yet.
+    Drafts.of(s).open(RequestDraft());
+    await tester.pumpAndSettle();
     await tester.enterText(hinted('https://'), 'https://www.a.test');
     await tester.pumpAndSettle();
     await twice('www.a.test');
@@ -427,7 +431,7 @@ void main() {
     await settle(tester);
     final d = Drafts.of(s).current!;
     expect((d.method, d.changed), ('WS', false));
-    await tester.enterText(hinted('https://'), '{{baseUrl}}/live2');
+    await tester.enterText(hinted('wss://'), '{{baseUrl}}/live2');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save'));
     await settle(tester);

@@ -22,6 +22,7 @@ import 'drafts.dart';
 import 'environments.dart';
 import 'favorites.dart';
 import 'kept_menu.dart';
+import 'new_request.dart';
 import 'palette.dart';
 import 'panel.dart';
 import 'run_group.dart';
@@ -243,7 +244,7 @@ class _LibraryPaneState extends State<LibraryPane> {
   Widget _item(String label, VoidCallback run) => MenuItemButton(onPressed: run, child: Text(label));
 
   List<Widget> _groupMenu(AppLocalizations t, HttpSource g) => [
-    if (g.error.isEmpty) _item(t.compose, () => compose(_session, group: g.path)),
+    if (g.error.isEmpty) _item(t.compose, () => unawaited(newRequest(context, _session, group: g.path))),
     if (g.file.requests.isNotEmpty) _item(t.runGroup, () => unawaited(showRun(context, _session, g.path))),
     if (hasFileDialogs && g.error.isEmpty && g.file.requests.isNotEmpty)
       _item(t.exportPostman, () => unawaited(_export(t, g))),
@@ -300,7 +301,7 @@ class _LibraryPaneState extends State<LibraryPane> {
             error: g.error,
             open: query.isNotEmpty || _isOpen(g.path),
             onFold: () => _fold(g.path),
-            onNew: g.error.isEmpty ? () => compose(_session, group: g.path) : null,
+            onNew: g.error.isEmpty ? () => unawaited(newRequest(context, _session, group: g.path)) : null,
             menu: () => _groupMenu(t, g),
           ),
           if (query.isNotEmpty || _isOpen(g.path))
@@ -329,7 +330,7 @@ class _LibraryPaneState extends State<LibraryPane> {
           IconButton(
             tooltip: '${t.compose}  ${Command.compose.keys}',
             icon: const Icon(CupertinoIcons.plus),
-            onPressed: () => compose(_session),
+            onPressed: () => unawaited(newRequest(context, _session)),
           ),
         ],
       ),

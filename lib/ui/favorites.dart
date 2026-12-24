@@ -40,6 +40,13 @@ String? favoriteProblem(AppLocalizations t, Object e) => switch (e) {
   _ => null,
 };
 
+/// Adds a request to the file [path], as the last one of what is returned.
+Future<HttpSource> addTo(String path, Saved request) async {
+  final source = await HttpSource.load(path, mayMiss: true);
+  await source.change(to: request);
+  return HttpSource.load(path);
+}
+
 /// Asks for a name and a group, at first [group], and keeps the request there.
 /// Returns the file, or null if the user changed their mind.
 Future<HttpSource?> keepFavorite(BuildContext context, EngineSession session, Saved request, {String? group}) =>
@@ -75,15 +82,6 @@ class _KeepState extends State<_Keep> {
   @override
   void initState() {
     super.initState();
-    unawaited(
-      libraryOf(widget.session).load().then((_) {
-        if (!mounted) return;
-        setState(() {
-          // The group may be gone.
-          if (!libraryOf(widget.session).groups.any((g) => g.path == _path)) _path = widget.session.favorites;
-        });
-      }),
-    );
     _name.selection = TextSelection(baseOffset: 0, extentOffset: _name.text.length);
   }
 
@@ -98,9 +96,9 @@ class _KeepState extends State<_Keep> {
     _saving = true;
     final r = widget.request, t = AppLocalizations.of(context);
     try {
-      final source = await HttpSource.load(_path, mayMiss: true);
-      await source.change(
-        to: Saved(
+      final now = await addTo(
+        _path,
+        Saved(
           name: _name.text,
           method: r.method,
           url: r.url,
@@ -112,7 +110,6 @@ class _KeepState extends State<_Keep> {
           files: r.files,
         ),
       );
-      final now = await HttpSource.load(_path);
       if (mounted) Navigator.pop(context, now);
     } on Exception catch (e) {
       final problem = favoriteProblem(t, e);
@@ -125,8 +122,7 @@ class _KeepState extends State<_Keep> {
 
   @override
   Widget build(BuildContext context) {
-    final t = AppLocalizations.of(context), p = Palette.of(context), s = widget.session;
-    final groups = libraryOf(s).groups.where((g) => g.error.isEmpty);
+    final t = AppLocalizations.of(context), p = Palette.of(context);
     return AlertDialog(
       title: Text(t.addFavorite, style: Type.heading),
       content: SizedBox(
@@ -137,25 +133,7 @@ class _KeepState extends State<_Keep> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Field(label: t.favoriteName, controller: _name, autofocus: true, onSubmitted: (_) => unawaited(_save())),
-              if (groups.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final path in [s.favorites, for (final g in groups) g.path])
-                      Tooltip(
-                        message: path,
-                        child: ChoiceChip(
-                          label: Text(sourceName(t, s, path)),
-                          showCheckmark: false,
-                          selected: path == _path,
-                          onSelected: (_) => setState(() => _path = path),
-                        ),
-                      ),
-                  ],
-                ),
-              ],
+              GroupChoice(session: widget.session, path: _path, onChoose: (path) => setState(() => _path = path)),
               const SizedBox(height: 12),
               Text(t.favoriteSecrets, style: Type.small.copyWith(color: p.faint)),
               if (_error.isNotEmpty)
@@ -171,6 +149,61 @@ class _KeepState extends State<_Keep> {
         TextButton(onPressed: () => Navigator.pop(context), child: Text(t.cancel)),
         FilledButton(onPressed: () => unawaited(_save()), child: Text(t.save)),
       ],
+    );
+  }
+}
+
+/// The groups to choose from in a dialog. Shows nothing if there are none.
+class GroupChoice extends StatefulWidget {
+  const GroupChoice({super.key, required this.session, required this.path, required this.onChoose});
+
+  final EngineSession session;
+  final String path;
+  final ValueChanged<String> onChoose;
+
+  @override
+  State<GroupChoice> createState() => _GroupChoiceState();
+}
+
+class _GroupChoiceState extends State<GroupChoice> {
+  @override
+  void initState() {
+    super.initState();
+    unawaited(
+      libraryOf(widget.session).load().then((_) {
+        if (!mounted) return;
+        setState(() {});
+        // The group may be gone.
+        final own = widget.session.favorites;
+        if (widget.path != own && !_groups.any((g) => g.path == widget.path)) widget.onChoose(own);
+      }),
+    );
+  }
+
+  Iterable<HttpSource> get _groups => libraryOf(widget.session).groups.where((g) => g.error.isEmpty);
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context), s = widget.session, groups = _groups;
+    if (groups.isEmpty) return const SizedBox();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final path in [s.favorites, for (final g in groups) g.path])
+            Tooltip(
+              message: path,
+              child: ChoiceChip(
+                label: Text(sourceName(t, s, path)),
+                showCheckmark: false,
+                selected: path == widget.path,
+                onSelected: (_) => widget.onChoose(path),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

@@ -11,12 +11,12 @@ import '../l10n/app_localizations.dart';
 import 'actions.dart';
 import 'breakpoint.dart';
 import 'commands.dart';
-import 'compose.dart';
 import 'detail.dart';
 import 'draft_pages.dart';
 import 'drafts.dart';
 import 'list_head.dart';
 import 'memo.dart';
+import 'new_request.dart';
 import 'palette.dart';
 import 'panel.dart';
 import 'rail.dart';
@@ -132,7 +132,7 @@ class _HomeState extends State<Home> {
           if (field != null) Actions.maybeInvoke(field, const SelectAllTextIntent(SelectionChangedCause.keyboard));
         });
       case Command.compose:
-        compose(s);
+        unawaited(newRequest(context, s));
       case Command.reopen:
         _drafts.reopen();
       case Command.import:

@@ -33,6 +33,7 @@ void main() {
     if (page) {
       await tester.tap(tip('API requests'));
       await settle(tester);
+      if (find.byType(ComposePage).evaluate().isEmpty) await newRequest(tester);
     }
     return s;
   }
@@ -93,6 +94,7 @@ void main() {
     await tester.enterText(hinted('https://'), 'https://a.test/one');
     await tester.pumpAndSettle();
     await press(tester, LogicalKeyboardKey.keyN);
+    await newRequest(tester, asked: true);
     await tester.enterText(hinted('https://'), 'https://a.test/two');
     await tester.pump(const Duration(seconds: 1));
     await tap(tester, tip('Close').first);
@@ -147,6 +149,7 @@ void main() {
       expect(find.byType(ComposePage), findsOneWidget);
       expect(Drafts.of(s).list.length, 1);
       expect(file('drafts.json.bad').readAsStringSync(), text);
+      await tester.pump(const Duration(seconds: 1)); // nothing is left to be written
     }
   });
 

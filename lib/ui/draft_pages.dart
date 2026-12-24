@@ -14,6 +14,7 @@ import 'context_menu.dart';
 import 'drafts.dart';
 import 'favorites.dart';
 import 'library_pane.dart';
+import 'new_request.dart';
 import 'palette.dart';
 import 'panel.dart';
 
@@ -97,7 +98,7 @@ class DraftPages extends StatelessWidget {
               IconButton(
                 tooltip: '${t.compose}  ${Command.compose.keys}',
                 icon: const Icon(CupertinoIcons.plus, size: 13),
-                onPressed: () => compose(session),
+                onPressed: () => unawaited(newRequest(context, session)),
               ),
             ],
           ),

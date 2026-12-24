@@ -28,14 +28,24 @@ List<Take> takesAfter(List<Take> page, List<Take> before, List<Take> now) {
   ];
 }
 
+String oneLine(String name) => name.replaceAll(RegExp(r'\s+'), ' ').trim();
+
 /// A request that is being written, on a page of its own in the main window.
 class RequestDraft extends ChangeNotifier {
-  RequestDraft({this.from, this.body, this._source, this._saved, this._group, this.written})
+  RequestDraft({this.from, this.body, this._source, this._saved, this._group, this.placed = false, this.written})
     : _name = written?.name ?? '';
 
   /// The same once more, after its tab was closed.
   RequestDraft again() =>
-      RequestDraft(from: from, body: body, source: _source, saved: _saved, group: group, written: written)
+      RequestDraft(
+          from: from,
+          body: body,
+          source: _source,
+          saved: _saved,
+          group: group,
+          placed: placed,
+          written: written,
+        )
         ..changed = changed
         .._base = _saved;
 
@@ -62,6 +72,10 @@ class RequestDraft extends ChangeNotifier {
   String? get group => _group;
   String? _group;
 
+  /// Whether the user chose that file and a name when it was made, so that
+  /// keeping it need not ask.
+  bool placed;
+
   void meantFor(String? group) {
     _group = group;
     notifyListeners();
@@ -78,12 +92,13 @@ class RequestDraft extends ChangeNotifier {
   String _name;
 
   void rename(String name) {
-    _name = name.replaceAll(RegExp(r'\s+'), ' ').trim();
+    _name = oneLine(name);
     notifyListeners();
   }
 
   void keptAs(HttpSource? source, Saved? saved) {
     if (saved == null) _name = name; // it can be kept again
+    if (saved != null) placed = false;
     if ((written, _saved, saved) case (final typed?, final before?, final now?)) {
       written = typed.taking(takesAfter(typed.takes, before.takes, now.takes));
     }
@@ -214,8 +229,9 @@ class Drafts extends ChangeNotifier {
 
   /// Goes to where they are written.
   void showPage() {
-    if (list.isEmpty) return open(RequestDraft());
-    show(current!);
+    if (current case final draft?) return show(draft);
+    _shown = used = true;
+    notifyListeners();
   }
 
   /// Tells what is for the file [path] where its request is [now].
@@ -302,6 +318,7 @@ class Drafts extends ChangeNotifier {
                 {
                   'written': d.written!.toJson(),
                   'group': ?d.group,
+                  if (d.placed) 'placed': true,
                   if ((d.source, d.saved) case (final source?, final saved?)) ...{
                     'path': source.path,
                     'saved': savedToJson(saved),
@@ -339,8 +356,11 @@ class Drafts extends ChangeNotifier {
           // One that is gone or was changed elsewhere can be kept anew.
           saved == null ? group = path : source = there;
         }
-        if (group != null && !(_library.isOwn(group) && File(group).existsSync())) group = null;
-        list.add(RequestDraft(source: source, saved: saved, group: group, written: written));
+        if (group != null && group != _library.own && !(_library.isOwn(group) && File(group).existsSync())) {
+          group = null;
+        }
+        final placed = d['placed'] as bool? ?? false;
+        list.add(RequestDraft(source: source, saved: saved, group: group, placed: placed, written: written));
       }
       final at = j['current'] as int;
       current = list.isEmpty ? null : list[at >= 0 && at < list.length ? at : 0];

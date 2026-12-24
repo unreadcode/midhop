@@ -62,6 +62,7 @@
   "receivedIn": "接收",
   "clearFilter": "清除过滤",
   "compose": "新建请求",
+  "create": "创建",
   "resend": "重新发送",
   "editResend": "编辑后重新发送",
   "copyCurl": "复制为 curl",

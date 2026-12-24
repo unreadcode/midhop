@@ -99,6 +99,7 @@ void main() {
     final s = await open(tester, 1);
     await tester.tap(tip('API requests'));
     await tester.pumpAndSettle();
+    await newRequest(tester);
     final url = hinted('https://');
     Future<void> tap(Finder f) async {
       await tester.tap(f);
@@ -188,6 +189,7 @@ void main() {
     final s = await open(tester, 1);
     await tester.tap(tip('API requests'));
     await tester.pumpAndSettle();
+    await newRequest(tester);
     await tester.tap(find.text('Paste curl command'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Send'));
@@ -518,6 +520,7 @@ void main() {
     final s = await open(tester, 1);
     await tester.tap(tip('API requests'));
     await tester.pumpAndSettle();
+    await newRequest(tester);
     await tester.enterText(hinted('https://'), command);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Send'));
@@ -529,6 +532,7 @@ void main() {
     final s = await open(tester, 1);
     await tester.tap(tip('API requests'));
     await tester.pumpAndSettle();
+    await newRequest(tester);
     await tester.enterText(hinted('https://'), 'https://a.test/half');
     await tester.pumpAndSettle();
     expect(find.byType(RecordList), findsNothing, reason: 'it has the place of the captured requests');

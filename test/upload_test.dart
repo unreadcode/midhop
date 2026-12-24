@@ -92,6 +92,7 @@ void main() {
       await pump(tester, s, const Locale('en'), Brightness.dark, const Size(1280, 800));
       await tester.tap(tip('API requests'));
       await tester.pumpAndSettle();
+      if (find.byType(ComposePage).evaluate().isEmpty) await newRequest(tester);
       return s;
     }
 

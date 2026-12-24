@@ -110,6 +110,7 @@
   "receivedIn": "Receiving",
   "clearFilter": "Clear filter",
   "compose": "New request",
+  "create": "Create",
   "resend": "Send again",
   "editResend": "Edit and send again",
   "copyCurl": "Copy as curl",

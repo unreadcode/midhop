@@ -35,17 +35,16 @@ import 'sheet.dart';
 import 'take_value.dart';
 import 'window.dart';
 
-/// Opens an empty request, or one to change and send again: [from] is captured,
-/// [saved] is in the file [source]. It takes the place of the captured requests
-/// in the main window.
-/// A new one can be meant for a [group].
-void compose(EngineSession session, {Detail? from, BodyData? body, HttpSource? source, Saved? saved, String? group}) =>
-    Drafts.of(session).open(RequestDraft(from: from, body: body, source: source, saved: saved, group: group));
+/// Opens a request to change and send again: [from] is captured, [saved] is in
+/// the file [source]. It takes the place of the captured requests in the main
+/// window.
+void compose(EngineSession session, {Detail? from, BodyData? body, HttpSource? source, Saved? saved}) =>
+    Drafts.of(session).open(RequestDraft(from: from, body: body, source: source, saved: saved));
 
 /// The captured request [d] as one to keep, or null if its body is not text or
 /// not all there.
 Saved? savedOf(Detail d, BodyData? body) {
-  if (isSocket(d)) return Saved(method: _socketMethod, url: urlToSend(d), headers: headersToSend(d));
+  if (isSocket(d)) return Saved(method: socketMethod, url: urlToSend(d), headers: headersToSend(d));
   final text = editableBody(d.request, body);
   if (text == null) return null;
   final headers = headersToSend(d);
@@ -73,7 +72,7 @@ Future<int?> resend(EngineSession session, Detail d) async {
 }
 
 /// How the JetBrains editors write a WebSocket into a .http file.
-const _socketMethod = 'WEBSOCKET';
+const socketMethod = 'WEBSOCKET';
 
 /// The text of a body, or null if it is not text or not all there.
 String? editableBody(BodyInfo info, BodyData? data) {
@@ -184,8 +183,11 @@ class _ComposePageState extends State<ComposePage> {
   /// What the answer has to be like.
   late final _checks = CheckRows(widget.draft.written?.checks ?? widget.draft.saved?.checks ?? const [], _typed);
 
-  /// A variable may stand for its server.
-  bool get _socket => isSocketUrl(_url.text) || _method.text == _socketMethod && _url.text.trimLeft().startsWith('{{');
+  /// The address decides once it tells. Before that, and where a variable stands
+  /// for its server, it is what was chosen.
+  bool get _socket =>
+      isSocketUrl(_url.text) ||
+      _method.text == socketMethod && !RegExp(r'^\s*https?://', caseSensitive: false).hasMatch(_url.text);
   bool get _connected => _answer?.id == _sent && (_answer?.writable ?? false);
 
   @override
@@ -585,7 +587,7 @@ class _ComposePageState extends State<ComposePage> {
     final method = _method.text.trim().toUpperCase();
     return Saved(
       name: widget.draft.name,
-      method: _socket ? _socketMethod : (method.isEmpty || method == _socketMethod ? 'GET' : method),
+      method: _socket ? socketMethod : (method.isEmpty || method == socketMethod ? 'GET' : method),
       url: _url.text.trim(),
       headers: (widget.draft.captured ? withoutEncoding(_headers.text) : _headers.text).trim(),
       body: _bodyKind == _BodyKind.none ? '' : _body.text,
@@ -629,7 +631,10 @@ class _ComposePageState extends State<ComposePage> {
         followKept(widget.session, await file.change(old: _saved!, to: now));
         if (!mounted) return;
       } else {
-        final source = await keepFavorite(context, widget.session, now, group: widget.draft.group);
+        final RequestDraft(:placed, :group) = widget.draft;
+        final source = placed && group != null && now.name.isNotEmpty
+            ? await addTo(group, now)
+            : await keepFavorite(context, widget.session, now, group: group);
         if (source == null || !mounted) return;
         // At the end, maybe under a name from the dialog.
         widget.draft.keptAs(source, source.file.requests.last);
@@ -724,7 +729,7 @@ class _ComposePageState extends State<ComposePage> {
       if (cookies != null && _withCookies) headers = cookies.add(headers, url, environment);
       final client = session.connected;
       final id = await client.replay(
-        method: now.method == _socketMethod && !isSocketUrl(url) ? 'GET' : now.method,
+        method: now.method == socketMethod && !isSocketUrl(url) ? 'GET' : now.method,
         url: url,
         headers: headers,
         body: keep ? '' : body,
@@ -1102,10 +1107,10 @@ class _ComposePageState extends State<ComposePage> {
             name.isEmpty &&
             !widget.draft.captured &&
             _sent == null &&
-            const {'', 'https://'}.contains(_url.text.trim()) &&
+            const {'', 'https://', 'wss://'}.contains(_url.text.trim()) &&
             _headers.text.isEmpty &&
             _body.text.isEmpty &&
-            _method.text == 'GET',
+            const {'GET', socketMethod}.contains(_method.text),
         changed: _saved != null && !_saved!.same(_now),
       );
       final now = _written;
@@ -1184,7 +1189,7 @@ class _ComposePageState extends State<ComposePage> {
                   Expanded(
                     child: Field(
                       controller: _url,
-                      hint: 'https://',
+                      hint: _socket ? 'wss://' : 'https://',
                       mono: true,
                       focusNode: _urlFocus,
                       // A whole command pasted here is taken apart.

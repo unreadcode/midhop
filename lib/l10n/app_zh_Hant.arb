@@ -62,6 +62,7 @@
   "receivedIn": "接收",
   "clearFilter": "清除篩選",
   "compose": "新增請求",
+  "create": "建立",
   "resend": "重新傳送",
   "editResend": "編輯後重新傳送",
   "copyCurl": "複製為 curl",
