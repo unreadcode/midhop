@@ -82,21 +82,59 @@ String? _write(Object? json) {
 
 final _start = RegExp(r'^(?:[\s,\ufeff]|#.*)*(?:\{|(?:query|mutation|subscription|fragment)\b[^{]*\{)');
 
+// A variable of a file counts as a part of the word it stands in.
+const _use = r'\{\{[^{}\n]*\}\}';
 final _token = RegExp(
-  r'"""(?:[^\\]|\\"""|\\)*?"""|"(?:[^"\\]|\\.)*"|#.*|\.\.\.|\$?[A-Za-z_]\w*|-?\d[\d.eE+-]*|[^\s,\ufeff]|,',
+  '#[^\\n]*|\\.\\.\\.|\\\$?(?:[A-Za-z_]\\w*|$_use)(?:\\w+|$_use)*|-?\\d(?:[\\d.eE+-]+|$_use)*|[^\\s\\ufeff]',
 );
 
+/// Where the tokens of a query are, and those of JSON, which are the same as
+/// far as anybody here cares. Strings may be very long, so none is looked for
+/// with an expression. One that does not end is only a quote.
+Iterable<(int start, int end)> graphqlTokens(String text) sync* {
+  for (var at = 0; at < text.length;) {
+    final m = _token.allMatches(text, at).firstOrNull;
+    if (m == null) return;
+    at = m.end;
+    if (text.codeUnitAt(m.start) == 0x22) {
+      if (text.startsWith('""', at)) {
+        var end = text.indexOf('"""', at + 2);
+        while (end > 0 && text.codeUnitAt(end - 1) == 0x5c) {
+          end = text.indexOf('"""', end + 3);
+        }
+        // Without an end it may still be an empty string.
+        at = end < 0 ? at + 1 : end + 3;
+      } else {
+        for (var end = at; end < text.length; end++) {
+          final c = text.codeUnitAt(end);
+          if (c == 0x0a) break;
+          if (c == 0x5c) end++;
+          if (c != 0x22) continue;
+          at = end + 1;
+          break;
+        }
+      }
+    }
+    yield (m.start, at);
+  }
+}
+
 /// Breaks a query that was squeezed into one line into several. One that has
-/// lines already stays as its author wrote it.
-String formatGraphQL(String query) {
+/// lines already stays as its author wrote it. If it is [exact], it means the
+/// same to a server.
+String formatGraphQL(String query, {bool exact = false}) {
   final text = query.replaceAll('\r\n', '\n').trimRight();
-  if (text.trimLeft().contains('\n') || text.contains('#')) return _outdent(text);
+  if (text.startsWith('<')) return text; // the name of a file
+  if (text.trimLeft().contains('\n') || text.contains('#')) {
+    // Spaces count within a block string, and this may be sent.
+    return exact && text.contains('"""') ? text : _outdent(text);
+  }
   final out = StringBuffer();
   var depth = 0, round = 0, last = '';
   void line() => out.write('\n${'  ' * depth}');
-  final word = RegExp(r'^[$\w"-]');
-  for (final m in _token.allMatches(text)) {
-    final token = m[0]!;
+  final word = RegExp(r'^(?:[$\w"-]|\{\{)');
+  for (final (start, end) in graphqlTokens(text)) {
+    final token = text.substring(start, end);
     if (round > 0) {
       // Arguments stay in one line.
       if (token == '(' || token == '[' || token == '{') {
@@ -177,10 +215,10 @@ const _values = {'true', 'false', 'null'};
 List<(CodePart?, String)> graphqlParts(String line) {
   final out = <(CodePart?, String)>[];
   var at = 0;
-  for (final m in _token.allMatches(line)) {
-    if (m.start > at) out.add((null, line.substring(at, m.start)));
-    final token = m[0]!;
-    at = m.end;
+  for (final (start, end) in graphqlTokens(line)) {
+    if (start > at) out.add((null, line.substring(at, start)));
+    final token = line.substring(start, end);
+    at = end;
     out.add((
       switch (token[0]) {
         '"' => line.startsWith(':', at) ? CodePart.name : CodePart.text,

@@ -398,9 +398,7 @@ void main() {
     testWidgets('variables of the group count in a tab from before a restart', (tester) async {
       file('Shop.http').writeAsStringSync('@room = 7\n');
       await start(tester);
-      await tap(tester, tip('New request').first);
-      await tap(tester, find.descendant(of: find.byType(AlertDialog), matching: find.text('Shop')));
-      await newRequest(tester, name: 'Live', socket: true, asked: true);
+      await newRequest(tester, name: 'Live', kind: 'WebSocket', group: 'Shop');
       await address(tester, 'wss://a.test/');
       await tester.pump(const Duration(seconds: 1));
       final s = await start(tester);

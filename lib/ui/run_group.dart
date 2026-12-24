@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
+import '../engine/graphql_request.dart';
 import '../engine/client.dart';
 import '../engine/environments.dart';
 import '../engine/format.dart';
@@ -105,7 +106,11 @@ class _RunSheetState extends State<RunSheet> {
               SizedBox(
                 width: 46,
                 child: Text(
-                  can ? r.method : 'WS',
+                  !can
+                      ? 'WS'
+                      : r.method == graphqlMethod
+                      ? 'GQL'
+                      : r.method,
                   maxLines: 1,
                   overflow: TextOverflow.clip,
                   softWrap: false,

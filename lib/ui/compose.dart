@@ -13,6 +13,8 @@ import '../engine/cookies.dart';
 import '../engine/curl.dart';
 import '../engine/environments.dart';
 import '../engine/format.dart';
+import '../engine/graphql.dart';
+import '../engine/graphql_request.dart';
 import '../engine/http_file.dart';
 import '../engine/kept_messages.dart';
 import '../engine/models.dart';
@@ -77,6 +79,11 @@ Future<int?> resend(EngineSession session, Detail d) async {
 /// How the JetBrains editors write a WebSocket into a .http file.
 const socketMethod = 'WEBSOCKET';
 
+const requestMethods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
+
+/// What [Written.kind] is for a GraphQL request.
+final graphqlBody = _BodyKind.graphql.name;
+
 /// The text of a body, or null if it is not text or not all there.
 String? editableBody(BodyInfo info, BodyData? data) {
   if (info.size == 0) return '';
@@ -99,6 +106,7 @@ enum _Part { query, auth, headers, body, takes, checks, messages }
 enum _BodyKind {
   none(''),
   json('application/json'),
+  graphql('application/json'),
   form('application/x-www-form-urlencoded'),
   multipart('multipart/form-data'),
   text('text/plain'),
@@ -113,6 +121,7 @@ enum _BodyKind {
   int get _group => switch (this) {
     multipart => 1,
     file => 2,
+    graphql => 3,
     _ => 0,
   };
 }
@@ -129,11 +138,16 @@ class ComposePage extends StatefulWidget {
 }
 
 class _ComposePageState extends State<ComposePage> {
-  static const _methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
-
   final _method = TextEditingController(text: 'GET'), _url = TextEditingController();
   final _body = TextEditingController(), _file = TextEditingController();
   final _urlFocus = FocusNode();
+
+  /// Those of a GraphQL query, which is in [_body].
+  final _variables = TextEditingController();
+
+  /// The JSON that a query was read from, with its kind and content type, and
+  /// what the query was then.
+  ({String json, String query, String variables, _BodyKind kind, String type})? _fromJson;
 
   // The address and the headers count. Their tables are another way to edit
   // them, and also hold what is turned off.
@@ -195,6 +209,8 @@ class _ComposePageState extends State<ComposePage> {
   static final _web = RegExp(r'^\s*https?://', caseSensitive: false);
   bool _asSocket = false;
 
+  bool get _graphql => !_socket && _bodyKind == _BodyKind.graphql;
+
   bool get _connected => _answer?.id == _sent && (_answer?.writable ?? false);
 
   /// Whether what was sent last is a WebSocket that has not ended, open or not.
@@ -248,6 +264,7 @@ class _ComposePageState extends State<ComposePage> {
     _body.addListener(_bodyTyped);
     _file.addListener(_fileTyped);
     _method.addListener(_typed);
+    _variables.addListener(_typed);
     for (final c in [_token, _user, _password]) {
       c.addListener(_authTyped);
     }
@@ -273,7 +290,7 @@ class _ComposePageState extends State<ComposePage> {
     Cookies.of(widget.session).removeListener(_typed);
     Environments.saved.removeListener(_readEnvironments);
     widget.session.prefs.environment.removeListener(_readEnvironments);
-    for (final c in [_method, _url, _headers, _body, _file, _token, _user, _password, _message]) {
+    for (final c in [_method, _url, _headers, _body, _file, _token, _user, _password, _message, _variables]) {
       c.dispose();
     }
     for (final take in [..._takes, ..._removed]) {
@@ -293,13 +310,17 @@ class _ComposePageState extends State<ComposePage> {
     _load(w.method, w.url, w.headers, w.body, messages: w.messages);
     if (w.socket) _asSocket = true;
     _bodyKind = _BodyKind.values.asNameMap()[w.kind] ?? _bodyKind;
+    _variables.text = w.variables;
     if (_bodyKind != _BodyKind.none) {
       _group = _bodyKind._group;
+    } else if (w.graphql) {
+      _group = _BodyKind.graphql._group;
     } else if (w.body.startsWith('--') && multipartPairs(w.body) != null) {
       _group = _BodyKind.multipart._group;
     } else if (fileOfBody(w.body) != null) {
       _group = _BodyKind.file._group;
     }
+    if (_group != _BodyKind.file._group) _file.clear(); // it was taken for one
     _formPairs = w.form;
     _readBody();
     final d = widget.draft.from;
@@ -319,6 +340,8 @@ class _ComposePageState extends State<ComposePage> {
     url: _url.text,
     headers: _headers.text,
     body: _body.text,
+    variables: _group == _BodyKind.graphql._group ? _variables.text : '',
+    graphql: _group == _BodyKind.graphql._group,
     kind: _bodyKind.name,
     socket: _asSocket,
     messages: _messages.typed,
@@ -337,8 +360,13 @@ class _ComposePageState extends State<ComposePage> {
   /// was typed.
   void _load(String method, String url, String headers, String body, {List<KeptMessage>? messages}) {
     _asSocket = method == socketMethod || isSocketUrl(url);
-    _method.text = method == socketMethod ? 'GET' : method;
     _url.text = url;
+    final graph = method == graphqlMethod && !_socket;
+    _method.text = switch (method) {
+      socketMethod => 'GET',
+      graphqlMethod => 'POST',
+      _ => method,
+    };
     _headers.text = headers;
     final kept = widget.draft.saved;
     if (messages != null) {
@@ -347,12 +375,18 @@ class _ComposePageState extends State<ComposePage> {
       _messages.load(_socket ? body : '');
       if (_socket) body = '';
     }
+    final (query, variables) = graph ? splitGraphQL(body) : (body, '');
+    body = query;
+    _variables.text = variables;
+    _fromJson = null;
     _body.text = body;
     _readUrl();
     _readHeaders();
     final type = headerOf(_headerPairs, 'Content-Type').toLowerCase();
     final files = !_literal || filesIn(headers, body).isEmpty;
-    _bodyKind = body.isEmpty
+    _bodyKind = graph
+        ? _BodyKind.graphql
+        : body.isEmpty
         ? _BodyKind.none
         : files && type.startsWith(_BodyKind.multipart.type) && multipartPairs(body) != null
         ? _BodyKind.multipart
@@ -497,13 +531,52 @@ class _ComposePageState extends State<ComposePage> {
         type != before.type &&
         !isMultipart(type) &&
         !(before == _BodyKind.file && type == typeOfFile(_file.text.trim()));
+    String? untouched;
     setState(() {
+      _error = '';
       _bodyKind = kind;
       if (kind == _BodyKind.none) {
         _keepBody = false;
       } else if (kind._group != _group) {
         _others[_group] = (_body.text, _formPairs);
-        final (text, pairs) = _others[kind._group] ?? ('', const <Pair>[]);
+        var (text, pairs) = _others[kind._group] ?? ('', const <Pair>[]);
+        final old = _fromJson;
+        // A query is JSON in the end, and can be read from it. What was typed
+        // in one of them last counts.
+        if (kind == _BodyKind.graphql && _group == _BodyKind.json._group) {
+          final t = AppLocalizations.of(context), json = _body.text;
+          if (old != null && old.json == json) {
+            _fromJson = (json: json, query: old.query, variables: old.variables, kind: before, type: type);
+          } else if (graphqlFromJson(json) case final read?) {
+            _fromJson = (json: json, query: read.query, variables: read.variables, kind: before, type: type);
+            text = read.query;
+            _variables.text = read.variables;
+            if (read.left.isNotEmpty) _error = t.notTaken(read.left.join(', '));
+          } else {
+            _fromJson = null;
+            if (before == _BodyKind.json && json.trim().isNotEmpty && indentWithNames(json) == null) _error = t.notJson;
+          }
+        } else if (_group == _BodyKind.graphql._group) {
+          final asJson = kind == _BodyKind.json || kind == _BodyKind.text, query = _body.text;
+          if (old != null && old.query == query && old.variables == _variables.text) {
+            if (asJson) text = old.json;
+            if (old.kind == kind) untouched = old.type;
+          } else if (query.trim().isNotEmpty &&
+              (old != null || asJson && (_others[_BodyKind.json._group]?.$1.trim() ?? '').isEmpty)) {
+            // What was no query stays as it was, and so does the query.
+            final json = graphqlAsJson(query, _variables.text);
+            _others[_BodyKind.json._group] = (json, const []);
+            _fromJson = (
+              json: json,
+              query: query,
+              variables: _variables.text,
+              kind: _BodyKind.json,
+              type: _BodyKind.json.type,
+            );
+            if (kind._group == _BodyKind.json._group) text = json;
+            if (asJson) _method.text = 'POST'; // as it was sent until now
+          }
+        }
         _formPairs = pairs;
         _body.text = _lastBody = text;
         // The rows come along, as far as the other kind can have them.
@@ -523,7 +596,10 @@ class _ComposePageState extends State<ComposePage> {
     if (chosen && kind != _BodyKind.multipart) return;
     _setHeaders(
       setHeader(_headerPairs, 'Content-Type', switch (kind) {
+        _ when untouched != null => untouched!.isEmpty ? null : untouched,
         _BodyKind.none => null,
+        // It is known, and stays only where it is right.
+        _BodyKind.graphql => type == kind.type ? type : null,
         _BodyKind.multipart => '${kind.type}; boundary=$boundary',
         _BodyKind.file => typeOfFile(_file.text.trim()),
         _ => kind.type,
@@ -641,19 +717,35 @@ class _ComposePageState extends State<ComposePage> {
   bool get _http1 =>
       _saved?.http1 ?? widget.draft.from?.proto.startsWith('HTTP/1') ?? widget.draft.written?.http1 ?? false;
 
+  /// As it was read, as long as it says the same.
+  String get _graphqlText {
+    final now = joinGraphQL(_body.text, _variables.text), old = _saved;
+    if (old == null || old.method != graphqlMethod) return now;
+    final (query, variables) = splitGraphQL(old.body);
+    return joinGraphQL(query, variables) == now ? old.body : now;
+  }
+
   Saved get _now {
     final method = _method.text.trim().toUpperCase();
     return Saved(
       name: widget.draft.name,
-      method: !_socket
+      method: _graphql
+          ? graphqlMethod
+          : !_socket
           ? (method.isEmpty ? 'GET' : method)
           // Which some files call so, and it means the same.
-          : isSocketUrl(_url.text) && (_saved?.method == 'GET' && isSocketUrl(_saved!.url))
-          ? 'GET'
+          : isSocketUrl(_url.text) && _saved != null && isSocketUrl(_saved!.url)
+          ? _saved!.method
           : socketMethod,
       url: _url.text.trim(),
       headers: (widget.draft.captured ? withoutEncoding(_headers.text) : _headers.text).trim(),
-      body: _socket ? _messages.body : (_bodyKind == _BodyKind.none ? '' : _body.text),
+      body: _socket
+          ? _messages.body
+          : switch (_bodyKind) {
+              _BodyKind.none => '',
+              _BodyKind.graphql => _graphqlText,
+              _ => _body.text,
+            },
       http1: _http1,
       takes: [
         for (final take in _takes)
@@ -688,6 +780,7 @@ class _ComposePageState extends State<ComposePage> {
     if (_badTake(t, now.takes) || _badCheck(t, now.checks)) return;
     setState(() => _error = '');
     try {
+      if (_graphql) checkGraphQL(_body.text, _variables.text);
       if (_socket ? _messages.misread : _bodyKind == _BodyKind.multipart && misread(_formPairs)) throw NotStorable();
       if (_source case final file?) {
         // As it reads now, or the next change would not find it.
@@ -697,7 +790,7 @@ class _ComposePageState extends State<ComposePage> {
         final RequestDraft(:placed, :group) = widget.draft;
         final library = libraryOf(widget.session);
         final there = group == library.own || library.groups.any((g) => g.path == group && g.error.isEmpty);
-        final source = placed && group != null && there && now.name.isNotEmpty
+        final source = placed && group != null && there
             ? await _place(group, now)
             : await keepFavorite(context, widget.session, now, group: group);
         if (source == null || !mounted) return;
@@ -743,7 +836,7 @@ class _ComposePageState extends State<ComposePage> {
   }
 
   void _fill(String command) {
-    final t = AppLocalizations.of(context);
+    final t = AppLocalizations.of(context), graph = _graphql;
     try {
       final d = parseCurl(command);
       setState(() {
@@ -764,6 +857,7 @@ class _ComposePageState extends State<ComposePage> {
             ? _Part.query
             : _Part.body;
       });
+      if (graph && graphqlFromJson(_body.text) != null) _setBodyKind(_BodyKind.graphql);
     } on CurlError catch (e) {
       setState(() => _error = t.curlPart(e.what));
     }
@@ -786,8 +880,9 @@ class _ComposePageState extends State<ComposePage> {
         !_socket &&
         d.request.size > 0 &&
         d.request.truncated.isEmpty &&
+        !_graphql &&
         (_keepBody || now.body == _original && _original.isNotEmpty);
-    var headers = _headers.text, body = _socket ? '' : now.body, url = now.url;
+    var method = now.method, headers = _headers.text, body = _socket ? '' : now.body, url = now.url;
     var pieces = const <Piece>[];
     Completer<void>? opening;
     if (!keep) {
@@ -799,11 +894,19 @@ class _ComposePageState extends State<ComposePage> {
     try {
       if (!keep && _bodyKind == _BodyKind.multipart && misread(_formPairs)) throw NotStorable();
       if (_home case final file?) {
-        final ready = await file.ready(Saved(url: url, headers: headers, body: body, files: now.files), environment);
+        final ready = await file.ready(
+          Saved(method: method, url: url, headers: headers, body: body, files: now.files),
+          environment,
+          _graphql ? (_body.text, _variables.text) : null,
+        );
+        method = ready.method;
         (url, headers, body, pieces) = (ready.url, ready.headers, ready.body, ready.pieces);
       } else {
         headers = encodeBasic(headers);
-        if (!keep) {
+        if (_graphql) {
+          (:headers, :body) = graphqlToSend(headers, _body.text, _variables.text);
+          method = 'POST';
+        } else if (!keep) {
           final out = bodyToSend(headers, body, files: now.files);
           (headers, body, pieces) = (out.headers, textOf(out.pieces), piecesWithFiles(out.pieces));
         }
@@ -815,7 +918,7 @@ class _ComposePageState extends State<ComposePage> {
         setState(() => opening = _opening = Completer());
       }
       final id = await client.replay(
-        method: now.method == socketMethod && !isSocketUrl(url) ? 'GET' : now.method,
+        method: method == socketMethod && !isSocketUrl(url) ? 'GET' : method,
         url: url,
         headers: headers,
         body: keep ? '' : body,
@@ -903,13 +1006,13 @@ class _ComposePageState extends State<ComposePage> {
   static const _methodWidth = 100.0, _menuEdge = 4.0;
 
   Widget _methodField(AppLocalizations t, Palette p) {
-    if (_socket) {
+    if (_socket || _graphql) {
       return Container(
         width: _methodWidth,
         height: Sizes.control,
         alignment: Alignment.center,
         decoration: BoxDecoration(color: p.raised, borderRadius: Sizes.radius),
-        child: Text('WebSocket', style: Type.strong.copyWith(color: p.accent)),
+        child: Text(_socket ? 'WebSocket' : 'GraphQL', style: Type.strong.copyWith(color: p.accent)),
       );
     }
     final method = _now.method;
@@ -924,7 +1027,7 @@ class _ComposePageState extends State<ComposePage> {
         style: const MenuStyle(padding: WidgetStatePropertyAll(EdgeInsets.all(_menuEdge))),
         menuChildren: [
           // A captured request may have one that is not among them.
-          for (final m in {..._methods, method})
+          for (final m in {...requestMethods, method})
             Semantics(
               selected: m == method,
               child: MenuItemButton(
@@ -1093,6 +1196,7 @@ class _ComposePageState extends State<ComposePage> {
                   options: [
                     (_BodyKind.none, t.noBodyToSend),
                     (_BodyKind.json, t.json),
+                    (_BodyKind.graphql, 'GraphQL'),
                     (_BodyKind.form, t.form),
                     (_BodyKind.multipart, t.formWithFiles),
                     (_BodyKind.text, t.text),
@@ -1102,10 +1206,11 @@ class _ComposePageState extends State<ComposePage> {
                   onSelect: _setBodyKind,
                 ),
               ),
+              if (_bodyKind == _BodyKind.graphql) TextButton(onPressed: () => _layOutQuery(t), child: Text(t.layOut)),
               if (_bodyKind == _BodyKind.json)
                 TextButton(
                   onPressed: () {
-                    final text = indentJson(_body.text);
+                    final text = indentWithNames(_body.text);
                     setState(() => _error = text == null ? t.notJson : '');
                     if (text != null) _body.text = text;
                   },
@@ -1148,6 +1253,7 @@ class _ComposePageState extends State<ComposePage> {
                 ),
               ),
             ),
+            _BodyKind.graphql => _queryView(t),
             _ => Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
               child: Field(controller: _body, mono: true, fill: true),
@@ -1156,6 +1262,38 @@ class _ComposePageState extends State<ComposePage> {
         ),
       ],
     );
+  }
+
+  /// The query, and beside it the variables. They are above each other where
+  /// there is little room.
+  Widget _queryView(AppLocalizations t) => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+    child: LayoutBuilder(
+      builder: (_, box) {
+        final beside = box.maxWidth > 520;
+        return Flex(
+          direction: beside ? Axis.horizontal : Axis.vertical,
+          children: [
+            Expanded(
+              flex: 3,
+              child: Field(controller: _body, hint: 'query { … }', mono: true, fill: true),
+            ),
+            const SizedBox.square(dimension: 8),
+            Expanded(
+              flex: 2,
+              child: Field(controller: _variables, hint: '${t.queryVariables} {"id": 1}', mono: true, fill: true),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+
+  void _layOutQuery(AppLocalizations t) {
+    final empty = _variables.text.trim().isEmpty, variables = empty ? '' : indentWithNames(_variables.text);
+    setState(() => _error = variables == null ? t.notJson : '');
+    _body.text = formatGraphQL(_body.text, exact: true);
+    if (variables != null) _variables.text = variables;
   }
 
   Widget _takesView(AppLocalizations t, Palette p) => ListView(
@@ -1225,10 +1363,18 @@ class _ComposePageState extends State<ComposePage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final (host, path) = splitUrl(_url.text.trim());
-      final name = widget.draft.name;
+      final name = widget.draft.name, operation = _graphql ? operationOf(_body.text) : '';
       widget.draft.describe(
-        _socket ? 'WS' : _now.method,
-        name.isNotEmpty ? name : (path.length > 1 ? path : host),
+        _socket
+            ? 'WS'
+            : _graphql
+            ? 'GQL'
+            : _now.method,
+        name.isNotEmpty
+            ? name
+            : operation.isNotEmpty
+            ? operation
+            : (path.length > 1 ? path : host),
         blank:
             _saved == null &&
             name.isEmpty &&
@@ -1238,7 +1384,7 @@ class _ComposePageState extends State<ComposePage> {
             _headers.text.isEmpty &&
             _body.text.isEmpty &&
             _messages.rows.isEmpty &&
-            _method.text == 'GET',
+            (_graphql ? _variables.text.isEmpty : _method.text == 'GET'),
         changed: _saved != null && !_saved!.same(_now),
       );
       final now = _written;

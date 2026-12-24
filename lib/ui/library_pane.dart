@@ -6,6 +6,7 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../engine/environments.dart';
+import '../engine/graphql_request.dart';
 import '../engine/http_file.dart';
 import '../engine/library.dart';
 import '../engine/imported.dart';
@@ -14,7 +15,6 @@ import '../engine/postman.dart';
 import '../engine/postman_export.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
-import 'commands.dart';
 import 'compose.dart';
 import 'context_menu.dart';
 import 'cookies.dart';
@@ -244,7 +244,11 @@ class _LibraryPaneState extends State<LibraryPane> {
   Widget _item(String label, VoidCallback run) => MenuItemButton(onPressed: run, child: Text(label));
 
   List<Widget> _groupMenu(AppLocalizations t, HttpSource g) => [
-    if (g.error.isEmpty) _item(t.compose, () => unawaited(newRequest(context, _session, group: g.path))),
+    if (g.error.isEmpty)
+      SubmenuButton(
+        menuChildren: newRequestItems((kind) => unawaited(newRequest(context, _session, kind: kind, group: g.path))),
+        child: Text(t.compose),
+      ),
     if (g.file.requests.isNotEmpty) _item(t.runGroup, () => unawaited(showRun(context, _session, g.path))),
     if (hasFileDialogs && g.error.isEmpty && g.file.requests.isNotEmpty)
       _item(t.exportPostman, () => unawaited(_export(t, g))),
@@ -301,7 +305,9 @@ class _LibraryPaneState extends State<LibraryPane> {
             error: g.error,
             open: query.isNotEmpty || _isOpen(g.path),
             onFold: () => _fold(g.path),
-            onNew: g.error.isEmpty ? () => unawaited(newRequest(context, _session, group: g.path)) : null,
+            onNew: g.error.isEmpty
+                ? (kind) => unawaited(newRequest(context, _session, kind: kind, group: g.path))
+                : null,
             menu: () => _groupMenu(t, g),
           ),
           if (query.isNotEmpty || _isOpen(g.path))
@@ -327,10 +333,9 @@ class _LibraryPaneState extends State<LibraryPane> {
               icon: const Icon(CupertinoIcons.folder_open),
               onPressed: () => unawaited(_openFile()),
             ),
-          IconButton(
-            tooltip: '${t.compose}  ${Command.compose.keys}',
+          NewRequestButton(
             icon: const Icon(CupertinoIcons.plus),
-            onPressed: () => unawaited(newRequest(context, _session)),
+            onChoose: (kind) => unawaited(newRequest(context, _session, kind: kind)),
           ),
         ],
       ),
@@ -400,7 +405,7 @@ class _Group extends StatefulWidget {
   final String name, path, error;
   final bool open;
   final VoidCallback onFold;
-  final VoidCallback? onNew;
+  final ValueChanged<RequestKind>? onNew;
   final List<Widget> Function() menu;
 
   @override
@@ -436,11 +441,11 @@ class _GroupState extends State<_Group> {
               const SizedBox(width: 7),
               Expanded(child: Text(w.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
               if (w.onNew != null)
-                IconButton(
+                NewRequestButton(
                   tooltip: t.compose,
                   style: small,
                   icon: Icon(CupertinoIcons.plus, size: 12, color: p.faint),
-                  onPressed: w.onNew,
+                  onChoose: w.onNew!,
                 ),
               IconButton(
                 tooltip: t.more,
@@ -502,6 +507,7 @@ class _Request extends StatelessWidget {
     final p = Palette.of(context), socket = request.method == 'WEBSOCKET';
     final method = switch (request.method) {
       'WEBSOCKET' => 'WS',
+      graphqlMethod => 'GQL',
       'DELETE' => 'DEL',
       'OPTIONS' => 'OPT',
       final m => m,
@@ -509,7 +515,12 @@ class _Request extends StatelessWidget {
     return ContextMenu(
       items: menu,
       child: Tooltip(
-        message: '${socket ? 'WebSocket' : request.method} ${request.url}',
+        message:
+            '${socket
+                ? 'WebSocket'
+                : request.method == graphqlMethod
+                ? 'GraphQL'
+                : request.method} ${request.url}',
         waitDuration: const Duration(milliseconds: 800),
         child: Semantics(
           selected: on,

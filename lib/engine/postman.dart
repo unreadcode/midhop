@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'environments.dart';
+import 'graphql_request.dart';
 import 'http_file.dart';
 import 'imported.dart';
 import 'request_parts.dart';
@@ -114,7 +115,8 @@ class Postman extends Imported {
           if (_text(h['key']).trim().isNotEmpty) Pair(_oneLine(_text(h['key'])), _known(_oneLine(_text(h['value'])))),
       ],
     };
-    final (type, body, files) = _body(name, r['body'], directory);
+    final method = _text(r['method']).trim().toUpperCase(), graph = method == 'POST' ? _graphql(r['body']) : null;
+    final (type, body, files) = graph == null ? _body(name, r['body'], directory) : ('', graph, false);
     // Several parts only make sense with their boundary.
     final behavior = item['protocolProfileBehavior'];
     final untyped = behavior is Map && behavior['disabledSystemHeaders'] is Map
@@ -127,11 +129,14 @@ class Postman extends Imported {
     if (auth != null) (url, headers) = _auth(name, auth, url, headers);
     final (takes, more) = _script(item);
     if (more) miss(LeftOut.script, name);
-    final method = _text(r['method']).trim().toUpperCase();
     return Saved(
       // The address is shown anyway if there is none.
       name: name == _known(_text(r['url'] is Map ? r['url']['raw'] : r['url'])).trim() ? '' : name,
-      method: method.isEmpty ? 'GET' : method,
+      method: graph != null
+          ? graphqlMethod
+          : method.isEmpty
+          ? 'GET'
+          : method,
       url: url,
       headers: headerLines(headers),
       body: body,
@@ -192,6 +197,23 @@ class Postman extends Imported {
     final first = _use.matchAsPrefix(url)?[1];
     if (first != null && (variables[first]?.contains(RegExp(r'://|\{\{')) ?? true)) return url;
     return 'http://$url';
+  }
+
+  /// A query with its variables as a file has them, or null if there is none or
+  /// a file cannot have it.
+  String? _graphql(Object? body) {
+    if (body is! Map<String, dynamic> || !_on(body) || body['mode'] != 'graphql') return null;
+    final g = body['graphql'];
+    if (g is! Map) return null;
+    final query = _known(_text(g['query'])), variables = _known(_text(g['variables']));
+    if (query.trim().isEmpty || misreadGraphQL(query, variables)) return null;
+    final text = joinGraphQL(query, variables);
+    try {
+      HttpFile.parse('').add(Saved(name: '', method: graphqlMethod, url: 'http://a/', body: text));
+      return text;
+    } on NotStorable {
+      return null;
+    }
   }
 
   /// The content type, the body, and whether lines of it stand for files.

@@ -77,10 +77,11 @@ void main() {
     await tap(tester, find.widgetWithText(FilledButton, 'Save'));
   }
 
-  Future<void> menu(WidgetTester tester, Finder row, String item) async {
+  Future<void> menu(WidgetTester tester, Finder row, String item, [String? then]) async {
     await tester.tap(row, buttons: kSecondaryButton);
     await tester.pumpAndSettle();
-    await tap(tester, find.widgetWithText(MenuItemButton, item));
+    await tap(tester, then == null ? find.widgetWithText(MenuItemButton, item) : find.text(item).last);
+    if (then != null) await tap(tester, find.widgetWithText(MenuItemButton, then));
   }
 
   Future<void> rename(WidgetTester tester, Finder row, String name) async {
@@ -397,7 +398,7 @@ void main() {
   testWidgets('a new request goes along when its group is renamed', (tester) async {
     file('Shop').writeAsStringSync('@host = https://shop.test\n');
     final s = await open(tester, login, 'Login');
-    await menu(tester, row('Shop'), 'New request');
+    await menu(tester, row('Shop'), 'New request', 'HTTP');
     await newRequest(tester, asked: true);
     await type(
       tester,
@@ -410,7 +411,6 @@ void main() {
     await settle(tester);
     expect(find.text('https://shop.test/a'), findsOneWidget);
     await tap(tester, save());
-    await tap(tester, find.widgetWithText(FilledButton, 'Save'));
     expect(kept('Store').single.url, '{{host}}/a');
   });
 }

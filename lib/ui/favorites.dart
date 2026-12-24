@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../engine/copy_as.dart';
 import '../engine/environments.dart';
+import '../engine/graphql_request.dart';
 import '../engine/http_file.dart';
 import '../engine/library.dart';
 import '../engine/imported.dart';
@@ -33,6 +34,7 @@ String? favoriteProblem(AppLocalizations t, Object e) => switch (e) {
   NotWritable() => t.notWritable,
   ChangedMeanwhile() => t.favoriteChanged,
   GroupExists(:final name) => t.groupExists(name),
+  BadVariables(:final names) => names.isEmpty ? t.badVariables : t.badVariableValues(names.join(', ')),
   MissingVariables(:final names) => t.favoriteMissing(names.join(', ')),
   BadEnvironments(:final path) => t.environmentsBad(path),
   FileSystemException(:final path, :final osError, :final message) => '${path ?? ''}: ${osError?.message ?? message}',
@@ -58,8 +60,11 @@ Future<HttpSource?> keepFavorite(BuildContext context, EngineSession session, Sa
 /// The path says more than the host, which is in the list anyway.
 String proposedName(Saved r) {
   if (r.name.isNotEmpty) return r.name;
+  if (r.method == graphqlMethod) {
+    if (operationOf(splitGraphQL(r.body).$1) case final name when name.isNotEmpty) return name;
+  }
   final path = Uri.tryParse(r.url)?.path ?? '';
-  return '${r.method} ${path.isEmpty ? '/' : path}';
+  return '${r.method == graphqlMethod ? 'GraphQL' : r.method} ${path.isEmpty ? '/' : path}';
 }
 
 class _Keep extends StatefulWidget {

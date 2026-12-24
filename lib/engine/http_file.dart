@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show ValueNotifier, debugPrint, listEqu
 
 import 'check.dart';
 import 'environments.dart';
+import 'graphql_request.dart';
 import 'request_parts.dart';
 import 'take.dart';
 import 'upload.dart';
@@ -415,9 +416,13 @@ class HttpFile {
     return _text(out);
   }
 
+  /// The files that the body of a request names, or the query in it.
+  static List<String> _named(Saved r) =>
+      r.method == graphqlMethod ? filesIn('', splitGraphQL(r.body).$1) : filesIn(r.headers, r.body);
+
   static void _add(List<String> before, Saved r) {
     if (r.takes.any((t) => !t.valid) || r.checks.any((c) => !c.valid)) throw NotStorable();
-    final files = filesIn(r.headers, r.body);
+    final files = _named(r);
     // Meant literally, or as seen from another file.
     if (files.isNotEmpty && !r.files || files.any((f) => !isAbsolutePath(f))) throw NotStorable();
     while (before.isNotEmpty && before.last.trim().isEmpty) {
@@ -452,7 +457,7 @@ class HttpFile {
   String replace(int index, Saved r) {
     final p = _places[index], old = requests[index], named = r.name != old.name;
     final after = _lines.sublist(p.end, p.to);
-    if (!r.files && filesIn(r.headers, r.body).isNotEmpty) throw NotStorable();
+    if (!r.files && _named(r).isNotEmpty) throw NotStorable();
     if (!listEquals(r.takes, old.takes) && r.takes.any((t) => !t.valid)) throw NotStorable();
     final recheck = !listEquals(r.checks, old.checks);
     if (recheck && r.checks.any((c) => !c.valid)) throw NotStorable();
@@ -630,16 +635,44 @@ class HttpFile {
   }
 
   /// The request as it is to be sent. [directory] is that of the file. In a
-  /// body, a name without a value may well be meant literally.
+  /// body, a name without a value may well be meant literally. If the parts of a
+  /// [graphql] request are known, they are not looked for in the body.
   Future<Ready> ready(
     Saved r,
     String directory, {
     Map<String, String> chosen = const {},
     Map<String, String> shared = const {},
+    (String query, String variables)? graphql,
   }) async {
     final missing = <String>{};
     String fill(String text, Set<String> missing) => this.fill(text, missing, chosen: chosen, shared: shared);
     final url = fill(r.url, missing), headers = fill(r.headers, missing);
+    if (r.method == graphqlMethod && !isSocketUrl(url)) {
+      var (query, variables) = graphql ?? splitGraphQL(r.body);
+      final named = r.files ? filesIn('', query.trimRight()) : const <String>[];
+      if (named.isNotEmpty) fill(named.single, missing);
+      if (missing.isNotEmpty) throw MissingVariables(missing.toList());
+      if (named.isNotEmpty) {
+        final read = bodyToSend(
+          '',
+          query.trimRight(),
+          files: true,
+          directory: directory,
+          fill: (s) => fill(s, {}),
+          path: (s) => fill(s, {}),
+        );
+        query = [for (final p in read.pieces) p.file.isEmpty ? p.text : File(p.file).readAsStringSync()].join();
+      }
+      final out = graphqlToSend(headers, query, variables, fill: (s) => fill(s, {}), literal: named.isNotEmpty);
+      return Ready(
+        name: r.name,
+        method: 'POST',
+        url: url,
+        headers: encodeBasic(out.headers),
+        body: out.body,
+        http1: r.http1,
+      );
+    }
     if (r.files) {
       for (final f in filesIn(headers, r.body)) {
         fill(f, missing);
@@ -724,9 +757,9 @@ class HttpSource {
 
   /// The request as it is to be sent, with the values that [environment] has
   /// now. None is chosen if that is empty.
-  Future<Ready> ready(Saved r, [String environment = '']) async {
+  Future<Ready> ready(Saved r, [String environment = '', (String, String)? graphql]) async {
     final (:chosen, :shared) = _values(environment);
-    return file.ready(r, File(path).absolute.parent.path, chosen: chosen, shared: shared);
+    return file.ready(r, File(path).absolute.parent.path, chosen: chosen, shared: shared, graphql: graphql);
   }
 
   /// The same for a message. As in a body, a name without a value stays.

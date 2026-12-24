@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'graphql_request.dart';
 import 'http_file.dart';
 import 'imported.dart';
 import 'request_parts.dart';
@@ -102,7 +103,8 @@ class PostmanExport {
     var headers = headerPairs(r.headers);
     final type = headerOf(headers, 'Content-Type');
     final Map<String, Object?>? body;
-    (headers, body) = _body(name, type, headers, r.body);
+    final graph = r.method == graphqlMethod;
+    (headers, body) = graph ? (headers, _graphql(name, r)) : _body(name, type, headers, r.body);
     final Map<String, Object?>? auth;
     (headers, auth) = _auth(headers);
     final behavior = {
@@ -111,7 +113,7 @@ class PostmanExport {
       if (body != null && const {'GET', 'HEAD', 'COPY', 'PURGE', 'UNLOCK'}.contains(r.method))
         'disableBodyPruning': true,
       // It would add one.
-      if (body != null && type.isEmpty) 'disabledSystemHeaders': {'content-type': true},
+      if (body != null && type.isEmpty && !graph) 'disabledSystemHeaders': {'content-type': true},
     };
     return {
       'name': name,
@@ -134,7 +136,7 @@ class PostmanExport {
       if (behavior.isNotEmpty) 'protocolProfileBehavior': behavior,
       'request': {
         'auth': ?auth,
-        'method': r.method,
+        'method': graph ? 'POST' : r.method,
         'header': [for (final h in headers) _field(_known(h.name), _known(h.value))],
         'body': ?body,
         'url': _url(_known(r.url)),
@@ -232,6 +234,19 @@ class PostmanExport {
   static bool _filled(String text) => filesIn('', text).isNotEmpty && fileOfBody(text) == null;
 
   /// The body, and the headers without what Postman adds for it.
+  Map<String, Object?>? _graphql(String name, Saved r) {
+    final (query, variables) = splitGraphQL(r.body);
+    if (query.isEmpty && variables.isEmpty) return null;
+    if (r.files && filesIn('', query).isNotEmpty) {
+      _miss(LeftOut.body, name);
+      return null;
+    }
+    return {
+      'mode': 'graphql',
+      'graphql': {'query': _known(query), 'variables': _known(variables)},
+    };
+  }
+
   (List<Pair>, Map<String, Object?>?) _body(String name, String type, List<Pair> headers, String body) {
     if (body.isEmpty) return (headers, null);
     final kind = type.split(';').first.trim().toLowerCase();

@@ -14,6 +14,8 @@ class Written {
     required this.url,
     this.headers = '',
     this.body = '',
+    this.variables = '',
+    this.graphql = false,
     this.kind = '',
     this.socket = false,
     this.messages,
@@ -30,6 +32,12 @@ class Written {
 
   /// As it is in the fields, which may not be a request yet.
   final String name, method, url, headers, body;
+
+  /// Those of a GraphQL query, which is the body then.
+  final String variables;
+
+  /// Whether it is one even while no body is chosen.
+  final bool graphql;
 
   /// How the body is edited.
   final String kind;
@@ -60,6 +68,8 @@ class Written {
     url: url,
     headers: headers,
     body: body,
+    variables: variables,
+    graphql: graphql,
     kind: kind,
     socket: socket,
     messages: messages,
@@ -80,6 +90,8 @@ class Written {
       url == o.url &&
       headers == o.headers &&
       body == o.body &&
+      variables == o.variables &&
+      graphql == o.graphql &&
       kind == o.kind &&
       socket == o.socket &&
       listEquals(messages, o.messages) &&
@@ -129,6 +141,8 @@ class Written {
     'url': url,
     'headers': headers,
     'body': body,
+    if (variables.isNotEmpty) 'variables': variables,
+    if (graphql) 'graphql': true,
     'kind': kind,
     if (socket) 'socket': true,
     if (messages case final all? when all.isNotEmpty || socket)
@@ -152,6 +166,8 @@ class Written {
     url: j['url'] as String,
     headers: j['headers'] as String? ?? '',
     body: j['body'] as String? ?? '',
+    variables: j['variables'] as String? ?? '',
+    graphql: j['graphql'] as bool? ?? false,
     kind: j['kind'] as String? ?? '',
     socket: j['socket'] as bool? ?? false,
     messages: switch (j['messages']) {

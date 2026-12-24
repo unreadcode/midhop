@@ -8,7 +8,6 @@ import 'package:flutter/services.dart';
 
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
-import 'commands.dart';
 import 'compose.dart';
 import 'context_menu.dart';
 import 'drafts.dart';
@@ -83,7 +82,7 @@ class DraftPages extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final drafts = Drafts.of(session), t = AppLocalizations.of(context);
+    final drafts = Drafts.of(session);
     return ListenableBuilder(
       listenable: drafts,
       builder: (context, _) => Panel(
@@ -99,10 +98,9 @@ class DraftPages extends StatelessWidget {
                   onTap: () => drafts.show(d),
                   onClose: () => drafts.close(d),
                 ),
-              IconButton(
-                tooltip: '${t.compose}  ${Command.compose.keys}',
+              NewRequestButton(
                 icon: const Icon(CupertinoIcons.plus, size: 13),
-                onPressed: () => unawaited(newRequest(context, session)),
+                onChoose: (kind) => unawaited(newRequest(context, session, kind: kind)),
               ),
             ],
           ),

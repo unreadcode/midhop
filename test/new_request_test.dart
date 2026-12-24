@@ -63,10 +63,7 @@ void main() {
     file('Shop.http').writeAsStringSync('');
     final s = await start(tester);
     await page(tester);
-    await tester.tap(tip('New request').first);
-    await settle(tester);
-    await tester.tap(find.descendant(of: dialog, matching: find.text('Shop')));
-    await newRequest(tester, name: ' Live\u00a0 feed ', socket: true, asked: true);
+    await newRequest(tester, name: ' Live\u00a0 feed ', kind: 'WebSocket', group: 'Shop');
     expect(find.widgetWithText(FilledButton, 'Connect'), findsOneWidget);
     expect(find.descendant(of: find.byType(ComposePage), matching: find.text('Body')), findsNothing);
     expect(tip('Method'), findsNothing);
@@ -89,7 +86,7 @@ void main() {
   testWidgets('what was chosen is still known after a restart', (tester) async {
     await start(tester);
     await page(tester);
-    await newRequest(tester, name: 'Mine', socket: true);
+    await newRequest(tester, name: 'Mine', kind: 'WebSocket');
     await tester.pump(const Duration(seconds: 1));
     await start(tester);
     await page(tester);
@@ -101,14 +98,25 @@ void main() {
     expect(file('favorites.http').readAsStringSync(), '### Mine\nWEBSOCKET wss://a.test/\n');
   });
 
-  testWidgets('one without a name asks for it when it is kept', (tester) async {
+  testWidgets('a name is not needed', (tester) async {
     await start(tester);
     await page(tester);
-    await newRequest(tester);
+    await tester.tap(tip('New request').first);
+    await settle(tester);
+    expect(dialog, findsNothing, reason: 'first the menu');
+    expect(
+      [for (final e in find.byType(MenuItemButton).evaluate()) ((e.widget as MenuItemButton).child! as Text).data],
+      ['HTTP', 'GraphQL', 'WebSocket'],
+    );
+    await tester.tap(find.widgetWithText(MenuItemButton, 'HTTP'));
+    await settle(tester);
+    expect(find.descendant(of: dialog, matching: find.text('New HTTP request')), findsOneWidget);
+    await newRequest(tester, method: 'PUT', asked: true);
     await tester.enterText(hinted('https://'), 'https://a.test/x');
     await tester.pumpAndSettle();
     await save(tester);
-    expect(dialog, findsOneWidget);
+    expect(dialog, findsNothing);
+    expect(file('favorites.http').readAsStringSync(), '###\nPUT https://a.test/x\n');
   });
 
   testWidgets('a group that cannot be written, or was closed, is asked for again', (tester) async {
@@ -119,10 +127,7 @@ void main() {
     s.prefs.httpFiles = [outside.path];
     await page(tester);
     Future<void> make(String group, String name) async {
-      await tester.tap(tip('New request').first);
-      await settle(tester);
-      await tester.tap(find.descendant(of: dialog, matching: find.text(group)));
-      await newRequest(tester, name: name, asked: true);
+      await newRequest(tester, name: name, group: group);
       await tester.enterText(hinted('https://').last, 'https://a.test/$name');
       await tester.pumpAndSettle();
     }

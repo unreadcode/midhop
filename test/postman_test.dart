@@ -163,6 +163,36 @@ void main() {
   tearDown(() => home.deleteSync(recursive: true));
   Environments env() => Environments.near(lib.own);
 
+  test('a query that a file cannot hold is imported as JSON', () async {
+    await lib.load();
+    Object item(String name, String query) => {
+      'name': name,
+      'request': {
+        'method': 'POST',
+        'url': 'https://a.test/',
+        'body': {
+          'mode': 'graphql',
+          'graphql': {'query': query, 'variables': '{"n": 1}'},
+        },
+      },
+    };
+    const query = '{ a }\n\n### fragments\nfragment F on X { b }';
+    final from = Postman.parse(
+      jsonEncode({
+        'info': {'name': 'G', 'schema': 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'},
+        'item': [item('Odd', query), item('Plain', '{ a }')],
+      }),
+      directory: '/',
+    );
+    await from.keepIn(lib);
+    final [odd, plain] = lib.groups.single.file.requests;
+    expect((odd.method, plain.method), ('POST', 'GRAPHQL'));
+    expect(jsonDecode(odd.body), {
+      'query': query,
+      'variables': {'n': 1},
+    });
+  });
+
   test('a collection becomes groups', () async {
     await lib.load();
     final from = Postman.parse('\ufeff$_shop', directory: '/exports');
@@ -187,10 +217,7 @@ void main() {
     expect(form.headers, 'Content-Type: application/x-www-form-urlencoded\nAuthorization: Bearer {{token}}');
     expect(form.body, 'a+b=c%26d&v={{key}}');
     expect(graph.headers, contains('Authorization: Basic ${base64.encode(utf8.encode('ada:x:y'))}'));
-    expect(jsonDecode(graph.body.replaceAll('{{id}}', '3')), {
-      'query': 'query (\$id: ID) {\n  a(id: \$id)\n}',
-      'variables': {'id': 3},
-    });
+    expect((graph.method, graph.body), ('GRAPHQL', 'query (\$id: ID) {\n  a(id: \$id)\n}\n\n{"id": {{id}}}'));
     expect(signed.headers, isEmpty);
 
     final one = lib.at(groups[1]).file.requests.single;

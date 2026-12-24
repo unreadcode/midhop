@@ -175,13 +175,12 @@ void main() {
     expect((users.existsSync(), shop.existsSync()), (true, true));
 
     // A new one goes to the group that it was started from.
-    await menu(tester, 'Users', 'New request');
-    await newRequest(tester, asked: true);
+    await menu(tester, 'Users', 'New request', 'HTTP');
+    await newRequest(tester, name: 'Me', asked: true);
     await tester.enterText(hinted('https://'), 'https://a.test/me');
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, 'Save'));
     await settle(tester);
-    await name('Me');
     expect(users.readAsStringSync(), '### Me\nGET https://a.test/me\n');
 
     await tester.tap(find.text('Mine'));

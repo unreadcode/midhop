@@ -490,12 +490,24 @@ Future<void> pump(WidgetTester tester, EngineSession s, Locale locale, Brightnes
 Finder tip(String name) => find.byTooltip(RegExp('^${RegExp.escape(name)}(  .+)?\$'));
 
 /// Makes a new request with the dialog, which is open already if [asked].
-Future<void> newRequest(WidgetTester tester, {String name = '', bool socket = false, bool asked = false}) async {
-  if (!asked) await tester.tap(tip('New request').first);
+Future<void> newRequest(
+  WidgetTester tester, {
+  String name = '',
+  String kind = 'HTTP',
+  String method = '',
+  String group = '',
+  bool asked = false,
+}) async {
+  if (!asked) {
+    await tester.tap(tip('New request').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, kind));
+  }
   await tester.pumpAndSettle();
   final dialog = find.byType(AlertDialog);
   Finder within(Finder f) => find.descendant(of: dialog, matching: f);
-  if (socket) await tester.tap(within(find.text('WebSocket')));
+  if (method.isNotEmpty) await tester.tap(within(find.text(method)));
+  if (group.isNotEmpty) await tester.tap(within(find.text(group)));
   await tester.enterText(within(find.byType(TextField)), name);
   await tester.tap(within(find.widgetWithText(FilledButton, 'Create')));
   await tester.pumpAndSettle();
