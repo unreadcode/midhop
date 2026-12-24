@@ -575,7 +575,7 @@ class _ComposePageState extends State<ComposePage> {
                     r.method == now.method &&
                     r.url == now.url &&
                     r.body.trim() == now.body.trim() &&
-                    (now.name.isEmpty || r.name == now.name),
+                    r.name == now.name, // the only thing that tells a copy apart
                 orElse: () => now,
               ),
       );

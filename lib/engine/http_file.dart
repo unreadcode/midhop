@@ -38,6 +38,9 @@ class Saved {
   /// captured it is only text.
   final bool files;
 
+  /// What it is called in lists.
+  String get label => name.isEmpty ? url : name;
+
   /// The same under another name, which is one line in the file.
   Saved named(String name) => Saved(
     name: name.replaceAll(RegExp(r'\s+'), ' ').trim(),
@@ -326,6 +329,29 @@ class HttpFile {
     return _text([...out, ..._lines.sublist(at)]);
   }
 
+  /// The file with a copy of the request at [index] right after it, called
+  /// [name]. Variables count in the whole file, and what other editors call
+  /// the request is only for one, so these are not repeated.
+  String duplicate(int index, String name) {
+    final p = _places[index], above = <String>[];
+    var script = false;
+    for (final l in _lines.sublist(p.title >= 0 ? p.title + 1 : p.from, p.start)) {
+      if (!script && (_variable.hasMatch(l.trim()) || _name.hasMatch(l.trim()))) continue;
+      if (l.trim().isEmpty && above.isEmpty) continue;
+      if (l.trim().startsWith('< {%')) script = true;
+      if (l.contains('%}')) script = false;
+      above.add(l);
+    }
+    return _text([
+      ..._lines.sublist(0, p.to),
+      if (_lines[p.to - 1].trim().isNotEmpty) '',
+      _title(name),
+      ...above,
+      ..._lines.sublist(p.start, p.to),
+      ..._lines.sublist(p.to),
+    ]);
+  }
+
   static final _use = RegExp(r'\{\{\s*([^{}]+?)\s*\}\}');
 
   static final _shared = RegExp(r'^\$shared\s+(\S+)$');
@@ -462,6 +488,36 @@ class HttpSource {
     saved.value++;
   }
 
+  /// Where a request that was read is [now].
+  int _find(HttpSource now, Saved old) {
+    var i = file.requests.indexOf(old);
+    final all = now.file.requests;
+    if (i < 0 || i >= all.length || !all[i].same(old)) i = all.indexWhere(old.same);
+    if (i < 0) throw ChangedMeanwhile();
+    return i;
+  }
+
+  /// Puts a copy of a request right after it, under a name that is free.
+  /// Returns it with the file as it is then.
+  Future<(HttpSource, Saved)> duplicate(Saved r) async {
+    final now = await load(path);
+    if (now.error.isNotEmpty) throw FileSystemException(now.error, path);
+    final i = _find(now, r), names = {for (final o in now.file.requests) o.label};
+    // After "List 2" comes "List 3", but "Error 404" may just be called so.
+    var base = r.label;
+    final counted = RegExp(r'^(.+) \d+$').firstMatch(base)?[1];
+    if (names.contains(counted)) base = counted!;
+    var n = 2;
+    while (names.contains('$base $n')) {
+      n++;
+    }
+    final text = now.file.duplicate(i, '$base $n');
+    File(path).writeAsStringSync(text, flush: true);
+    saved.value++;
+    final after = HttpSource(path, HttpFile.parse(text));
+    return (after, after.file.requests[i + 1]);
+  }
+
   /// Changes the file as it is now, not as it was when it was read. [old] is
   /// the request to replace, or to remove if [to] is null; without it, [to] is
   /// added.
@@ -472,10 +528,7 @@ class HttpSource {
     if (old == null) {
       text = now.file.add(to!);
     } else {
-      var i = file.requests.indexOf(old);
-      final all = now.file.requests;
-      if (i < 0 || i >= all.length || !all[i].same(old)) i = all.indexWhere(old.same);
-      if (i < 0) throw ChangedMeanwhile();
+      final i = _find(now, old);
       text = to == null ? now.file.remove(i) : now.file.replace(i, to);
     }
     File(path).writeAsStringSync(text, flush: true);

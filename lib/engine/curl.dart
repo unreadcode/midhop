@@ -232,6 +232,9 @@ const _ignored = {
   '--no-progress-meter',
 };
 
+/// A path that has characters which mean something to curl.
+final _quotedPath = RegExp(r'^@"((?:[^"\\]|\\.)*)"(?:;type=[^;]*)?$');
+
 /// Reads a curl command as browsers and API documentation offer them. What it
 /// does not know is an error: guessing would send something else.
 Draft parseCurl(String command) {
@@ -241,7 +244,8 @@ Draft parseCurl(String command) {
   var get = false, json = false;
   final headers = <(String, String)>[], data = <String>[], form = <Pair>[];
   var file = '';
-  bool has(String name) => headers.any((h) => h.$1.toLowerCase() == name);
+  final without = <String>{};
+  bool has(String name) => without.contains(name) || headers.any((h) => h.$1.toLowerCase() == name);
   void address(String s) {
     if (url.isNotEmpty) throw CurlError(s); // one request at a time
     url = s;
@@ -258,7 +262,9 @@ Draft parseCurl(String command) {
       case '--header':
         final h = value(), at = h.indexOf(':');
         if (h.startsWith('@')) throw CurlError('$option $h');
-        if (at > 0) {
+        if (at > 0 && h.substring(at + 1).trim().isEmpty) {
+          without.add(h.substring(0, at).trim().toLowerCase()); // not even what curl adds on its own
+        } else if (at > 0) {
           headers.add((h.substring(0, at).trim(), h.substring(at + 1).trim()));
         } else if (h.endsWith(';')) {
           headers.add((h.substring(0, h.length - 1), ''));
@@ -280,8 +286,11 @@ Draft parseCurl(String command) {
         if (option == '--form' && to.startsWith(RegExp('[@<]'))) {
           // Its type is told from its name. Where the command would have run
           // is not known.
-          final path = to.substring(1).replaceFirst(RegExp(r';type=[^;]*$'), '');
-          if (to.startsWith('<') || !isAbsolutePath(path) || path.contains(';')) throw CurlError('$option $v');
+          final quoted = _quotedPath.firstMatch(to)?[1]?.replaceAllMapped(RegExp(r'\\(["\\])'), (m) => m[1]!);
+          final path = quoted ?? to.substring(1).replaceFirst(RegExp(r';type=[^;]*$'), '');
+          if (to.startsWith('<') || !isAbsolutePath(path) || quoted == null && path.contains(';')) {
+            throw CurlError('$option $v');
+          }
           form.add(Pair(name, path, file: true));
         } else {
           if (option == '--form' && to.contains(';type=')) throw CurlError('$option $v');
@@ -409,6 +418,8 @@ const _perMessage = {
   'upgrade',
 };
 
+bool isPerMessage(String name) => _perMessage.contains(name.toLowerCase());
+
 /// The fields of a captured request that are worth sending again.
 List<(String, String)> fieldsToSend(Detail d, List<(String, String)> captured) {
   final host = Uri.tryParse(d.url)?.authority ?? '';
@@ -426,17 +437,24 @@ List<(String, String)> fieldsToSend(Detail d, List<(String, String)> captured) {
 String _quote(String s) {
   // zsh replaces a word such as "=ls".
   if (RegExp(r'^[\w@%+:,./-][\w@%+=:,./-]*$').hasMatch(s)) return s;
+  if (s.contains('\r')) {
+    // A terminal would take it for the Return key. "!" is special in there.
+    const codes = {r'\': r'\\', "'": r"\'", '\n': r'\n', '\r': r'\r', '\t': r'\t', '!': r'\x21'};
+    return "\$'${s.replaceAllMapped(RegExp("[\\\\'\n\r\t!]"), (m) => codes[m[0]]!)}'";
+  }
   return "'${s.replaceAll("'", r"'\''")}'";
 }
 
 /// Writes a command for a POSIX shell. [body] is null if it is not text.
+/// Instead of it, [data] has options with their values.
 String toCurl({
   required String method,
   required String url,
   required List<(String, String)> headers,
   required String? body,
+  List<(String, String)> data = const [],
 }) {
-  final hasBody = body == null || body.isNotEmpty;
+  final hasBody = body == null || body.isNotEmpty || data.isNotEmpty;
   final compressed = headers.any((h) => h.$1.toLowerCase() == 'accept-encoding');
   return [
     [
@@ -448,6 +466,7 @@ String toCurl({
     for (final (name, value) in headers)
       if (name.toLowerCase() != 'accept-encoding') '-H ${_quote(value.isEmpty ? '$name;' : '$name: $value')}',
     if (compressed) '--compressed',
+    for (final (option, value) in data) '$option ${_quote(value)}',
     if (body == null) '--data-binary @body.bin' else if (body.isNotEmpty) '--data-raw ${_quote(body)}',
   ].join(' \\\n  ');
 }

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../engine/copy_as.dart';
 import '../engine/environments.dart';
 import '../engine/http_file.dart';
 import '../engine/library.dart';
@@ -29,6 +30,7 @@ Library libraryOf(EngineSession session) =>
 String? favoriteProblem(AppLocalizations t, Object e) => switch (e) {
   NotStorable() => t.favoriteUnfit,
   NotImportable() => t.notImportable,
+  NotWritable() => t.notWritable,
   ChangedMeanwhile() => t.favoriteChanged,
   GroupExists(:final name) => t.groupExists(name),
   MissingVariables(:final names) => t.favoriteMissing(names.join(', ')),
