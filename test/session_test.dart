@@ -13,6 +13,7 @@ import 'package:tapira/engine/condition.dart';
 import 'package:tapira/engine/http_file.dart';
 import 'package:tapira/engine/launcher.dart';
 import 'package:tapira/engine/models.dart';
+import 'package:tapira/engine/run.dart';
 import 'package:tapira/engine/session.dart';
 import 'package:tapira/engine/take.dart';
 
@@ -72,6 +73,26 @@ void main() {
     await send(who);
     await until(() => seen.length == 2);
     expect(seen, [null, 'Bearer abc']);
+
+    // The same as one run, where the second needs what the first brings.
+    File('${home.path}/http-client.private.env.json').deleteSync();
+    File(
+      path,
+    ).writeAsStringSync('\n### Broken\nGET {{at}}/{{none}}\n\n### Last\nGET {{at}}/me\n', mode: FileMode.append);
+    final session = EngineSession(_Launcher(home.path, engine.absolute.path));
+    addTearDown(session.dispose);
+    await session.connect();
+    final run = GroupRun(session, path);
+    addTearDown(run.dispose);
+    await run.start();
+    expect([for (final i in run.items) i.state], [RunState.passed, RunState.passed, RunState.failed, RunState.waiting]);
+    expect(run.items[2].problem, isA<MissingVariables>());
+    expect(seen, [null, 'Bearer abc', null, 'Bearer abc']);
+    run.setStopAtFailure(false);
+    run.choose(run.items[1], on: false);
+    await run.start();
+    expect((run.finished, run.failures, run.running), (3, 1, false));
+    expect(seen.length, 6);
   }, skip: engine.existsSync() ? false : 'bin/tapira is not built');
 
   test(

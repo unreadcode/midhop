@@ -35,7 +35,7 @@ import 'windows.dart';
 enum _Tab { overview, raw, headers, query, body, messages }
 
 class DetailPane extends StatefulWidget {
-  const DetailPane({super.key, required this.session, required this.id, this.onAnswer});
+  const DetailPane({super.key, required this.session, required this.id, this.onAnswer, this.onClose});
 
   final EngineSession session;
   final int id;
@@ -43,6 +43,9 @@ class DetailPane extends StatefulWidget {
   /// Hears of every change. With this, only the answer is shown, as the request
   /// is on screen already.
   final ValueChanged<Detail>? onAnswer;
+
+  /// Closes it where it is not that of the list.
+  final VoidCallback? onClose;
 
   @override
   State<DetailPane> createState() => _DetailPaneState();
@@ -258,7 +261,7 @@ class _DetailPaneState extends State<DetailPane> {
       IconButton(
         tooltip: t.close,
         icon: const Icon(CupertinoIcons.xmark, size: 13),
-        onPressed: widget.session.closeDetail,
+        onPressed: widget.onClose ?? widget.session.closeDetail,
       ),
     ];
   }

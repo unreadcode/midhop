@@ -63,6 +63,9 @@ class FakeClient extends EngineClient {
   /// Set to behave like an engine that is gone.
   bool gone = false;
 
+  /// Whether no answer comes to its end.
+  bool pending = false;
+
   /// How long saving takes.
   Duration delay = Duration.zero;
   bool evicted = false;
@@ -138,7 +141,7 @@ class FakeClient extends EngineClient {
       'resp_header': ':status: 200\r\ncontent-type: $type\r\n$moreAnswered',
       if (id == grpcId) 'resp_trailer': 'Grpc-Status: 5\r\nGrpc-Message: no%20such%20user\r\n',
       'error': id == 5 ? 'client rejected the TLS handshake (consider --passthrough pinned.example.com)' : '',
-      'done': id != 3 && id != socket,
+      'done': id != 3 && id != socket && !pending,
       'writable': id == socket,
       'first_byte_us': 80000,
       'duration_us': 250000,

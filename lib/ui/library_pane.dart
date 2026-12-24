@@ -21,6 +21,7 @@ import 'environments.dart';
 import 'favorites.dart';
 import 'palette.dart';
 import 'panel.dart';
+import 'run_group.dart';
 import 'sheet.dart';
 import 'window.dart';
 
@@ -210,6 +211,7 @@ class _LibraryPaneState extends State<LibraryPane> {
 
   List<Widget> _groupMenu(AppLocalizations t, HttpSource g) => [
     if (g.error.isEmpty) _item(t.compose, () => compose(_session, group: g.path)),
+    if (g.file.requests.isNotEmpty) _item(t.runGroup, () => unawaited(showRun(context, _session, g.path))),
     if (_library.isOwn(g.path)) ...[
       _item(t.renameThis, () => _renameGroup(t, g)),
       const Divider(height: 9),

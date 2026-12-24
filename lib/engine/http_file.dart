@@ -308,6 +308,24 @@ class HttpFile {
     ]);
   }
 
+  /// The file with the request at [from] moved to the place [to]. What is above
+  /// a request moves along, and variables count wherever they are.
+  String reorder(int from, int to) {
+    final order = [for (var i = 0; i < requests.length; i++) i];
+    order.insert(to, order.removeAt(from));
+    final out = <String>[];
+    var at = 0;
+    for (final (i, p) in _places.indexed) {
+      out.addAll(_lines.sublist(at, p.from)); // sections without a request
+      final q = _places[order[i]], own = _lines.sublist(q.from, q.to);
+      if (q.title < 0) out.add('###');
+      out.addAll(own);
+      if (own.last.trim().isNotEmpty) out.add('');
+      at = p.to;
+    }
+    return _text([...out, ..._lines.sublist(at)]);
+  }
+
   static final _use = RegExp(r'\{\{\s*([^{}]+?)\s*\}\}');
 
   static final _shared = RegExp(r'^\$shared\s+(\S+)$');
@@ -430,6 +448,18 @@ class HttpSource {
       chosen: environment.isEmpty ? const {} : all.values(environment),
       shared: all.values(Environments.shared),
     );
+  }
+
+  /// Moves a request within the file, if that is still as it was.
+  Future<void> reorder(int from, int to) async {
+    final now = await load(path), all = now.file.requests, seen = file.requests;
+    if (now.error.isNotEmpty) throw FileSystemException(now.error, path);
+    if (all.length != seen.length || [for (var i = 0; i < all.length; i++) all[i].same(seen[i])].contains(false)) {
+      throw ChangedMeanwhile();
+    }
+    if (from == to) return;
+    File(path).writeAsStringSync(now.file.reorder(from, to), flush: true);
+    saved.value++;
   }
 
   /// Changes the file as it is now, not as it was when it was read. [old] is
