@@ -59,7 +59,7 @@ func list(args []string) (int, error) {
 		if r.Error != "" {
 			fmt.Fprintf(w, "\t\t\t\t\t\t\t\t\t  %s\n", r.Error)
 		}
-		if r.Fault == "" {
+		if r.Fault == "" && r.GRPC == 0 {
 			continue
 		}
 		full, _, err := s.Get(r.ID) // the summary has only the first error
@@ -70,6 +70,9 @@ func list(args []string) (int, error) {
 			for _, e := range full.Fault.Errors {
 				fmt.Fprintf(w, "\t\t\t\t\t\t\t\t\t  %s: %q\n", full.Fault.Kind, e.Message) // the server chose it
 			}
+		}
+		if r.GRPC != 0 {
+			fmt.Fprintf(w, "\t\t\t\t\t\t\t\t\t  gRPC %d: %q\n", r.GRPC, full.GRPCMessage())
 		}
 	}
 	return 0, w.Flush()

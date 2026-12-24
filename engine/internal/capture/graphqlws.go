@@ -56,10 +56,9 @@ func (c *Calls) Read(client bool, data []byte) *SocketCall {
 		if !client {
 			break
 		}
-		if op := operationsIn(payload); m.ID != "" {
-			c.names[m.ID] = shorten(op)
-		} else {
-			m.Name = shorten(op)
+		m.Name = shorten(operationsIn(payload))
+		if len(m.ID) <= callIDLimit { // longer ones could fill the memory
+			c.names[m.ID] = m.Name
 		}
 	case "next", "data":
 		if !client {
@@ -70,10 +69,10 @@ func (c *Calls) Read(client bool, data []byte) *SocketCall {
 			m.Fault = refusal(payload)
 		}
 	}
-	if m.ID != "" {
+	if m.Name == "" && m.ID != "" {
 		m.Name = c.names[m.ID]
-		m.ID = clip(m.ID, callIDLimit)
 	}
+	m.ID = clip(m.ID, callIDLimit)
 	return m
 }
 

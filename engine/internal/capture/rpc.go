@@ -20,6 +20,8 @@ import (
 
 const (
 	unpackLimit = 32 << 20 // how much of a body is unpacked to get to its last frame
+	unpackLeast = 1 << 20  // and of a small one, which may otherwise
+	unpackTimes = 50       // grow to this many times its size
 	endLimit    = 1 << 20  // of that frame, before and after its own compression
 )
 
@@ -53,7 +55,8 @@ func (r *Record) callIn(stored io.Reader) *Call {
 		return nil
 	}
 	if body != stored {
-		body = io.LimitReader(body, unpackLimit)
+		// Little data can stand for a lot, and the writer waits for this.
+		body = io.LimitReader(body, min(unpackLimit, max(unpackLeast, unpackTimes*r.Resp.Stored)))
 	}
 	switch {
 	case unary:
@@ -84,11 +87,15 @@ func (r *Record) callIn(stored io.Reader) *Call {
 	if err != nil {
 		return nil
 	}
+	return &Call{Code: int(code), Message: grpcMessage(trailer)}
+}
+
+func grpcMessage(trailer string) string {
 	message := HeaderValue(trailer, "Grpc-Message")
 	if s, err := url.PathUnescape(message); err == nil { // or it has a stray percent sign
 		message = s
 	}
-	return &Call{Code: int(code), Message: brief(message)}
+	return brief(message)
 }
 
 // asksConnect tells the requests of Connect from others that get JSON.

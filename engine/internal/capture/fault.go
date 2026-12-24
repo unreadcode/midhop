@@ -176,6 +176,10 @@ func readAnswer(d *json.Decoder) (a answer) {
 				if d.Decode(&raw) != nil {
 					return a
 				}
+				if a.fault.Count >= maxFaults {
+					a.fault.Count++ // a short answer can hold a million of them
+					continue
+				}
 				a.fault.add("GraphQL", graphQLError(raw))
 			}
 		case key == "data" && value == json.Delim('{'):

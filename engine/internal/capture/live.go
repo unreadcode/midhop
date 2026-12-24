@@ -133,6 +133,14 @@ func (r *Record) grpcStatus() int {
 	return int(n)
 }
 
+// GRPCMessage is what the server says about a gRPC call that failed.
+func (r *Record) GRPCMessage() string {
+	if r.Call != nil {
+		return r.Call.Message
+	}
+	return grpcMessage(r.RespTrail + r.RespHeader)
+}
+
 // failed reports whether the request went wrong at any level.
 func (s *Summary) failed() bool {
 	return s.Error != "" || s.Status >= 400 || s.GRPC != 0 || s.Fault != ""

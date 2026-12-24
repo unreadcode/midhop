@@ -235,11 +235,24 @@ func TestLastFrameOfHugeBody(t *testing.T) {
 
 func TestUnpackLimit(t *testing.T) {
 	a := answered{header: "Content-Type: application/grpc-web\r\nContent-Encoding: gzip", status: 200}
-	r := a.record()
-	for size, found := range map[int]bool{unpackLimit / 2: true, unpackLimit: false} {
-		body := zipped(frame(0, strings.Repeat("\x00", size)) + frame(0x80, "grpc-status:5"))
-		if c := r.callIn(strings.NewReader(body)); (c != nil) != found {
-			t.Errorf("%d: %+v", size, c)
+	for _, c := range []struct {
+		size   int
+		stored int64 // or 0 for what it is
+		found  bool
+	}{
+		{unpackLimit / 2, unpackLimit, true},
+		{unpackLimit, unpackLimit, false},
+		// Little data can stand for a lot, and the only writer unpacks it.
+		{unpackLeast / 2, 0, true},
+		{unpackLimit / 2, 0, false},
+	} {
+		body := zipped(frame(0, strings.Repeat("\x00", c.size)) + frame(0x80, "grpc-status:5"))
+		r := a.record()
+		if r.Resp.Stored = c.stored; c.stored == 0 {
+			r.Resp.Stored = int64(len(body))
+		}
+		if got := r.callIn(strings.NewReader(body)); (got != nil) != c.found {
+			t.Errorf("%d in %d: %+v", c.size, r.Resp.Stored, got)
 		}
 	}
 }

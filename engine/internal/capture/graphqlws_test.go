@@ -121,6 +121,27 @@ func TestCalls(t *testing.T) {
 	}
 }
 
+func TestLongIDsAreNotKept(t *testing.T) {
+	c := NewCalls("\nSec-WebSocket-Protocol: graphql-ws")
+	long := strings.Repeat("x", 60<<10)
+	for _, name := range []string{"A", "B"} {
+		m := c.Read(true, []byte(start(long+name, name)))
+		if m == nil || m.Name != "subscription "+name || len(m.ID) > callIDLimit+3 {
+			t.Errorf("%+v", m)
+		}
+	}
+	if m := c.Read(false, []byte(`{"id":"`+long+`A","type":"next"}`)); m == nil || m.Name != "" {
+		t.Errorf("%+v", m)
+	}
+	kept := 0
+	for id := range c.names {
+		kept += len(id)
+	}
+	if kept > 1<<10 {
+		t.Errorf("keeps %d bytes of two IDs", kept)
+	}
+}
+
 func FuzzCalls(f *testing.F) {
 	f.Add(true, `{"id":"a","type":"subscribe","payload":{"query":"subscription On { m }"}}`)
 	f.Add(false, `{"id":1,"type":"error","payload":[{"message":"x"},7]}`)

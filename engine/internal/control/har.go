@@ -236,7 +236,7 @@ func (e *Engine) harEntry(rec *capture.Record) (h harEntry) {
 		h.Request.PostData = e.harBody(&rec.Req, rec.ReqHeader)
 	}
 	h.Response = harMessage{Status: &rec.Status, StatusText: &text, HTTPVersion: rec.Proto, Cookies: []harPair{},
-		Headers: harHeaders(rec.RespHeader), RedirectURL: &empty, HeadersSize: -1, BodySize: rec.Resp.Size}
+		Headers: harHeaders(rec.RespHeader + rec.RespTrail), RedirectURL: &empty, HeadersSize: -1, BodySize: rec.Resp.Size}
 	size := rec.Resp.Size
 	if rec.Kind == "websocket" {
 		size = 0

@@ -191,6 +191,37 @@ func TestExport(t *testing.T) {
 	}
 }
 
+// How a call of gRPC ended is in trailers, or in the last frame of gRPC-Web.
+func TestFailedCalls(t *testing.T) {
+	home, s := newSession(t, capture.DefaultLimits)
+	plain := note(s, "http", "POST", "https://a.test/shop.Orders/grpc", 200, "node", 0, "")
+	plain.Edit(func(r *capture.Record) {
+		r.Proto = "HTTP/2.0"
+		r.RespHeader = ":status: 200\r\ncontent-type: application/grpc\r\n"
+		r.RespTrail = "Grpc-Status: 7\r\nGrpc-Message: not%20your account\r\n"
+	})
+	plain.End(nil)
+	last := "grpc-status:7\r\ngrpc-message:not your account"
+	web := note(s, "http", "POST", "https://a.test/shop.Orders/web", 200, "node", 0, "\x80\x00\x00\x00"+string(rune(len(last)))+last)
+	web.Edit(func(r *capture.Record) {
+		r.RespHeader = "HTTP/1.1 200 OK\r\nContent-Type: application/grpc-web+proto\r\n\r\n"
+	})
+	web.End(nil)
+	s.Close()
+	if out, _, _ := tapira(t, home, "ls", "--failed"); strings.Count(out, `gRPC 7: "not your account"`) != 2 {
+		t.Error(out)
+	}
+	out, _, _ := tapira(t, home, "export", "--failed")
+	back := imported(t, out)
+	terms, err := capture.Compile([]capture.Condition{{Field: "state", Op: "is", Value: "error"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := back.List(capture.Filter{Terms: terms}, 0, 10); len(list) != 2 {
+		t.Errorf("%d of 2 are still known to have failed: %s", len(list), out)
+	}
+}
+
 func TestExportFile(t *testing.T) {
 	home, s := sample(t)
 	s.Close()
