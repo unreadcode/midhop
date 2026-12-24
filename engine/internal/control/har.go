@@ -100,24 +100,89 @@ func (e *Engine) har(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_, _ = io.WriteString(w, `{"log":{"version":"1.2","creator":{"name":"Tapira","version":"0.1"},"entries":[`)
+	_, _ = WriteHAR(w, e.Store, ids, false)
+}
+
+// HARReport tells what became of the requests that were to be exported.
+type HARReport struct {
+	Written int
+	Partial int // of those written, the ones whose content was not kept completely
+	Lost    int // could not be read
+}
+
+// InHAR reports whether an archive can hold records of this kind.
+func InHAR(kind string) bool { return kind != "tunnel" && kind != "event" }
+
+// WriteHAR exports records as an HTTP Archive 1.2. With redact, the headers
+// that log someone in lose their values. The error is that of w.
+func WriteHAR(w io.Writer, s *capture.Store, ids []int64, redact bool) (r HARReport, err error) {
+	e := &Engine{Store: s}
+	if _, err = io.WriteString(w, `{"log":{"version":"1.2","creator":{"name":"Tapira","version":"0.1"},"entries":[`); err != nil {
+		return r, err
+	}
 	sep := "\n"
 	for _, id := range ids {
-		rec, _, err := e.Store.Get(id)
-		if err != nil || rec.Kind == "tunnel" || rec.Kind == "event" {
+		rec, _, err := s.Get(id)
+		if err != nil || rec.ID != id { // the engine has cleared or renumbered the session
+			r.Lost++
 			continue
 		}
-		b, err := json.Marshal(e.harEntry(&rec))
+		if !InHAR(rec.Kind) {
+			continue
+		}
+		h := e.harEntry(&rec)
+		if redact {
+			h.redact()
+		}
+		b, err := json.Marshal(h)
 		if err != nil {
+			r.Lost++
 			continue
 		}
 		if _, err := io.WriteString(w, sep); err != nil {
-			return
+			return r, err
 		}
-		_, _ = w.Write(b)
+		if _, err := w.Write(b); err != nil {
+			return r, err
+		}
 		sep = ",\n"
+		r.Written++
+		if p := h.Request.PostData; rec.Req.Truncated != "" || rec.Resp.Truncated != "" || rec.FramesLost > 0 ||
+			p != nil && p.Comment != "" || h.Response.Content.Comment != "" {
+			r.Partial++
+		}
 	}
-	_, _ = io.WriteString(w, "\n]}}\n")
+	_, err = io.WriteString(w, "\n]}}\n")
+	return r, err
+}
+
+// Redacted stands for a value that was taken out.
+const Redacted = "[redacted]"
+
+func (h *harEntry) redact() {
+	for _, m := range []*harMessage{&h.Request, &h.Response} {
+		for i := range m.Cookies {
+			m.Cookies[i].Value = Redacted
+		}
+		secret := false
+		for i := range m.Headers {
+			f := &m.Headers[i]
+			// A line that begins with a space goes on with the field before.
+			if !strings.HasPrefix(f.Name, " ") && !strings.HasPrefix(f.Name, "\t") {
+				switch strings.ToLower(strings.TrimSpace(f.Name)) {
+				case "authorization", "proxy-authorization", "cookie", "set-cookie", "x-api-key":
+					secret = true
+				default:
+					secret = false
+				}
+			} else if secret {
+				f.Name = " " // is a part of the value, too
+			}
+			if secret {
+				f.Value = Redacted
+			}
+		}
+	}
 }
 
 // chosen reads the "ids" parameter, which takes the place of a filter.

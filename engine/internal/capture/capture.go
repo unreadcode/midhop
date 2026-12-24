@@ -176,27 +176,12 @@ func Reopen(dir string, lim Limits) (*Store, error) {
 }
 
 func (s *Store) reload(idx *os.File) error {
-	br := bufio.NewReaderSize(idx, 1<<20)
-	for {
-		line, err := br.ReadBytes('\n')
-		if err != nil && !errors.Is(err, io.EOF) {
-			return err
-		}
-		var r Record
-		// A crash can leave a partial last line, which the next one would join.
-		if err != nil || json.Unmarshal(line, &r) != nil || r.ID < 1 {
-			if err := idx.Truncate(s.idxOff); err != nil {
-				return err
-			}
-			break
-		}
-		for int64(len(s.slots)) < r.ID {
-			sl := new(slot)
-			sl.state.Store(&state{gone: true})
-			s.slots = append(s.slots, sl)
-		}
-		s.slots[r.ID-1].state.Store(&state{sum: r.summary(true).pack(), off: s.idxOff, n: len(line) - 1})
-		s.idxOff += int64(len(line))
+	if err := s.readIndex(idx); err != nil && !errors.Is(err, errDamaged) {
+		return err
+	}
+	// A crash can leave a partial last line, which the next one would join.
+	if err := idx.Truncate(s.idxOff); err != nil {
+		return err
 	}
 	s.loadMarks()
 	es, err := os.ReadDir(s.Dir)
