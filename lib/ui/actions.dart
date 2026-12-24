@@ -20,6 +20,7 @@ import 'favorites.dart';
 import 'keep_many.dart';
 import 'rules.dart';
 import 'settings.dart';
+import 'stats.dart';
 import 'window.dart';
 
 /// A captured request as a command.
@@ -263,6 +264,8 @@ List<Widget> requestMenu(BuildContext context, EngineSession session, Summary r,
       item('${t.addFavorite}…', () => go(a.favoriteAll(ids)), Command.favorite),
       item(t.copyUrl, () => go(a.copyUrls(ids)), Command.copyUrl),
       if (hasFileDialogs) item(t.exportChosen, () => go(a.export(ids))),
+      line,
+      item('${t.statistics}…', () => go(showStats(context, session))),
     ];
   }
   final host = hostOf(r.url), bare = withoutQuery(r.url);
@@ -303,5 +306,6 @@ List<Widget> requestMenu(BuildContext context, EngineSession session, Summary r,
       ]),
     if (r.url.startsWith('https:'))
       item(t.dontDecrypt(hostWithoutPort(host)), () => go(a.dontDecrypt(hostWithoutPort(host)))),
+    item('${t.statistics}…', () => go(showStats(context, session))),
   ];
 }

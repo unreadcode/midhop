@@ -15,6 +15,7 @@ import 'package:tapira/engine/launcher.dart';
 import 'package:tapira/engine/models.dart';
 import 'package:tapira/engine/run.dart';
 import 'package:tapira/engine/session.dart';
+import 'package:tapira/engine/stats.dart';
 import 'package:tapira/engine/take.dart';
 
 /// Runs against the real engine; build it first (see CLAUDE.md).
@@ -163,6 +164,15 @@ void main() {
 
       expect(session.groups.total, 1, reason: 'the sidebar counts what the filter lets through');
       expect(session.groups.hosts.single.name, '127.0.0.1:${server.port}');
+      final figures = await session.client!.stats(const Filter(), StatsBy.path);
+      expect((figures.total.count, figures.total.failed, figures.total.received, figures.total.timed), (3, 1, 21, 3));
+      expect(
+        [for (final r in figures.rows) '${r.name}${r.path}'],
+        [
+          for (final path in ['/a', '/b', '/bad']) '${session.groups.hosts.single.name}$path',
+        ],
+      );
+      expect(figures.rows.first.median, greaterThan(Duration.zero));
 
       final host = session.groups.hosts.single.name;
       session.fold(host);

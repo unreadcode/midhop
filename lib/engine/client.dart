@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'models.dart';
+import 'stats.dart';
 import 'upload.dart';
 
 /// The engine refused a request.
@@ -142,6 +143,10 @@ class EngineClient {
       },
     );
   }
+
+  /// The figures of the matching requests, in all and by group.
+  Future<Stats> stats(Filter filter, StatsBy by) async =>
+      Stats.fromJson(by, await _json('GET', _uri('/stats', {..._query(filter), 'by': by.name})));
 
   Future<Detail> record(int id) async => Detail.fromJson(await _json('GET', _uri('/records/$id')));
 

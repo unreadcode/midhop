@@ -9,6 +9,7 @@ import 'package:tapira/engine/client.dart';
 import 'package:tapira/engine/launcher.dart';
 import 'package:tapira/engine/models.dart';
 import 'package:tapira/engine/session.dart';
+import 'package:tapira/engine/stats.dart';
 import 'package:tapira/engine/upload.dart';
 import 'package:tapira/l10n/app_localizations.dart';
 import 'package:tapira/ui/home.dart';
@@ -48,6 +49,17 @@ class FakeClient extends EngineClient {
   Future<Page> records(Filter filter, {required int offset, required int limit, int? find}) async {
     if (slow case final wait?) await wait;
     return Page(rows.length, rows.skip(offset).take(limit).toList(), index: rows.indexWhere((r) => r.id == find));
+  }
+
+  /// What was asked for the statistics, and the answers.
+  final counted = <(Filter, StatsBy)>[];
+  Stats Function(StatsBy by) figures = (by) => Stats(by, const Stat(), const []);
+
+  @override
+  Future<Stats> stats(Filter filter, StatsBy by) async {
+    counted.add((filter, by));
+    if (slow case final wait?) await wait;
+    return gone ? throw const SocketException('gone') : figures(by);
   }
 
   /// Holds answers back until it ends.
