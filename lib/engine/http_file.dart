@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show ValueNotifier, listEquals;
 
 import 'environments.dart';
 import 'request_parts.dart';
@@ -351,6 +351,9 @@ class HttpSource {
   final String path, error;
   final HttpFile file;
 
+  /// Counts how often a file was changed, for whoever shows one.
+  static final saved = ValueNotifier(0);
+
   static Future<HttpSource> load(String path, {bool mayMiss = false}) async {
     final empty = HttpFile.parse('');
     try {
@@ -393,5 +396,6 @@ class HttpSource {
       text = to == null ? now.file.remove(i) : now.file.replace(i, to);
     }
     File(path).writeAsStringSync(text, flush: true);
+    saved.value++;
   }
 }

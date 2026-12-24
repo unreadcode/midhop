@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tapira/ui/library_pane.dart';
 import 'package:tapira/ui/sheet.dart';
 
 import 'fakes.dart';
@@ -41,16 +42,27 @@ void main() {
     await settle(tester);
   }
 
+  Finder hinted(String hint) => find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == hint);
+
+  Future<void> menu(WidgetTester tester, String on, String item, [String? then]) async {
+    final row = find.descendant(of: find.byType(LibraryPane), matching: find.text(on));
+    await tester.tap(row, buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(MenuItemButton), matching: find.text(item)).evaluate().isEmpty
+          ? find.text(item).last
+          : find.descendant(of: find.byType(MenuItemButton), matching: find.text(item)),
+    );
+    await tester.pumpAndSettle();
+    if (then == null) return;
+    await tester.tap(find.widgetWithText(MenuItemButton, then));
+    await tester.pumpAndSettle();
+  }
+
   Finder field(int i) => find.descendant(of: find.byType(Dialog), matching: find.byType(TextField)).at(i);
 
   testWidgets('a captured request is kept, changed, sent and removed', (tester) async {
     final s = await open(tester);
-    await tester.tap(tip('Favorites'));
-    await settle(tester);
-    expect(find.textContaining('Right-click a request'), findsOneWidget);
-    await tester.tap(tip('Close'));
-    await tester.pumpAndSettle();
-
     s.select(2);
     await tester.pumpAndSettle();
     await press(tester, LogicalKeyboardKey.keyS);
@@ -58,7 +70,7 @@ void main() {
     await tester.enterText(field(0), 'New item');
     await tester.tap(find.text('Save'));
     await settle(tester);
-    expect(find.text('Added to favorites'), findsOneWidget);
+    expect(find.text('Saved to API requests'), findsOneWidget);
     expect(
       own().readAsStringSync(),
       '### New item\n'
@@ -68,7 +80,7 @@ void main() {
     );
 
     await press(tester, LogicalKeyboardKey.keyB);
-    await tester.tap(find.text('New item'));
+    await tester.tap(find.text('New item').first);
     await tester.pumpAndSettle();
     expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'Save')).onPressed, isNull);
     await tester.tap(find.text('Edit as text'));
@@ -83,45 +95,42 @@ void main() {
     await tester.tap(find.text('Save'));
     await settle(tester);
     expect(own().readAsStringSync(), contains('\n\nname=Eve\n'), reason: 'once more without opening it again');
-    await tester.tap(tip('Close').last);
-    await settle(tester);
-
-    await tester.tap(tip('Send').last);
+    await tester.tap(find.widgetWithText(FilledButton, 'Send'));
     await settle(tester);
     expect(s.fake.sent.single['body'], 'name=Eve');
-    expect(find.byType(Dialog), findsNothing);
-    expect(s.selected, 1);
+    expect(s.selected, 2, reason: 'the captured requests stay as they are');
 
-    await press(tester, LogicalKeyboardKey.keyB);
-    await tester.tap(tip('Delete'));
-    await tester.pumpAndSettle();
+    await menu(tester, 'New item', 'Delete');
     await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
     await settle(tester);
     expect(own().readAsStringSync().trim(), isEmpty);
+    expect(
+      tester.widget<TextButton>(find.widgetWithText(TextButton, 'Save')).onPressed,
+      isNotNull,
+      reason: 'what is open can be kept again',
+    );
   });
 
   testWidgets('files of others are shown, with their variables', (tester) async {
-    final shop = File('${home.path}/shop.http')
+    final shop = File('${home.path}/shop/shop.http')
+      ..createSync(recursive: true)
       ..writeAsStringSync(
         '@host = https://shop.test\n\n### List\nGET {{host}}/items\n\n### Who\nGET {{host}}/{{user}}\n',
       );
     own().writeAsStringSync('### Mine\nGET https://mine.test/\n');
     final s = await open(tester);
-    s.prefs.httpFiles = [shop.path, '${home.path}/gone.http'];
+    s.prefs.httpFiles = [shop.path, '${home.path}/shop/gone.http'];
     await press(tester, LogicalKeyboardKey.keyB);
-    expect(find.text('My favorites'), findsOneWidget);
+    expect(find.text('Mine'), findsOneWidget);
     expect(find.text('shop.http'), findsOneWidget);
-    expect(find.textContaining('No such file'), findsOneWidget);
-    expect(
-      tester.getCenter(tip('Take off this list. The file stays.').first).dx,
-      closeTo(tester.getCenter(tip('Delete').first).dx, 2),
-    );
-    await tester.tap(find.descendant(of: find.widgetWithText(InkWell, 'Who'), matching: tip('Send')));
+    await tester.tap(find.text('Who'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Send'));
     await settle(tester);
-    expect(find.textContaining('No value for: user.'), findsOneWidget);
+    expect(find.textContaining('No value for: user.'), findsWidgets);
     expect(s.fake.sent, isEmpty);
 
-    await tester.enterText(field(0), 'list');
+    await tester.enterText(hinted('Find by name or URL'), 'list');
     await tester.pumpAndSettle();
     expect(find.text('Mine'), findsNothing);
     await tester.tap(find.text('List'));
@@ -130,11 +139,71 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Send'));
     await settle(tester);
     expect(s.fake.sent.single['url'], 'https://shop.test/items');
-    await tester.tap(tip('Close').last);
-    await settle(tester);
-    await tester.tap(tip('Take off this list. The file stays.').last);
+    await tester.enterText(hinted('Find by name or URL'), '');
+    await tester.pumpAndSettle();
+    await menu(tester, 'gone.http', 'Take off this list. The file stays.');
     await settle(tester);
     expect(s.prefs.httpFiles, [shop.path]);
+    s.prefs.saveNow();
+  });
+
+  testWidgets('requests are kept in groups', (tester) async {
+    own().writeAsStringSync('### Mine\nGET https://mine.test/\n');
+    final s = await open(tester);
+    await press(tester, LogicalKeyboardKey.keyB);
+    Future<void> name(String text) async {
+      await tester.enterText(field(0), text);
+      await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Save')));
+      await settle(tester);
+    }
+
+    await tester.tap(tip('New group'));
+    await tester.pumpAndSettle();
+    await name('Users');
+    expect(find.byType(AlertDialog), findsNothing);
+    await tester.tap(tip('New group'));
+    await tester.pumpAndSettle();
+    await name('Users');
+    expect(find.text('There is a group named “Users”.'), findsOneWidget);
+    await name('Shop');
+    final users = File('${home.path}/Users.http'), shop = File('${home.path}/Shop.http');
+    expect((users.existsSync(), shop.existsSync()), (true, true));
+
+    // A new one goes to the group that it was started from.
+    await menu(tester, 'Users', 'New request');
+    await tester.enterText(hinted('https://'), 'https://a.test/me');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Save'));
+    await settle(tester);
+    await name('Me');
+    expect(users.readAsStringSync(), '### Me\nGET https://a.test/me\n');
+
+    await tester.tap(find.text('Mine'));
+    await tester.pumpAndSettle();
+    await menu(tester, 'Mine', 'Move to', 'Shop');
+    await settle(tester);
+    expect(shop.readAsStringSync(), contains('https://mine.test/'));
+    expect(own().readAsStringSync(), isNot(contains('mine')));
+    await menu(tester, 'Shop', 'Rename');
+    await name('Store');
+    expect(shop.existsSync(), isFalse);
+
+    // What is open went along.
+    await tester.enterText(hinted('https://').last, 'https://mine.test/2');
+    await tester.pumpAndSettle();
+    expect(tip('Not saved'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Save').last);
+    await settle(tester);
+    expect(File('${home.path}/Store.http').readAsStringSync(), contains('https://mine.test/2'));
+
+    await menu(tester, 'Store', 'Delete');
+    expect(find.text('“Store” and the request in it are deleted for good.'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await settle(tester);
+    expect(File('${home.path}/Store.http').existsSync(), isFalse);
+    await tester.tap(find.text('Users'));
+    await tester.pumpAndSettle();
+    expect(find.text('Me'), findsOneWidget, reason: 'the tab only, the group is closed');
     s.prefs.saveNow();
   });
 
@@ -144,8 +213,11 @@ void main() {
     await press(tester, LogicalKeyboardKey.keyB);
     await tester.tap(tip('Edit environments'));
     await tester.pumpAndSettle();
-    Finder hinted(String hint) =>
-        find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == hint, skipOffstage: false);
+    Finder hinted(String hint) => find.descendant(
+      of: find.byType(Dialog),
+      matching: find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == hint, skipOffstage: false),
+      skipOffstage: false,
+    );
     Future<void> tap(Finder f) async {
       await tester.ensureVisible(f);
       await tester.pumpAndSettle();
@@ -164,19 +236,22 @@ void main() {
     await tap(tip('Add an environment'));
     await tester.enterText(hinted('Value').first, 'https://api.test');
     await tester.enterText(hinted('Value').last, 'live-token');
-    await tap(find.text('Save'));
+    await tap(find.widgetWithText(FilledButton, 'Save'));
     expect(find.text('An environment has no name.'), findsOneWidget);
     await tester.enterText(
       find
           .descendant(
-            of: find.ancestor(of: find.text('Name'), matching: find.byType(Field)),
+            of: find.descendant(
+              of: find.byType(Dialog),
+              matching: find.ancestor(of: find.text('Name'), matching: find.byType(Field)),
+            ),
             matching: find.byType(TextField),
           )
           .first,
       'prod',
     );
-    await tap(find.text('Save'));
-    expect(find.text('Edit environments'), findsNothing);
+    await tap(find.widgetWithText(FilledButton, 'Save'));
+    expect(find.byType(Dialog), findsNothing);
     expect(File('${home.path}/http-client.env.json').readAsStringSync(), isNot(contains('token')));
     expect(File('${home.path}/http-client.private.env.json').readAsStringSync(), contains('live-token'));
     expect(s.prefs.environment.value, 'prod', reason: 'the first ones are put to use');
@@ -195,14 +270,13 @@ void main() {
     expect(s.fake.sent.single['headers'], 'Authorization: Bearer dev-token');
 
     // Removing the one in use leaves none.
-    await tap(tip('Close').last);
     await tap(tip('Edit environments'));
     await tap(find.text('Remove this environment'));
-    await tap(find.text('Save'));
+    await tap(find.widgetWithText(FilledButton, 'Save'));
     expect(s.prefs.environment.value, isEmpty);
-    await tester.tap(tip('Send').last);
+    await tester.tap(find.widgetWithText(FilledButton, 'Send'));
     await settle(tester);
-    expect(find.textContaining('No value for: host, token.'), findsOneWidget);
+    expect(find.textContaining('No value for: host'), findsWidgets);
     s.prefs.saveNow();
   });
 
@@ -249,9 +323,9 @@ void main() {
     await settle(tester);
     expect(find.text('Variables from the response 2'), findsOneWidget, reason: 'the window knows what was added');
     expect(find.text('Saved: who, n (All environments)'), findsOneWidget);
-    await tester.tap(tip('Close').last);
-    await settle(tester);
-    await tester.tap(tip('Send').last);
+    await tester.tap(find.text('Who'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Send'));
     await settle(tester);
     expect(s.fake.sent.last['url'], 'https://a.test/Ada/42');
     s.prefs.saveNow();
@@ -266,7 +340,7 @@ void main() {
     ]) {
       final s = await open(tester, locale: locale, size: const Size(960, 480));
       s.prefs.httpFiles = ['${home.path}/${'gone' * 20}.http'];
-      await tester.tap(find.byIcon(CupertinoIcons.star));
+      await tester.tap(find.byIcon(CupertinoIcons.chevron_left_slash_chevron_right));
       await settle(tester);
       expect(tester.takeException(), isNull);
       await tester.tap(find.byIcon(CupertinoIcons.slider_horizontal_3).last);
@@ -274,8 +348,9 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.tap(find.byIcon(CupertinoIcons.xmark).last);
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(CupertinoIcons.paperplane).first, warnIfMissed: false);
-      await settle(tester);
+      await tester.tap(find.byIcon(CupertinoIcons.folder_badge_plus));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       s.select(1);
     }

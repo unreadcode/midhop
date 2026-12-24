@@ -93,7 +93,7 @@ class RequestActions {
     final d = await client.record(id);
     if (d.kind != 'http' && d.kind != 'websocket') return;
     final body = isSocket(d) ? null : await _requestBody(client, d);
-    if (_context case final context? when context.mounted) await compose(context, session, from: d, body: body);
+    compose(session, from: d, body: body);
   });
 
   /// Keeps a request with the favourites.

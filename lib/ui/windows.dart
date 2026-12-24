@@ -70,11 +70,12 @@ class Windows extends ChangeNotifier {
   }
 }
 
-/// Whether what [context] belongs to has the keyboard: no dialog lies on top,
-/// and no other window is in front.
+/// Whether what [context] belongs to has the keyboard: it is on the page that is
+/// shown, no dialog lies on top, and no other window is in front.
 bool hasKeyboard(BuildContext context) {
   final windows = Windows.instance;
-  return (ModalRoute.of(context)?.isCurrent ?? true) &&
+  return Visibility.of(context) &&
+      (ModalRoute.of(context)?.isCurrent ?? true) &&
       (!windows.available || View.of(context).viewId == windows.key.value);
 }
 

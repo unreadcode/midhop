@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
 import 'commands.dart';
-import 'favorites.dart';
+import 'drafts.dart';
 import 'palette.dart';
 import 'rules.dart';
 import 'settings.dart';
@@ -22,18 +22,27 @@ class Rail extends StatelessWidget {
   final VoidCallback onSources;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ListenableBuilder(listenable: Drafts.of(session), builder: (context, _) => _build(context));
+
+  Widget _build(BuildContext context) {
+    final drafts = Drafts.of(session);
     final s = session, t = AppLocalizations.of(context), f = s.filter;
     // The one that is shown opens and closes the panel with the sources.
     Widget list(String name, IconData icon, {required bool marked}) {
-      final on = f.marked == marked;
+      final chosen = f.marked == marked, on = chosen && !drafts.shown;
       return _Item(
         tooltip: on ? '$name\n${t.showSources}' : name,
         icon: icon,
         on: on,
         // Or a closed panel would make requests look lost.
         dot: on && !s.prefs.sources && (f.app.isNotEmpty || f.host.isNotEmpty),
-        onTap: on ? onSources : () => s.setFilter(f.copyWith(marked: marked)),
+        onTap: on
+            ? onSources
+            : () {
+                drafts.hide();
+                if (!chosen) s.setFilter(f.copyWith(marked: marked));
+              },
       );
     }
 
@@ -45,8 +54,9 @@ class Rail extends StatelessWidget {
           list(t.markedOnes, CupertinoIcons.bookmark, marked: true),
           _Item(
             tooltip: '${t.favorites}  ${Command.favorites.keys}',
-            icon: CupertinoIcons.star,
-            onTap: () => unawaited(showFavorites(context, s)),
+            icon: CupertinoIcons.chevron_left_slash_chevron_right,
+            on: drafts.shown,
+            onTap: drafts.showPage,
           ),
           _Item(
             tooltip: '${t.rules}  ${Command.rules.keys}',

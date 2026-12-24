@@ -19,7 +19,7 @@ import '../l10n/app_localizations.dart';
 import 'choice.dart';
 import 'commands.dart';
 import 'detail.dart';
-import 'environments.dart';
+import 'drafts.dart';
 import 'favorites.dart';
 import 'pair_table.dart';
 import 'palette.dart';
@@ -27,23 +27,13 @@ import 'panel.dart';
 import 'segments.dart';
 import 'sheet.dart';
 import 'take_value.dart';
-import 'windows.dart';
 
 /// Opens an empty request, or one to change and send again: [from] is captured,
-/// [saved] is in the file [source]. The window stays open after sending, as the
-/// answer is shown in it.
-Future<void> compose(
-  BuildContext context,
-  EngineSession session, {
-  Detail? from,
-  BodyData? body,
-  HttpSource? source,
-  Saved? saved,
-}) => showSheet<void>(
-  context,
-  dismissible: false, // what was typed would be gone
-  builder: (_) => _Compose(session: session, from: from, body: body, source: source, saved: saved),
-);
+/// [saved] is in the file [source]. It takes the place of the captured requests
+/// in the main window.
+/// A new one can be meant for a [group].
+void compose(EngineSession session, {Detail? from, BodyData? body, HttpSource? source, Saved? saved, String? group}) =>
+    Drafts.of(session).open(RequestDraft(from: from, body: body, source: source, saved: saved, group: group));
 
 /// The captured request [d] as one to keep, or null if its body is not text or
 /// not all there.
@@ -103,24 +93,23 @@ enum _BodyKind {
   final String type;
 }
 
-class _Compose extends StatefulWidget {
-  const _Compose({required this.session, this.from, this.body, this.source, this.saved});
+/// Where a request is written, with its answer below.
+class ComposePage extends StatefulWidget {
+  const ComposePage({super.key, required this.session, required this.draft});
 
   final EngineSession session;
-  final Detail? from;
-  final BodyData? body;
-  final HttpSource? source;
-  final Saved? saved;
+  final RequestDraft draft;
 
   @override
-  State<_Compose> createState() => _ComposeState();
+  State<ComposePage> createState() => _ComposePageState();
 }
 
-class _ComposeState extends State<_Compose> {
+class _ComposePageState extends State<ComposePage> {
   static const _methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 
   final _method = TextEditingController(text: 'GET'), _url = TextEditingController();
   final _body = TextEditingController();
+  final _urlFocus = FocusNode();
 
   // The address and the headers count. Their tables are another way to edit
   // them, and also hold what is turned off.
@@ -145,13 +134,17 @@ class _ComposeState extends State<_Compose> {
   int? _sent;
   Detail? _answer;
 
-  /// Where the request is kept, and as what.
-  late HttpSource? _source = widget.source;
-  late Saved? _saved = widget.saved;
+  HttpSource? get _source => widget.draft.source;
+  Saved? get _saved => widget.draft.saved;
+
+  /// The file whose variables and environments count: a new request can use
+  /// those of its group before it is kept.
+  HttpSource? _home;
+  late HttpSource? _seen = _source;
   Environments? _environments;
 
   /// What becomes a variable when the answer is there.
-  late final _takes = [for (final take in widget.saved?.takes ?? const <Take>[]) TakeFields(take, _typed)];
+  late final _takes = [for (final take in widget.draft.saved?.takes ?? const <Take>[]) TakeFields(take, _typed)];
   final _removed = <TakeFields>[]; // still shown until the next frame
 
   bool get _socket => isSocketUrl(_url.text);
@@ -160,10 +153,10 @@ class _ComposeState extends State<_Compose> {
   @override
   void initState() {
     super.initState();
-    if (widget.saved case final r?) {
+    if (widget.draft.saved case final r?) {
       _load(r.method, r.url, r.headers, r.body);
-    } else if (widget.from case final d?) {
-      final socket = isSocket(d), text = socket ? '' : editableBody(d.request, widget.body);
+    } else if (widget.draft.from case final d?) {
+      final socket = isSocket(d), text = socket ? '' : editableBody(d.request, widget.draft.body);
       _load(d.method, urlToSend(d), headersToSend(d), text ?? '');
       _original = _body.text;
       _keepBody = text == null && d.request.truncated.isEmpty;
@@ -178,11 +171,18 @@ class _ComposeState extends State<_Compose> {
     }
     Environments.saved.addListener(_readEnvironments);
     widget.session.prefs.environment.addListener(_readEnvironments);
-    _environments = _source == null ? null : Environments.near(_source!.path);
+    widget.draft.addListener(_keptElsewhere);
+    _home = _findHome();
+    _environments = _home == null ? null : Environments.near(_home!.path);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _urlFocus.requestFocus();
+    });
   }
 
   @override
   void dispose() {
+    _urlFocus.dispose();
+    widget.draft.removeListener(_keptElsewhere);
     Environments.saved.removeListener(_readEnvironments);
     widget.session.prefs.environment.removeListener(_readEnvironments);
     for (final c in [_method, _url, _headers, _body, _token, _user, _password]) {
@@ -314,12 +314,24 @@ class _ComposeState extends State<_Compose> {
     });
   }
 
+  HttpSource? _findHome() =>
+      _source ??
+      (widget.draft.from == null ? libraryOf(widget.session).at(widget.draft.group ?? widget.session.favorites) : null);
+
   void _readEnvironments() {
-    _environments = _source == null ? null : Environments.near(_source!.path);
+    _home = _findHome();
+    _environments = _home == null ? null : Environments.near(_home!.path);
     _typed();
   }
 
-  /// Which environment is in use, and what the address is with it.
+  /// The draft also tells of its title, which changes nothing here.
+  void _keptElsewhere() {
+    if (_source == _seen) return;
+    _seen = _source;
+    _readEnvironments();
+  }
+
+  /// What the address is with the environment in use, or what is wrong.
   Widget _environment(AppLocalizations t, Palette p, HttpSource source, Environments all) {
     final missing = <String>{};
     final url = source.file.fill(
@@ -334,30 +346,22 @@ class _ComposeState extends State<_Compose> {
         : missing.isNotEmpty
         ? (t.favoriteMissing(missing.join(', ')), p.warning)
         : (url == _url.text.trim() ? '' : url, p.faint);
+    if (text.isEmpty) return const SizedBox();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-      child: Row(
-        children: [
-          Expanded(
-            child: Tooltip(
-              message: text,
-              child: Text(
-                text,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Type.small.copyWith(color: colour),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          EnvironmentChoice(session: widget.session, names: all.names),
-          EditEnvironments(session: widget.session, path: source.path),
-        ],
+      padding: const EdgeInsets.fromLTRB(14, 6, 12, 0),
+      child: Tooltip(
+        message: text,
+        child: Text(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Type.small.copyWith(color: colour),
+        ),
       ),
     );
   }
 
-  bool get _http1 => _saved?.http1 ?? widget.from?.proto.startsWith('HTTP/1') ?? false;
+  bool get _http1 => _saved?.http1 ?? widget.draft.from?.proto.startsWith('HTTP/1') ?? false;
 
   Saved get _now {
     final method = _method.text.trim().toUpperCase();
@@ -394,9 +398,8 @@ class _ComposeState extends State<_Compose> {
       for (final take in from.$2.takes) {
         if (!names.contains(take.name)) _takes.add(TakeFields(take, _typed));
       }
-      _source = source;
-      _saved = from.$2;
     });
+    widget.draft.keptAs(source, from.$2);
   }
 
   /// Keeps the request, or the changes to the one that is kept.
@@ -415,21 +418,21 @@ class _ComposeState extends State<_Compose> {
         await file.change(old: _saved, to: now);
         source = await HttpSource.load(file.path);
       } else {
-        source = await keepFavorite(context, widget.session, now);
+        source = await keepFavorite(context, widget.session, now, group: widget.draft.group);
       }
       if (source == null || !mounted) return;
-      setState(() {
-        _source = source;
+      widget.draft.keptAs(
+        source,
         // As it reads now, or the next change would not find it.
-        _saved = source!.file.requests.lastWhere(
+        source.file.requests.lastWhere(
           (r) =>
               r.method == now.method &&
               r.url == now.url &&
               r.body.trim() == now.body.trim() &&
               (now.name.isEmpty || r.name == now.name),
           orElse: () => now,
-        );
-      });
+        ),
+      );
       _readEnvironments();
     } on Exception catch (e) {
       final problem = favoriteProblem(t, e);
@@ -477,7 +480,7 @@ class _ComposeState extends State<_Compose> {
   }
 
   Future<void> _send() async {
-    final d = widget.from, t = AppLocalizations.of(context), session = widget.session;
+    final d = widget.draft.from, t = AppLocalizations.of(context), session = widget.session;
     if (_sending || _connected) return;
     _sending = true;
     await _catchUp();
@@ -503,7 +506,7 @@ class _ComposeState extends State<_Compose> {
           .join('\n');
     }
     try {
-      if (_source case final file?) {
+      if (_home case final file?) {
         final ready = await file.ready(Saved(url: url, headers: headers, body: body), session.prefs.environment.value);
         (url, headers, body) = (ready.url, ready.headers, ready.body);
       } else {
@@ -686,14 +689,14 @@ class _ComposeState extends State<_Compose> {
   );
 
   Widget _bodyView(AppLocalizations t, Palette p) {
-    final cut = widget.from?.request.truncated.isNotEmpty ?? false;
+    final cut = widget.draft.from?.request.truncated.isNotEmpty ?? false;
     if (_keepBody) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(t.bodyKept(formatSize(widget.from!.request.size))),
+            Text(t.bodyKept(formatSize(widget.draft.from!.request.size))),
             const SizedBox(height: 4),
             TextButton(
               onPressed: () => setState(() {
@@ -813,6 +816,25 @@ class _ComposeState extends State<_Compose> {
     final counts = {_Part.query: count(_queryPairs), _Part.headers: count(_headerPairs), _Part.takes: _takes.length}
       ..removeWhere((_, n) => n == 0);
     void run(Future<void> f) => unawaited(f);
+    // The tab lies above, and may only change between two frames.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final (host, path) = splitUrl(_url.text.trim());
+      final name = _saved?.name ?? '';
+      widget.draft.describe(
+        _socket ? 'WS' : _now.method,
+        name.isNotEmpty ? name : (path.length > 1 ? path : host),
+        blank:
+            _saved == null &&
+            widget.draft.from == null &&
+            _sent == null &&
+            const {'', 'https://'}.contains(_url.text.trim()) &&
+            _headers.text.isEmpty &&
+            _body.text.isEmpty &&
+            _method.text == 'GET',
+        changed: _saved != null && !_saved!.same(_now),
+      );
+    });
 
     final request = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -833,7 +855,7 @@ class _ComposeState extends State<_Compose> {
               const SizedBox(width: 6),
               TextButton(
                 onPressed: _source != null && _saved!.same(_now) ? null : () => run(_keep()),
-                child: Text(_source == null ? t.addFavorite : t.save),
+                child: Text(t.save),
               ),
             ],
           ),
@@ -862,16 +884,8 @@ class _ComposeState extends State<_Compose> {
         const SingleActivator(LogicalKeyboardKey.enter, control: true): () => run(_send()),
         Command.favorite.activator: () => run(_keep()),
       },
-      child: Sheet(
-        title: _saved != null && _saved!.name.isNotEmpty
-            ? _saved!.name
-            : widget.from == null
-            ? t.compose
-            : widget.from?.kind == 'websocket'
-            ? t.editConnect
-            : t.editResend,
-        width: 960,
-        height: 760,
+      child: Focus(
+        focusNode: widget.draft.focus,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -886,7 +900,7 @@ class _ComposeState extends State<_Compose> {
                       controller: _url,
                       hint: 'https://',
                       mono: true,
-                      autofocus: true,
+                      focusNode: _urlFocus,
                       // A whole command pasted here is taken apart.
                       onChanged: (v) {
                         if (RegExp(r'^\s*curl\s').hasMatch(v)) run(_fromField(v));
@@ -905,7 +919,7 @@ class _ComposeState extends State<_Compose> {
                 ],
               ),
             ),
-            if ((_source, _environments) case (final source?, final all?)) _environment(t, p, source, all),
+            if ((_home, _environments) case (final source?, final all?)) _environment(t, p, source, all),
             if (_error.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 6, 12, 0),

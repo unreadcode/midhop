@@ -6,7 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tapira/engine/models.dart';
+import 'package:tapira/engine/session.dart';
+import 'package:tapira/ui/compose.dart';
 import 'package:tapira/ui/detail.dart';
+import 'package:tapira/ui/record_list.dart';
 import 'package:tapira/ui/settings.dart';
 import 'package:tapira/ui/sheet.dart';
 
@@ -24,6 +27,8 @@ void main() {
     return s;
   }
 
+  Finder hinted(String hint) => find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == hint);
+
   for (final locale in locales) {
     testWidgets('details and dialogs fit the smallest window in $locale', (tester) async {
       final s = await open(tester, 1, locale, const Size(960, 480));
@@ -34,7 +39,7 @@ void main() {
         expect(tester.takeException(), isNull, reason: 'record $id');
       }
       s.fake.kept = [Rule(name: 'a'), Rule(url: '*', kind: RuleKind.header)];
-      for (final icon in [CupertinoIcons.plus, CupertinoIcons.slider_horizontal_3, CupertinoIcons.gear_alt]) {
+      for (final icon in [CupertinoIcons.slider_horizontal_3, CupertinoIcons.gear_alt]) {
         await tester.tap(find.byIcon(icon));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: 'dialog $icon');
@@ -42,6 +47,9 @@ void main() {
         Navigator.of(tester.element(find.byType(Dialog))).pop();
         await tester.pumpAndSettle();
       }
+      await tester.tap(find.byIcon(CupertinoIcons.chevron_left_slash_chevron_right));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
     });
   }
 
@@ -63,11 +71,11 @@ void main() {
     final s = await open(tester, 2);
     await tester.tap(tip('Edit and send again'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).at(0), 'https://api.example.com/refused');
+    await tester.enterText(hinted('https://'), 'https://api.example.com/refused');
     await tester.tap(find.text('Send'));
     await tester.pumpAndSettle();
     expect(find.text('refused'), findsOneWidget, reason: 'the dialog stays open with the reason');
-    await tester.enterText(find.byType(TextField).at(0), 'https://api.example.com/x');
+    await tester.enterText(hinted('https://'), 'https://api.example.com/x');
     await tester.tap(find.text('Edit as text'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'name=Bob');
@@ -77,7 +85,7 @@ void main() {
       (s.fake.sent.single['url'], s.fake.sent.single['body'], s.fake.sent.single['from']),
       ('https://api.example.com/x', 'name=Bob', 0),
     );
-    final window = find.byType(Dialog);
+    final window = find.byType(ComposePage);
     expect(
       find.descendant(of: window, matching: find.byType(DetailPane)),
       findsOneWidget,
@@ -87,11 +95,9 @@ void main() {
     expect(s.selected, 2, reason: 'the main window stays as it is');
   });
 
-  Finder hinted(String hint) => find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == hint);
-
   testWidgets('the parts of a request are edited in tables', (tester) async {
     final s = await open(tester, 1);
-    await tester.tap(tip('New request'));
+    await tester.tap(tip('API requests'));
     await tester.pumpAndSettle();
     final url = hinted('https://');
     Future<void> tap(Finder f) async {
@@ -101,7 +107,7 @@ void main() {
 
     await tester.enterText(url, 'https://a.test/p?x=1#t');
     await tester.pumpAndSettle();
-    expect(find.descendant(of: find.byType(Dialog), matching: find.text('Query 1')), findsOneWidget);
+    expect(find.descendant(of: find.byType(ComposePage), matching: find.text('Query 1')), findsOneWidget);
     await tester.enterText(hinted('Name').last, 'q');
     await tester.enterText(hinted('Value').at(1), 'a b&c');
     await tester.pumpAndSettle();
@@ -122,7 +128,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tap(find.text('Body'));
-    await tap(find.descendant(of: find.byType(Dialog), matching: find.text('JSON')));
+    await tap(find.descendant(of: find.byType(ComposePage), matching: find.text('JSON')));
     await tester.enterText(find.byType(TextField).last, '{"a":1}');
     await tap(find.text('Format'));
     await tap(tip('Method'));
@@ -180,7 +186,7 @@ void main() {
       return call.method == 'Clipboard.getData' ? {'text': "curl https://a.test/p -H 'X: 1' -d hello"} : null;
     });
     final s = await open(tester, 1);
-    await tester.tap(tip('New request'));
+    await tester.tap(tip('API requests'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Paste curl command'));
     await tester.pumpAndSettle();
@@ -510,19 +516,51 @@ void main() {
       return call.method == 'Clipboard.getData' ? {'text': command} : null;
     });
     final s = await open(tester, 1);
-    await tester.tap(tip('New request'));
+    await tester.tap(tip('API requests'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).at(0), command);
+    await tester.enterText(hinted('https://'), command);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Send'));
     await tester.pumpAndSettle();
     expect((s.fake.sent.single['url'], s.fake.sent.single['body']), ('https://a.test/p', 'hello'));
   });
 
+  testWidgets('what is being written stays while something else is shown', (tester) async {
+    final s = await open(tester, 1);
+    await tester.tap(tip('API requests'));
+    await tester.pumpAndSettle();
+    await tester.enterText(hinted('https://'), 'https://a.test/half');
+    await tester.pumpAndSettle();
+    expect(find.byType(RecordList), findsNothing, reason: 'it has the place of the captured requests');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(s.total, 5, reason: 'nothing out of sight is cleared');
+
+    await tester.tap(tip('Requests'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RecordList), findsOneWidget);
+    expect(find.text('https://a.test/half'), findsNothing);
+    for (final phase in [Phase.stopped, Phase.ready]) {
+      s
+        ..phase = phase
+        ..setFilter(s.filter);
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(tip('API requests'));
+    await tester.pumpAndSettle();
+    expect(find.text('https://a.test/half'), findsOneWidget);
+    await tester.tap(tip('Close').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(ComposePage), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('dialogs keep what was typed when the engine is gone', (tester) async {
     final s = await open(tester, 1);
     s.fake.kept = [Rule(name: 'mine')];
-    for (final (name, button) in [('New request', 'Send'), ('Rules', 'Save'), ('Settings', 'Save')]) {
+    for (final (name, button) in [('Rules', 'Save'), ('Settings', 'Save')]) {
       s.fake.gone = false;
       await tester.tap(tip(name));
       await tester.pumpAndSettle();

@@ -20,6 +20,7 @@ import 'breakpoint.dart';
 import 'commands.dart';
 import 'compose.dart';
 import 'copy_button.dart';
+import 'drafts.dart';
 import 'messages.dart';
 import 'method_tag.dart';
 import 'overview.dart';
@@ -219,7 +220,7 @@ class _DetailPaneState extends State<DetailPane> {
         IconButton(
           tooltip: '${d.kind == 'http' ? t.editResend : t.editConnect}  ${Command.editResend.keys}',
           icon: const Icon(CupertinoIcons.pencil, size: 14),
-          onPressed: () => unawaited(compose(context, widget.session, from: d, body: _request)),
+          onPressed: () => compose(widget.session, from: d, body: _request),
         ),
       ],
       MenuAnchor(
@@ -412,8 +413,9 @@ class _DetailPaneState extends State<DetailPane> {
       if (only) (_Tab.overview, t.overview),
     ];
     _tabs = [
-      for (final tab in [_Tab.overview, _Tab.raw, _Tab.headers, _Tab.query, _Tab.body])
-        requestTabs.any((r) => r.$1 == tab) ? (tab, false) : null,
+      if (!only)
+        for (final tab in [_Tab.overview, _Tab.raw, _Tab.headers, _Tab.query, _Tab.body])
+          requestTabs.any((r) => r.$1 == tab) ? (tab, false) : null,
       if (!event)
         for (final (tab, _) in responseTabs) (tab, true),
     ];
@@ -529,7 +531,10 @@ class _DetailPaneState extends State<DetailPane> {
                     IconButton(
                       tooltip: t.showInList,
                       icon: const Icon(CupertinoIcons.list_bullet, size: 14),
-                      onPressed: () => widget.session.select(d.id, open: true),
+                      onPressed: () {
+                        Drafts.of(widget.session).hide();
+                        widget.session.select(d.id, open: true);
+                      },
                     ),
                   ],
                   const SizedBox(width: 5),

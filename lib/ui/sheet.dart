@@ -118,6 +118,7 @@ class Field extends StatelessWidget {
     this.mono = false,
     this.fill = false,
     this.autofocus = false,
+    this.focusNode,
     this.onChanged,
     this.onSubmitted,
   });
@@ -129,6 +130,7 @@ class Field extends StatelessWidget {
   /// Takes all the height there is, for several lines.
   final bool fill;
   final bool autofocus;
+  final FocusNode? focusNode;
   final ValueChanged<String>? onChanged, onSubmitted;
 
   @override
@@ -137,6 +139,7 @@ class Field extends StatelessWidget {
     final field = TextField(
       controller: controller,
       autofocus: autofocus,
+      focusNode: focusNode,
       onChanged: onChanged,
       onSubmitted: onSubmitted,
       expands: fill,

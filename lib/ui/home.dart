@@ -13,7 +13,8 @@ import 'breakpoint.dart';
 import 'commands.dart';
 import 'compose.dart';
 import 'detail.dart';
-import 'favorites.dart';
+import 'draft_pages.dart';
+import 'drafts.dart';
 import 'list_head.dart';
 import 'memo.dart';
 import 'palette.dart';
@@ -40,6 +41,10 @@ class _HomeState extends State<Home> {
   bool _restoredSeen = false;
   late final StreamSubscription<String> _said;
   final _query = FocusNode(), _focus = FocusNode();
+
+  /// What is being written outlives a restart of the engine.
+  final _draftsKey = GlobalKey();
+  Drafts get _drafts => Drafts.of(widget.session);
 
   @override
   void initState() {
@@ -68,8 +73,8 @@ class _HomeState extends State<Home> {
 
   /// A click that leaves nothing with the focus gives it to the list, so that
   /// the arrow keys always work.
-  void _keepFocus() => keepFocus(_focus);
-  void _switched() => keepFocus(_focus, switched: true);
+  void _keepFocus() => keepFocus(_drafts.shown ? _drafts.current?.focus ?? _focus : _focus);
+  void _switched() => keepFocus(_drafts.shown ? _drafts.current?.focus ?? _focus : _focus, switched: true);
 
   void _toggleFilter() {
     final open = !widget.session.filtering;
@@ -99,10 +104,22 @@ class _HomeState extends State<Home> {
     if (hasKeyboard(context)) unawaited(showHeld(context, widget.session));
   }
 
+  static const _everywhere = {
+    Command.compose,
+    Command.import,
+    Command.favorites,
+    Command.pause,
+    Command.rules,
+    Command.settings,
+    Command.help,
+  };
+
   bool _key(KeyEvent e) {
     final s = widget.session, command = Command.of(e);
     // A dialog on top has the keyboard to itself.
     if (command == null || s.phase != Phase.ready || !hasKeyboard(context)) return false;
+    // What acts on the captured requests needs them in sight.
+    if (_drafts.shown && !_everywhere.contains(command)) return false;
     final ids = s.picked, id = s.selected, a = RequestActions(context, s);
     switch (command) {
       case Command.filter:
@@ -113,8 +130,9 @@ class _HomeState extends State<Home> {
           if (field != null) Actions.maybeInvoke(field, const SelectAllTextIntent(SelectionChangedCause.keyboard));
         });
       case Command.compose:
-        unawaited(compose(context, s));
+        compose(s);
       case Command.import:
+        _drafts.hide();
         if (hasFileDialogs) unawaited(a.import());
       case Command.resend:
         unawaited(a.resendAll(ids));
@@ -123,7 +141,7 @@ class _HomeState extends State<Home> {
       case Command.favorite:
         if (id != null) unawaited(a.favorite(id));
       case Command.favorites:
-        unawaited(showFavorites(context, s));
+        _drafts.showPage();
       case Command.copyCurl:
         if (id != null) unawaited(a.copyCurl(id));
       case Command.mark:
@@ -156,13 +174,24 @@ class _HomeState extends State<Home> {
       builder: (context, _) => switch (widget.session.phase) {
         Phase.starting => _alone(Center(child: Text(AppLocalizations.of(context).starting))),
         Phase.stopped => _alone(_Stopped(session: widget.session)),
-        Phase.ready => _ready(context),
+        Phase.ready => ListenableBuilder(listenable: _drafts, builder: (context, _) => _ready(context)),
       },
     ),
   );
 
+  Widget _draftPages() => ApiPage(key: _draftsKey, session: widget.session, onPrefs: _prefer);
+
+  void _prefer(VoidCallback change) => setState(() {
+    change();
+    widget.session.prefs.save();
+  });
+
   Widget _alone(Widget child) => Stack(
     children: [
+      if (_drafts.used)
+        Positioned.fill(
+          child: Offstage(child: ExcludeFocus(child: _draftPages())),
+        ),
       const SizedBox(height: Sizes.toolbar, child: WindowBar()),
       child,
     ],
@@ -170,10 +199,6 @@ class _HomeState extends State<Home> {
 
   Widget _ready(BuildContext context) {
     final s = widget.session, t = AppLocalizations.of(context);
-    void prefer(VoidCallback change) => setState(() {
-      change();
-      s.prefs.save();
-    });
     final panels = LayoutBuilder(
       builder: (context, box) {
         final prefs = s.prefs, room = box.maxWidth;
@@ -195,7 +220,7 @@ class _HomeState extends State<Home> {
                   builder: () => Sidebar(session: s, onDone: _focus.requestFocus),
                 ),
               ),
-              Gutter(onDrag: (by) => prefer(() => prefs.sidebar = sidebar + by)),
+              Gutter(onDrag: (by) => _prefer(() => prefs.sidebar = sidebar + by)),
             ],
             SizedBox(
               width: open == null ? left : list,
@@ -215,7 +240,7 @@ class _HomeState extends State<Home> {
               ),
             ),
             if (open != null) ...[
-              Gutter(onDrag: (by) => prefer(() => prefs.share = (list + by) / left)),
+              Gutter(onDrag: (by) => _prefer(() => prefs.share = (list + by) / left)),
               Expanded(
                 child: DetailPane(session: s, id: open),
               ),
@@ -234,7 +259,7 @@ class _HomeState extends State<Home> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Rail(session: s, onSources: () => prefer(() => s.prefs.sources = !s.prefs.sources)),
+              Rail(session: s, onSources: () => _prefer(() => s.prefs.sources = !s.prefs.sources)),
               Expanded(
                 child: Column(
                   children: [
@@ -257,7 +282,12 @@ class _HomeState extends State<Home> {
                         action: t.close,
                         onAction: () => setState(() => _restoredSeen = true),
                       ),
-                    Expanded(child: panels),
+                    Expanded(
+                      child: Pages(
+                        index: _drafts.shown ? 1 : 0,
+                        children: [panels, _drafts.used ? _draftPages() : const SizedBox()],
+                      ),
+                    ),
                   ],
                 ),
               ),

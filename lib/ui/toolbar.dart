@@ -7,7 +7,6 @@ import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
 import 'actions.dart';
 import 'commands.dart';
-import 'compose.dart';
 import 'palette.dart';
 import 'panel.dart';
 import 'phone.dart';
@@ -55,13 +54,6 @@ class Toolbar extends StatelessWidget {
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              BarButton(
-                tooltip: '${t.compose}  ${Command.compose.keys}',
-                icon: CupertinoIcons.plus,
-                label: t.compose,
-                onTap: () => unawaited(compose(context, s)),
               ),
               if (hasFileDialogs) ...[
                 const SizedBox(width: 8),
