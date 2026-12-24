@@ -30,13 +30,11 @@ List<Widget> keptCopies(
     final headers = Cookies.of(session).add(ready.headers, ready.url, environment);
     await Clipboard.setData(ClipboardData(text: write(ready.having(headers))));
     // Such as a token, which the request itself does not show.
-    say(
-      headers != ready.headers
-          ? t.copiedWithCookies
-          : '${r.url}\n${r.headers}\n${r.body}'.contains('{{')
-          ? t.copiedWithValues
-          : t.copied,
-    );
+    final values = '${r.url}\n${r.headers}\n${r.body}'.contains('{{');
+    say(switch (headers != ready.headers) {
+      true => values ? t.copiedWithBoth : t.copiedWithCookies,
+      false => values ? t.copiedWithValues : t.copied,
+    });
   });
   return [
     item(t.duplicate, () async {

@@ -176,10 +176,13 @@ List<SetCookie> setCookies(String header, String url, DateTime at) => [
     if (name.toLowerCase() == 'set-cookie' && value.isNotEmpty) _readCookie(value, url, at),
 ];
 
+/// The host of an address. Dart writes "ü" as "%C3%BC", in capitals.
+String hostOf(Uri to) => to.host.toLowerCase();
+
 SetCookie _readCookie(String text, String url, DateTime at) {
   final [first, ...attributes] = text.split(';');
   final (name, value) = _pair(first);
-  final uri = Uri.tryParse(url), host = (uri?.host ?? '').toLowerCase();
+  final uri = Uri.tryParse(url), host = uri == null ? '' : hostOf(uri);
   final c = SetCookie._(name, value)..host = host;
   final slash = uri?.path.lastIndexOf('/') ?? 0;
   final usual = slash > 0 ? uri!.path.substring(0, slash) : '/';

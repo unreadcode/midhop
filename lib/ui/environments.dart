@@ -16,8 +16,7 @@ import 'windows.dart';
 /// The names of the environments that the kept requests have now, except those
 /// in the files of [but].
 Set<String> environmentNames(EngineSession session, {Environments? but}) => {
-  for (final s in libraryOf(session).all)
-    if (Environments.near(s.path) case final e when e.path != but?.path) ...e.names,
+  for (final s in libraryOf(session).all) ...Environments.near(s.path).namesBut(but),
 };
 
 /// Opens the environments for the requests in the file [path].
@@ -199,11 +198,7 @@ class _EditorState extends State<_Editor> {
     final others = environmentNames(widget.session, but: widget.environments);
     Cookies.of(widget.session).renamed({
       for (final name in widget.environments.names)
-        if (!others.contains(name))
-          name: switch (_all.where((e) => e.was == name).firstOrNull?.now.name) {
-            final now? when !others.contains(now) => now,
-            _ => null,
-          },
+        if (!others.contains(name)) name: _all.where((e) => e.was == name).firstOrNull?.now.name,
     });
     final now = prefs.environment.value;
     final next = _first && now.isEmpty

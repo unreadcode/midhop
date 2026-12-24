@@ -9,6 +9,7 @@ import '../engine/session.dart';
 import '../engine/take.dart';
 import '../l10n/app_localizations.dart';
 import 'choice.dart';
+import 'drafts.dart';
 import 'favorites.dart';
 import 'palette.dart';
 import 'sheet.dart';
@@ -114,9 +115,13 @@ class _KeepValueState extends State<_KeepValue> {
             if (take.name != name) take,
           Take(name, widget.path!),
         ]);
-        await (await HttpSource.load(path)).change(old: saved, to: now);
+        // The file as its tab knows it tells it from an equal request there.
+        final tab = Drafts.of(widget.session).list.where((d) => identical(d.saved, saved)).firstOrNull;
+        final source = tab?.source ?? await HttpSource.load(path);
+        final (after, at) = await source.change(old: saved, to: now);
+        final r = tab == null ? source.file.requests.elementAtOrNull(at) : null;
         // The next value of the same answer adds to this.
-        widget.session.sentFrom.updateAll((_, from) => from.$1 == path && from.$2.same(saved) ? (path, now) : from);
+        followKept(widget.session, source, r ?? saved, after, at);
       }
       if (mounted) Navigator.pop(context, true);
     } on Exception catch (e) {

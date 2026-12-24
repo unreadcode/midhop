@@ -169,7 +169,8 @@ class _ComposePageState extends State<ComposePage> {
   /// The file whose variables and environments count: a new request can use
   /// those of its group before it is kept.
   HttpSource? _home;
-  late HttpSource? _seen = _source;
+  HttpSource? _seen;
+  List<Take> _takesSeen = const [];
   Environments? _environments;
 
   /// What becomes a variable when the answer is there.
@@ -189,6 +190,8 @@ class _ComposePageState extends State<ComposePage> {
   @override
   void initState() {
     super.initState();
+    _seen = _source;
+    _takesSeen = _saved?.takes ?? const [];
     _literal = widget.draft.written?.literal ?? widget.draft.captured;
     if (widget.draft.written case final w?) {
       _goOn(w);
@@ -486,6 +489,18 @@ class _ComposePageState extends State<ComposePage> {
     }
     if (_source == _seen) return;
     _seen = _source;
+    if (_saved case final now?) {
+      final page = [for (final row in _takes) row.value], after = takesAfter(page, _takesSeen, now.takes);
+      for (final row in [..._takes]) {
+        if (after.contains(row.value)) continue;
+        _takes.remove(row);
+        _removed.add(row);
+      }
+      for (final take in after) {
+        if (!page.contains(take)) _takes.add(TakeFields(take, _typed));
+      }
+      _takesSeen = now.takes;
+    }
     _readEnvironments();
   }
 
@@ -597,29 +612,9 @@ class _ComposePageState extends State<ComposePage> {
     return true;
   }
 
-  /// Values of the answer may have been kept since, which adds to the file.
-  Future<void> _catchUp() async {
-    final file = _source, from = widget.session.sentFrom[_sent];
-    if (file == null || from == null || from.$1 != file.path || from.$2.same(_saved!)) return;
-    final source = await HttpSource.load(file.path);
-    final now = source.file.requests.where(from.$2.same).firstOrNull;
-    if (!mounted || now == null) return;
-    final before = _saved!.takes;
-    setState(() {
-      final names = {for (final take in _takes) take.value.name};
-      for (final take in now.takes) {
-        if (!before.contains(take) && !names.contains(take.name)) _takes.add(TakeFields(take, _typed));
-      }
-    });
-    widget.draft.keptAs(source, now);
-  }
-
   /// Keeps the request, or the changes to the one that is kept.
   Future<void> _keep() async {
-    final t = AppLocalizations.of(context);
-    await _catchUp();
-    if (!mounted) return;
-    final now = _now;
+    final t = AppLocalizations.of(context), now = _now;
     if (_source != null && _saved!.same(now)) return;
     if (_keepBody) return setState(() => _error = t.notText);
     if (_badTake(t, now.takes) || _badCheck(t, now.checks)) return;
@@ -627,17 +622,11 @@ class _ComposePageState extends State<ComposePage> {
     try {
       if (_bodyKind == _BodyKind.multipart && misread(_formPairs)) throw NotStorable();
       if (_source case final file?) {
-        final old = _saved!, alone = file.file.requests.where(old.same).length < 2;
+        final old = _saved!;
         final (source, at) = await file.change(old: old, to: now);
         // As it reads now, or the next change would not find it.
-        final saved = source.file.requests.elementAtOrNull(at) ?? now;
-        // What was sent before goes on with it, but not what an equal one sent.
-        widget.session.sentFrom.updateAll(
-          (_, from) =>
-              from.$1 == file.path && (identical(from.$2, old) || alone && from.$2.same(old)) ? (from.$1, saved) : from,
-        );
+        followKept(widget.session, file, old, source, at);
         if (!mounted) return;
-        widget.draft.keptAs(source, saved);
       } else {
         final source = await keepFavorite(context, widget.session, now, group: widget.draft.group);
         if (source == null || !mounted) return;
@@ -696,8 +685,6 @@ class _ComposePageState extends State<ComposePage> {
     final d = widget.draft.from, t = AppLocalizations.of(context), session = widget.session;
     if (_sending || _connected) return;
     _sending = true;
-    await _catchUp();
-    if (!mounted) return;
     final environment = session.prefs.environment.value, cookies = _cookies;
     final now = _now;
     if (_source != null && (_badTake(t, now.takes) || _badCheck(t, now.checks))) {

@@ -63,6 +63,23 @@ void main() {
     }
   });
 
+  test('a path with dots covers nothing', () {
+    for (final path in ['/app/..', '/app/%2e%2E', '/app/../admin', '/./']) {
+      final jar = jarOf([('https://a.test/x', 'a=1; Path=$path')]);
+      for (final at in ['', '/other', '/app', '/admin/x']) {
+        expect(jar.header('https://a.test$at', now), '', reason: '$path $at');
+      }
+    }
+  });
+
+  test('a host may have a name in another script', () {
+    for (final host in ['münchen.de', '例子.测试', 'xn--mnchen-3ya.de']) {
+      final jar = jarOf([('https://$host/x', 'a=1; Path=/')]);
+      expect(jar.header('https://$host/y', now), 'a=1', reason: host);
+      expect(jar.header('https://other.de/y', now), '', reason: host);
+    }
+  });
+
   test('a cookie goes to the addresses it is for', () {
     const login = 'https://www.a.test/v1/login';
     for (final (set, url, goes) in [
@@ -266,6 +283,111 @@ void main() {
         s.prefs.saveNow();
       });
     }
+
+    File write(String path, String text) => File('${home.path}/$path')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(text);
+
+    /// Gives the environment [name] another one, or removes it.
+    Future<void> edit(WidgetTester tester, FakeSession s, String path, String name, String? next) async {
+      await pump(tester, s, const Locale('en'), Brightness.dark, const Size(1280, 800));
+      await tester.tap(tip('API requests'));
+      await settle(tester);
+      showEnvironments(tester.element(find.byType(Scaffold).first), s, path).ignore();
+      await settle(tester);
+      final box = find.byType(Dialog);
+      await tester.tap(find.descendant(of: box, matching: find.text(name)).first);
+      await tester.pumpAndSettle();
+      if (next == null) {
+        await tester.tap(find.descendant(of: box, matching: find.byTooltip('Remove this environment')));
+      } else {
+        final field = find.byWidgetPredicate((w) => w is TextField && w.controller?.text == name);
+        await tester.enterText(field.last, next);
+      }
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: box, matching: find.text('Save')));
+      await settle(tester);
+      Cookies.of(s).saveNow();
+      s.prefs.saveNow();
+    }
+
+    testWidgets('they join those of an environment that has the new name', (tester) async {
+      write('http-client.env.json', '{"live": {"a": "1"}}');
+      write('favorites.http', '### x\nGET https://a.test/\n');
+      final api = write('project/api.http', '### y\nGET https://b.test/\n');
+      write('project/http-client.env.json', '{"own": {"b": "1"}}');
+      final s = FakeSession([], home: home.path), cookies = Cookies.of(s);
+      s.prefs.httpFiles = [api.path];
+      cookies.take(await answer('sid=live'), 'https://a.test/', 'live');
+      for (final set in ['sid=own', 'more=1']) {
+        cookies.take(await answer(set), 'https://a.test/', 'own');
+      }
+      cookies.take(await answer('sid=b'), 'https://b.test/', 'own');
+      await edit(tester, s, api.path, 'own', 'live');
+      // One that is there already stays as it is.
+      expect(cookies.header('https://a.test/', 'live'), 'sid=live; more=1');
+      expect(cookies.header('https://b.test/', 'live'), 'sid=b');
+      expect(cookies.list('own'), isEmpty);
+    });
+
+    for (final (what, next) in [('renamed', 'test'), ('removed', null)]) {
+      testWidgets('an environment $what in the private file of two folders', (tester) async {
+        const url = 'https://a.test/';
+        Directory('${home.path}/repo/.git').createSync(recursive: true);
+        final a = write('repo/a/a.http', '### y\nGET https://b.test/\n');
+        final b = write('repo/b/b.http', '### y\nGET https://b.test/\n');
+        write('repo/a/http-client.env.json', '{"owna": {"b": "1"}}');
+        write('repo/b/http-client.env.json', '{"ownb": {"b": "1"}}');
+        write('repo/http-client.private.env.json', '{"dev": {"t": "1"}}');
+        final s = FakeSession([], home: home.path), cookies = Cookies.of(s);
+        s.prefs.httpFiles = [a.path, b.path];
+        cookies.take(await answer('sid=dev'), url, 'dev');
+        await edit(tester, s, a.path, 'dev', next);
+        expect((cookies.header(url, 'dev'), cookies.header(url, 'test')), ('', next == null ? '' : 'sid=dev'));
+      });
+    }
+
+    testWidgets('an environment removed from one private file, and still in another', (tester) async {
+      const url = 'https://a.test/';
+      Directory('${home.path}/repo/.git').createSync(recursive: true);
+      final a = write('repo/a.http', '### y\nGET https://b.test/\n');
+      final b = write('repo/deep/b.http', '### y\nGET https://b.test/\n');
+      write('repo/http-client.env.json', '{"dev": {"b": "1"}}');
+      write('repo/http-client.private.env.json', '{"mine": {"b": "1"}}');
+      write('repo/deep/http-client.private.env.json', '{"mine": {"b": "1"}}');
+      final s = FakeSession([], home: home.path), cookies = Cookies.of(s);
+      s.prefs.httpFiles = [a.path, b.path];
+      cookies.take(await answer('sid=mine'), url, 'mine');
+      await edit(tester, s, b.path, 'mine', null);
+      expect(cookies.header(url, 'mine'), 'sid=mine');
+    });
+
+    testWidgets('a copy tells of values and cookies', (tester) async {
+      write('http-client.env.json', '{"dev": {"token": "s3cret"}}');
+      final file = write('Shop.http', '### Mine\nGET https://a.test/x\nAuthorization: Bearer {{token}}\n');
+      final s = FakeSession([], home: home.path);
+      s.prefs.environment.value = 'dev';
+      Cookies.of(s).take(await answer('sid=1; Path=/'), 'https://a.test/', 'dev');
+      await pump(tester, s, const Locale('en'), Brightness.dark, const Size(1280, 800));
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async => null);
+      addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      final source = HttpSource.read(file.path);
+      final items = keptCopies(
+        tester.element(find.byType(Scaffold).first),
+        s,
+        source,
+        source.file.requests.single,
+        (run) => run(),
+      );
+      final curl = (items.whereType<SubmenuButton>().single.menuChildren.first as MenuItemButton).onPressed!;
+      await tester.runAsync(() async => curl());
+      await settle(tester);
+      expect(find.textContaining(RegExp('cookies.*values of the variables')), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      Cookies.of(s).saveNow();
+      s.prefs.saveNow();
+    });
 
     testWidgets('the window offers the environments there are now', (tester) async {
       File('${home.path}/http-client.env.json').writeAsStringSync('{"dev": {"a": "1"}}');

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tapira/engine/check.dart';
 import 'package:tapira/engine/http_file.dart';
+import 'package:tapira/engine/take.dart';
 
 const _file = r'''
 # Things for the shop
@@ -144,6 +145,69 @@ void main() {
     );
     final loop = HttpFile.parse('@a = {{b}}\n@b = {{a}}\nGET {{a}}');
     await expectLater(loop.ready(loop.requests.single, '/none'), throwsA(isA<MissingVariables>()));
+  });
+
+  test('what stands behind a script that goes is not sent', () {
+    for (final (script, bare) in [
+      ('client.global.set("t", response.body.t);', (Saved r) => r.taking(const [])),
+      (
+        'client.test("status", function() { client.assert(response.status === 200); });',
+        (Saved r) => r.checking(const []),
+      ),
+    ]) {
+      for (final body in ['', '{"user": "x"}']) {
+        for (final gap in ['\n', '\n\n']) {
+          final file = HttpFile.parse(
+            '### Login\nPOST https://a.test/login\n${body.isEmpty ? '' : '\n$body\n'}\n'
+            '> {% $script %}$gap# All below needs t\n\n### Me\nGET https://a.test/me\n',
+          );
+          final r = file.requests.first, now = bare(r);
+          expect(now.same(r), isFalse, reason: script);
+          final text = file.replace(0, now), again = HttpFile.parse(text);
+          expect(again.requests.first.same(now), isTrue, reason: text);
+          expect(text, contains('\n# All below needs t\n'));
+          expect(again.replace(0, now), text);
+          expect(HttpFile.parse(again.replace(0, r)).requests.first.same(r), isTrue, reason: text);
+        }
+      }
+    }
+  });
+
+  test('a new title goes above all that is written for the request', () {
+    const own =
+        '< {% request.variables.set("sig", "1") %}\n# Needs the VPN\n# @name login\nGET https://a.test/{{sig}}\n';
+    final file = HttpFile.parse('@host = a.test\n\n$own');
+    final text = file.replace(0, file.requests.single.named('Sign in'));
+    expect(text, '@host = a.test\n\n### Sign in\n$own');
+    expect(HttpFile.parse(text).scripted(0), isTrue);
+  });
+
+  test('a line break at the end of a body is nothing to save', () {
+    final file = HttpFile.parse('### A\nPOST https://a.test/a\n\nabc\n\n### B\nGET https://a.test/b\n');
+    for (final end in ['\n', '\n\n', ' \n', '\r\n']) {
+      final now = Saved(name: 'A', method: 'POST', url: 'https://a.test/a', body: 'abc\ndef$end', files: true);
+      final text = file.replace(0, now), again = HttpFile.parse(text);
+      expect(again.requests.first.same(now), isTrue, reason: '"$end"');
+      expect(again.replace(0, now), text);
+      expect(HttpFile.parse(HttpFile.parse('').add(now)).requests.single.same(now), isTrue, reason: 'a new one');
+    }
+    expect(const Saved(url: 'a', body: 'x').same(const Saved(url: 'a', body: 'x y')), isFalse);
+  });
+
+  test('a value that would not be read again is refused', () {
+    final file = HttpFile.parse(
+      '### A\nGET https://a.test/a\n\n> {%\n    client.log(/\\((\\d+)/.exec(response.body.text)[1]);\n%}\n',
+    );
+    expect(() => file.replace(0, file.requests.single.taking(const [Take('n', 'count')])), throwsA(isA<NotStorable>()));
+  });
+
+  test('a path to a value can be written in several ways', () {
+    final file = HttpFile.parse('### A\nGET https://a.test/a\n');
+    final now = file.requests.single.taking(const [Take('n', r'$.user["name"]')]);
+    final again = HttpFile.parse(file.replace(0, now)).requests.single;
+    expect(again.takes.single.path, 'user.name');
+    expect(again.same(now), isTrue); // or it would never count as saved
+    expect(const Take('n', '[') == const Take('n', ']'), isFalse);
   });
 
   test('a file that changes meanwhile', () async {

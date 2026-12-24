@@ -45,6 +45,24 @@ class Written {
   /// a file.
   final bool literal;
 
+  Written taking(List<Take> takes) => Written(
+    name: name,
+    method: method,
+    url: url,
+    headers: headers,
+    body: body,
+    kind: kind,
+    http1: http1,
+    takes: takes,
+    checks: checks,
+    query: query,
+    fields: fields,
+    form: form,
+    captured: captured,
+    bodyKept: bodyKept,
+    literal: literal,
+  );
+
   bool same(Written o) =>
       name == o.name &&
       method == o.method &&

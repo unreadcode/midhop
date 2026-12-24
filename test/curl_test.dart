@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -113,4 +115,25 @@ curl 'https://api.test/v1/users?x=1' \
       'curl https://a.test/x \\\n  --compressed \\\n  --data-binary @body.bin',
     );
   });
+
+  test('a body with HEAD', () async {
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0), got = StringBuffer();
+    addTearDown(server.close);
+    // As a server answers it: the length of a body that does not come, and then
+    // the end, because the command asks for that.
+    server.listen((socket) {
+      socket.listen((data) {
+        got.write(utf8.decode(data));
+        if (!'$got'.endsWith('x=1')) return;
+        socket.write('HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n');
+        if ('$got'.contains('Connection: close')) unawaited(socket.close());
+      }, onError: (_) {});
+    });
+    final command = toCurl(method: 'HEAD', url: 'http://127.0.0.1:${server.port}/x', headers: [], body: 'x=1');
+    final again = parseCurl(command);
+    expect((again.method, again.body), ('HEAD', 'x=1'));
+    final ran = await Process.run('sh', ['-c', '$command --noproxy "*" --max-time 5']);
+    expect((ran.exitCode, '$got'.split('\r\n').first), (0, 'HEAD /x HTTP/1.1'), reason: '${ran.stderr}');
+    expect(toCurl(method: 'HEAD', url: 'https://a.test/x', headers: [], body: ''), 'curl -I https://a.test/x');
+  }, skip: Platform.isWindows);
 }

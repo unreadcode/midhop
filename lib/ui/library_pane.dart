@@ -119,7 +119,7 @@ class _LibraryPaneState extends State<LibraryPane> {
           ..folded.add(to)
           ..save();
       }
-      _drafts.moved(g.path, null, _library.at(to));
+      _drafts.movedAll(g.path, _library.at(to));
     }),
   );
 
@@ -143,7 +143,7 @@ class _LibraryPaneState extends State<LibraryPane> {
     await _try(() async {
       await _library.removeGroup(g.path);
       // What is open can be kept somewhere else.
-      _drafts.moved(g.path, null, null);
+      _drafts.movedAll(g.path);
     });
   }
 
@@ -230,14 +230,15 @@ class _LibraryPaneState extends State<LibraryPane> {
     await _library.move(source, r, to);
     // As it reads there.
     await _library.load();
-    await followKept(_session, source.path, r, to, _library.at(to).file.requests.last);
+    final there = _library.at(to);
+    followKept(_session, source, r, there, there.file.requests.length - 1);
   });
 
   Future<void> _remove(AppLocalizations t, HttpSource source, Saved r) async {
     if (!await _sure(t, t.deleteFavorite, _label(r)) || !mounted) return;
     await _try(() async {
       await source.change(old: r);
-      _drafts.moved(source.path, r, null);
+      _drafts.moved(source, r);
     });
   }
 
@@ -494,7 +495,7 @@ class _Request extends StatelessWidget {
       final now = draft.current;
       return now == null
           ? _row(context, false)
-          : ListenableBuilder(listenable: now, builder: (context, _) => _row(context, now.isFor(source.path, request)));
+          : ListenableBuilder(listenable: now, builder: (context, _) => _row(context, now.isFor(source, request)));
     },
   );
 

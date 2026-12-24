@@ -464,6 +464,7 @@
   "duplicate": "创建副本",
   "copiedWithValues": "已复制，其中的变量已换成实际的值",
   "copiedWithCookies": "已复制，其中带有 Cookie",
+  "copiedWithBoth": "已复制，其中的变量已换成实际的值，并带有 Cookie",
   "notWritable": "这条请求无法这样复制。",
   "moveTo": "移动到",
   "groupExists": "已经有名为“{name}”的分组。",

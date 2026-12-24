@@ -196,6 +196,7 @@ const _ignoredWithValue = {
 };
 const _ignoredShort = 'sSLkivfgjNOJ#012346';
 const _ignored = {
+  '--ignore-content-length',
   '--silent',
   '--show-error',
   '--location',
@@ -459,7 +460,12 @@ String toCurl({
   return [
     [
       'curl',
-      if (method == 'HEAD') '-I' else if (method != (hasBody ? 'POST' : 'GET')) '-X ${_quote(method)}',
+      // With a body, it would wait for that of the answer until the server ends
+      // the connection.
+      if (method == 'HEAD')
+        hasBody ? "-i -X HEAD --ignore-content-length -H 'Connection: close'" : '-I'
+      else if (method != (hasBody ? 'POST' : 'GET'))
+        '-X ${_quote(method)}',
       if (url.contains(RegExp(r'[\[\]{}]'))) '-g', // or curl expands them
       _quote(url),
     ].join(' '),

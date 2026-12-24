@@ -178,4 +178,10 @@ void main() {
       allOf(contains("requests.request(\n    'PURGE',"), contains("'X-Name': 'é'.encode()")),
     );
   });
+
+  test('Swift would wait for the answer to a HEAD with a body', () {
+    final code = toCode(Language.swift, method: 'HEAD', url: 'https://a.test/x', headers: [], body: 'x=1');
+    expect(code, isNot(contains('httpBody')));
+    expect(code, contains('// The original has a body, which URLSession does not send with HEAD.'));
+  });
 }

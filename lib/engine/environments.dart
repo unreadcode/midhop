@@ -108,10 +108,14 @@ class Environments {
   String get path => _public?.path ?? bad;
   String get privatePath => _private?.path ?? bad;
 
-  List<String> get names => {
+  List<String> get names => namesBut(null);
+
+  /// The names in those of the files that are not files of [other], too.
+  List<String> namesBut(Environments? other) => {
     for (final file in [?_public, ?_private])
-      for (final MapEntry(:key, :value) in file.json.entries)
-        if (value is Map && key != shared) key,
+      if (other == null || file.path != other.path && file.path != other.privatePath)
+        for (final MapEntry(:key, :value) in file.json.entries)
+          if (value is Map && key != shared) key,
   }.toList();
 
   /// The values of an environment by name. What is within others goes by its

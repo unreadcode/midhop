@@ -743,6 +743,7 @@
   "duplicate": "Duplicate",
   "copiedWithValues": "Copied with the values of the variables",
   "copiedWithCookies": "Copied with cookies",
+  "copiedWithBoth": "Copied with cookies and the values of the variables",
   "notWritable": "This request cannot be copied this way.",
   "moveTo": "Move to",
   "groupExists": "There is a group named “{name}”.",

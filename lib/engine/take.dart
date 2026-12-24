@@ -16,11 +16,14 @@ class Take {
 
   List<Object>? get _steps => JsonPath.parse(path)?.steps;
 
-  @override
-  bool operator ==(Object other) => other is Take && other.name == name && other.path == path;
+  // A path can be written in several ways.
+  String get _key => jsonEncode([name, _steps ?? path]);
 
   @override
-  int get hashCode => Object.hash(name, path);
+  bool operator ==(Object other) => other is Take && other._key == _key;
+
+  @override
+  int get hashCode => _key.hashCode;
 
   /// The way that the JetBrains editors write it.
   String get script => 'client.global.set(${quoteJs(name)}, response.body${accessTo(_steps!)});';

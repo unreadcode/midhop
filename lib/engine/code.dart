@@ -206,6 +206,7 @@ String _php(_Request r) {
     '',
     r'$curl = curl_init('
         '${text(r.url)});',
+    if (r.hasBody && r.method == 'HEAD') '// The original has a body, which is not sent with HEAD.',
     r'curl_setopt_array($curl, [',
     if (r.method == 'HEAD')
       '    CURLOPT_NOBODY => true,'
@@ -234,6 +235,7 @@ String _php(_Request r) {
 }
 
 String _swift(_Request r) {
+  final bare = r.hasBody && const {'GET', 'HEAD'}.contains(r.method);
   String text(String s) => s.contains(RegExp(r'["\\]')) && !s.contains('#') && !s.contains(_hidden)
       ? '#"$s"#'
       : _quoted(s, '"', (c) => '\\u{${_hex(c, 1)}}');
@@ -243,12 +245,12 @@ String _swift(_Request r) {
     'var request = URLRequest(url: URL(string: ${text(r.url)})!)',
     if (r.method != 'GET') 'request.httpMethod = ${text(r.method)}',
     for (final (name, value) in r.headers) 'request.setValue(${text(value)}, forHTTPHeaderField: ${text(name)})',
-    if (r.untyped && r.method != 'GET') ...[
+    if (r.untyped && !bare) ...[
       '// The original has no type. URLSession would say that it is a form.',
       'request.setValue("", forHTTPHeaderField: "Content-Type")',
     ],
-    if (r.hasBody && r.method == 'GET')
-      '// The original has a body, which URLSession does not send with GET.'
+    if (bare)
+      '// The original has a body, which URLSession does not send with ${r.method}.'
     else if (r.body == null)
       'request.httpBody = try Data(contentsOf: URL(fileURLWithPath: ${text(r.file)}))'
     else if (r.hasBody)

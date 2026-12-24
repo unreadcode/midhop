@@ -67,7 +67,7 @@ class Cookie {
 
   bool _isFor(Uri to, DateTime at) =>
       !_expired(at) &&
-      (to.host == host || subdomains && _within(to.host, host)) &&
+      (hostOf(to) == host || subdomains && _within(hostOf(to), host)) &&
       _covers(path, to.path.isEmpty ? '/' : to.path) &&
       (!secure || isSafe(to));
 
@@ -124,6 +124,9 @@ class CookieJar {
 
   /// A path the way that addresses have it here: "%7E" is "~", and "%2f" is "%2F".
   static String _written(String path) {
+    // No address has ".." in it, so such a path covers none.
+    final dot = RegExp('%2e', caseSensitive: false);
+    if (path.split('/').any((s) => const {'.', '..'}.contains(s.replaceAll(dot, '.')))) return path;
     final same = Uri.tryParse('http://a${path.replaceAll('?', '%3F').replaceAll('#', '%23')}')?.path ?? '';
     return same.isEmpty ? path : same;
   }
@@ -135,7 +138,7 @@ class CookieJar {
     final hidden = set.name.isEmpty && set.value.toLowerCase().startsWith(RegExp('__(host|secure)-'));
     if (hidden || set.name.isEmpty && set.value.isEmpty) return false;
     // All of "com", or a part of an IP address. A host may name itself.
-    final itself = set.host == from.host;
+    final itself = set.host == hostOf(from);
     if (!itself && (!set.host.contains('.') || Cookie._isAddress(from.host))) return false;
     final c = Cookie._(
       set.name,
@@ -176,6 +179,12 @@ class CookieJar {
       Cookie._covers(old.path, c.path);
 
   bool remove(Cookie c) => _all.remove(c);
+
+  /// Adds those of [other] that do not take the place of one that is here.
+  void _join(CookieJar other) => _all.addAll([
+    for (final c in other._all)
+      if (!_all.any(c._replaces)) c,
+  ]);
 }
 
 /// The cookies for requests from here, one jar per environment, so that those
@@ -244,13 +253,14 @@ class Cookies extends ChangeNotifier {
     if (_jars.remove(environment) != null) _changed();
   }
 
-  /// Environments have new names, or are gone where that is null.
+  /// Environments have new names, or are gone where that is null. Under a name
+  /// that has cookies, too, these stay as they are.
   void renamed(Map<String, String?> names) {
     final moved = {for (final name in names.keys) name: ?(names[name] == name ? null : _jars[name])};
     if (moved.isEmpty) return;
     moved.keys.forEach(_jars.remove);
     for (final MapEntry(:key, :value) in moved.entries) {
-      if (names[key] case final now?) _jars[now] = value;
+      if (names[key] case final now?) (_jars[now] ??= CookieJar())._join(value);
     }
     _changed();
   }

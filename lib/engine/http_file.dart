@@ -101,10 +101,17 @@ class Saved {
       method == o.method &&
       url == o.url &&
       headers == o.headers &&
-      body == o.body &&
+      _cutEnd(body) == _cutEnd(o.body) &&
       http1 == o.http1 &&
       listEquals(takes, o.takes) &&
       listEquals(checks, o.checks);
+}
+
+/// A body without the empty lines at its end, which a file cannot tell from
+/// those before the next request.
+String _cutEnd(String body) {
+  final end = body.trimRight().length, line = body.indexOf('\n', end);
+  return end == 0 ? '' : (line < 0 ? body : body.substring(0, line));
 }
 
 /// A request with its variables filled in.
@@ -163,6 +170,9 @@ class HttpFile {
   static final _variable = RegExp(r'^@([\w.-]+)\s*=\s*(.*)$');
   static final _name = RegExp(r'^(?:#|//)\s*@name[\s=]+(.+)$');
   static final _start = RegExp(r'^([A-Z][A-Z-]*)\s+(\S.*)$');
+
+  /// A line about the answer, which ends the body.
+  static final _answer = RegExp(r'^(?:> \{%|(?:<>|>>!?) \S|> \S+\.js\s*$)');
   static final _version = RegExp(r'\s+HTTP/(\d)(?:\.\d)?$');
 
   static bool _comment(String l) => l.startsWith('#') || l.startsWith('//');
@@ -216,8 +226,7 @@ class HttpFile {
     var end = i;
     if (i < to && _lines[i].trim().isEmpty) i++;
     final first = i;
-    // What follows the body is for the answer.
-    while (i < to && !_lines[i].startsWith('> {%') && !RegExp(r'^(<>|>>!?) \S|^> \S+\.js\s*$').hasMatch(_lines[i])) {
+    while (i < to && !_answer.hasMatch(_lines[i])) {
       i++;
     }
     while (i > first && _lines[i - 1].trim().isEmpty) {
@@ -359,30 +368,32 @@ class HttpFile {
           : '> {%$script${script.endsWith('\n') || script.endsWith(' ') ? '' : ' '}%}';
     });
     // Without the empty line before a script that is gone.
-    return text
+    final out = text
         .replaceAllMapped(RegExp(r'(^|\n)\n\x00\n'), (m) => m[1]!)
         .replaceAll(RegExp(r'\n?\x00'), '')
         .split('\n');
+    // Something has to end the body, or a comment that follows would be sent.
+    final next = out.where((l) => l.trim().isNotEmpty).firstOrNull;
+    return next == null || _answer.hasMatch(next) ? out : ['', '> {%', '%}', ...out];
   }
 
   /// Fails if the text would be read as something else.
   static List<String> _write(Saved r) {
-    final head = '${r.method} ${r.url}${r.http1 ? ' HTTP/1.1' : ''}';
+    final head = '${r.method} ${r.url}${r.http1 ? ' HTTP/1.1' : ''}', body = _cutEnd(r.body);
     final lines = [
       head,
       for (final l in r.headers.split('\n'))
         if (l.trim().isNotEmpty) l.trim(),
-      if (r.body.isNotEmpty) ...['', ...r.body.split('\n')],
+      if (body.isNotEmpty) ...['', ...body.split('\n')],
     ];
     final back = HttpFile._(lines, '\n').._read();
     final headers = lines.skip(1).takeWhile((l) => l.isNotEmpty).join('\n');
-    final body = r.body.replaceFirst(RegExp(r'\s+$'), '');
     if (back.requests.length != 1 ||
         back.requests.single.method != r.method ||
         back.requests.single.url != r.url ||
         back.requests.single.http1 != r.http1 ||
         back.requests.single.headers != headers ||
-        back.requests.single.body.replaceFirst(RegExp(r'\s+$'), '') != body) {
+        back.requests.single.body != body) {
       throw NotStorable();
     }
     return lines;
@@ -421,7 +432,7 @@ class HttpFile {
     if (r.method == old.method &&
         r.url == old.url &&
         r.headers == old.headers &&
-        r.body == old.body &&
+        _cutEnd(r.body) == old.body &&
         r.http1 == old.http1) {
       return _lines.sublist(p.start, p.end);
     }
@@ -446,18 +457,31 @@ class HttpFile {
     final recheck = !listEquals(r.checks, old.checks);
     if (recheck && r.checks.any((c) => !c.valid)) throw NotStorable();
     final script = listEquals(r.takes, old.takes) ? after : _retake(after, r.takes);
+    // Without a title, a new one goes above all that is written for the request.
+    var title = p.title >= 0 ? p.title : p.from;
+    while (p.title < 0 &&
+        title < p.start &&
+        (_lines[title].trim().isEmpty || _variable.hasMatch(_lines[title].trim()))) {
+      title++;
+    }
     final text = _text([
-      ..._lines.sublist(0, p.title >= 0 ? p.title : p.start),
+      ..._lines.sublist(0, title),
       if (named) _title(r.name) else if (p.title >= 0) _lines[p.title],
-      if (p.title >= 0) ..._lines.sublist(p.title + 1, p.start),
+      ..._lines.sublist(p.title >= 0 ? title + 1 : title, p.start),
       ..._rewrite(p, old, r),
       ...recheck ? _recheck(script, r.checks) : script,
       ..._lines.sublist(p.to),
     ]);
     // The end of a script of one's own may be such that nothing can follow.
-    if (recheck) {
-      final back = HttpFile.parse(text).requests[index];
-      if (!listEquals(back.checks, r.checks) || back.takes.length != r.takes.length) throw NotStorable();
+    final all = HttpFile.parse(text).requests, back = all.elementAtOrNull(index);
+    if (back == null ||
+        all.length != requests.length ||
+        back.method != r.method ||
+        back.url != r.url ||
+        back.body != _cutEnd(r.body) ||
+        !listEquals(back.takes, r.takes) ||
+        !listEquals(back.checks, r.checks)) {
+      throw NotStorable();
     }
     return text;
   }
