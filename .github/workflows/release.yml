@@ -30,9 +30,7 @@ jobs:
           mkdir -p dist/midhop
           GOOS=windows GOARCH=amd64 go -C engine build -trimpath -ldflags "-s -w -X main.version=$GITHUB_REF_NAME" -o ../dist/midhop/midhop.exe ./cmd/midhop
           cp LICENSE dist/midhop/LICENSE.txt
-          cp "$(go -C engine list -m -f '{{.Dir}}' github.com/andybalholm/brotli)/LICENSE" dist/midhop/LICENSE-brotli.txt
-          cp "$(go -C engine list -m -f '{{.Dir}}' github.com/klauspost/compress)/LICENSE" dist/midhop/LICENSE-compress.txt
-          cp "$(go env GOROOT)/LICENSE" dist/midhop/LICENSE-go.txt
+          GOOS=windows .github/licenses.sh dist/midhop/licenses
           (cd dist && zip -r "midhop-$GITHUB_REF_NAME-windows-x64-cli.zip" midhop)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -64,9 +62,7 @@ jobs:
           # hides other programs' connections and no request shows its program.
           codesign --force --sign - --identifier app.midhop.engine dist/midhop/midhop
           cp LICENSE dist/midhop/LICENSE.txt
-          cp "$(go -C engine list -m -f '{{.Dir}}' github.com/andybalholm/brotli)/LICENSE" dist/midhop/LICENSE-brotli.txt
-          cp "$(go -C engine list -m -f '{{.Dir}}' github.com/klauspost/compress)/LICENSE" dist/midhop/LICENSE-compress.txt
-          cp "$(go env GOROOT)/LICENSE" dist/midhop/LICENSE-go.txt
+          GOOS=darwin .github/licenses.sh dist/midhop/licenses
           tar -C dist -czf "dist/midhop-$GITHUB_REF_NAME-macos-${{ matrix.arch }}-cli.tar.gz" midhop
       # One architecture at a time: Flutter's check of universal builds fails with
       # the lipo of recent Xcode versions, which takes a single architecture.
@@ -75,7 +71,10 @@ jobs:
           FLUTTER_XCODE_ARCHS: ${{ matrix.arch }}
         run: |
           flutter pub get --enforce-lockfile
-          flutter build macos --release --build-name "${GITHUB_REF_NAME#v}"
+          # Only figures count here: v0.1.0-preview.1 would become 0.1.0.1, which is
+          # above the 0.1.0 that follows.
+          VERSION=${GITHUB_REF_NAME#v}
+          flutter build macos --release --build-name "${VERSION%%-*}" --build-number "$GITHUB_RUN_NUMBER"
       # Apple chips refuse to run unsigned programs. This signature costs nothing
       # and says nothing about who made it.
       - name: Put the engine into the app and sign it
@@ -84,8 +83,8 @@ jobs:
           cp dist/midhop/midhop "$APP/Contents/Resources/midhop-engine"
           # The same file under a second name, which is what a list of processes shows.
           ln "$APP/Contents/Resources/midhop-engine" "$APP/Contents/Resources/midhop-guardian"
-          mkdir "$APP/Contents/Resources/licenses"
-          cp dist/midhop/LICENSE*.txt "$APP/Contents/Resources/licenses/"
+          cp -R dist/midhop/licenses "$APP/Contents/Resources/licenses"
+          cp LICENSE "$APP/Contents/Resources/licenses/midhop-LICENSE.txt"
           codesign --force --sign - --entitlements macos/Runner/Release.entitlements "$APP"
           codesign --verify --deep --strict "$APP"
       - name: Pack
@@ -118,6 +117,9 @@ jobs:
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/*
-      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes
+      # A name such as v0.1.0-preview.1 is a preview.
+      - run: |
+          case "$GITHUB_REF_NAME" in *-*) PREVIEW=--prerelease ;; *) PREVIEW= ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes $PREVIEW
         env:
           GH_TOKEN: ${{ github.token }}
