@@ -11,6 +11,7 @@ import '../engine/client.dart';
 import '../engine/format.dart';
 import '../engine/graphql.dart';
 import '../engine/json_path.dart';
+import '../engine/json_table.dart';
 import '../engine/models.dart';
 import '../engine/proto_schema.dart';
 import '../engine/protobuf.dart';
@@ -21,12 +22,13 @@ import 'choice.dart';
 import 'commands.dart';
 import 'context_menu.dart';
 import 'copy_button.dart';
+import 'json_table.dart';
 import 'palette.dart';
 import 'segments.dart';
 import 'sheet.dart';
 import 'windows.dart';
 
-enum _Mode { query, formatted, text, hex }
+enum _Mode { query, formatted, table, text, hex }
 
 /// The content type, what compresses messages, the body, the definitions, the
 /// message to read it as, and the one that the address stands for.
@@ -117,6 +119,12 @@ class _BodyViewState extends State<BodyView> {
   bool _choosing = false, _pathOk = true;
   Lines? _part;
   int _values = 0;
+
+  /// The list of objects in the JSON or its part, and the part that is still
+  /// looked through for one.
+  JsonTable? _table;
+  Lines? _tabling;
+  final _tableKey = GlobalKey<JsonTableViewState>();
   final _path = TextEditingController();
   final _pathFocus = FocusNode();
 
@@ -179,6 +187,7 @@ class _BodyViewState extends State<BodyView> {
     _types = const [];
     if (_binary && !_message) {
       _body = null;
+      _table = null;
       if (_upload != null) _show(TextBody(Uint8List(0))); // the files are no text, but the query is
     } else if (bytes.length < (_message && !(widget.protos?.schema.isEmpty ?? true) ? 20000 : 200000)) {
       // Finding the types that fit takes one try for each.
@@ -201,7 +210,7 @@ class _BodyViewState extends State<BodyView> {
 
   bool get _request => !widget.response && !widget.raw;
 
-  static TextBody _text((Uint8List, bool, String) q) => TextBody(q.$1, request: q.$2, contentType: q.$3);
+  static TextBody _text((Uint8List, bool, String) q) => TextBody(q.$1, request: q.$2, contentType: q.$3)..table;
 
   static (TextBody, List<String>) _protobuf(_Question q) {
     final (contentType, encoding, bytes, schema, type, known) = q;
@@ -212,7 +221,7 @@ class _BodyViewState extends State<BodyView> {
         if (type.isNotEmpty) type,
       ],
     };
-    return (TextBody(bytes, shown: text), types.toList());
+    return (TextBody(bytes, shown: text)..table, types.toList());
   }
 
   TextBody _named((TextBody, List<String>) read) {
@@ -256,7 +265,8 @@ class _BodyViewState extends State<BodyView> {
   String get _address => '${widget.response} ${widget.url.split('?').first}';
 
   /// The whole JSON, if it is what the formatted view shows.
-  Lines? get _json => _mode == _Mode.formatted && _form == null && _body?.code == null ? _body?.pretty : null;
+  Lines? get _json =>
+      (_mode == _Mode.formatted || _mode == _Mode.table) && _form == null && _body?.code == null ? _body?.pretty : null;
 
   void _narrow() {
     final json = _body?.code == null ? _body?.pretty : null, text = _path.text.trim();
@@ -269,9 +279,44 @@ class _BodyViewState extends State<BodyView> {
       _part = Lines(found, json: true);
       _values = count;
     }
+    _tabulate();
     _folded.clear();
     _visible = null;
     _search();
+  }
+
+  void _tabulate() {
+    final part = _part;
+    _tabling = null;
+    if (part == null || part.text.length < 200000) {
+      _table = widget.raw || _form != null
+          ? null
+          : part == null
+          ? _body?.table
+          : JsonTable.read(part.text);
+      return;
+    }
+    _table = null;
+    _tabling = part;
+    unawaited(
+      compute(JsonTable.read, part.text).then((table) {
+        if (!mounted || _tabling != part) return;
+        setState(() {
+          _tabling = null;
+          _table = table;
+        });
+      }),
+    );
+  }
+
+  /// Goes from the table to a place in its text.
+  void _showFormatted(int offset) {
+    setState(() {
+      _chosen = _Mode.formatted;
+      _search();
+      _picked = _lines!.at(offset);
+    });
+    _goTo(_picked!);
   }
 
   void _choosePath(bool on, [String? path]) {
@@ -312,11 +357,7 @@ class _BodyViewState extends State<BodyView> {
     // In a list of what was found, the place in the whole is not known.
     final around = _part == null ? '' : _path.text.trim();
     final known = _part == null || JsonPath.parse(around)!.single;
-    String path() {
-      final here = pathOfLine(lines, start);
-      if (around.isEmpty || around == r'$') return here;
-      return here == r'$' ? around : '$around${here.startsWith('[') ? '' : '.'}${here.replaceFirst(r'$.', '')}';
-    }
+    String path() => _within(around, pathOfLine(lines, start));
 
     final kept = widget.onKeep == null ? null : usableValue(valueAt(lines, start));
     return [
@@ -327,7 +368,14 @@ class _BodyViewState extends State<BodyView> {
     ];
   }
 
+  /// The path [here] in the part that is at [around].
+  static String _within(String around, String here) {
+    if (around.isEmpty || around == r'$') return here;
+    return here == r'$' ? around : '$around${here.startsWith('[') ? '' : '.'}${here.replaceFirst(r'$.', '')}';
+  }
+
   Lines? get _lines => switch (_mode) {
+    _Mode.table => null,
     _Mode.query => _body?.query,
     _Mode.formatted => _part ?? _body?.pretty,
     _ => _body?.plain,
@@ -415,7 +463,9 @@ class _BodyViewState extends State<BodyView> {
 
   _Mode get _mode {
     final options = _options;
-    return _chosen != null && options.contains(_chosen) ? _chosen! : options.first;
+    if (_chosen != null && options.contains(_chosen)) return _chosen!;
+    // The path that is being typed must stay in sight.
+    return _chosen == _Mode.table && options.contains(_Mode.formatted) ? _Mode.formatted : options.first;
   }
 
   List<_Mode> get _options => widget.raw
@@ -423,15 +473,17 @@ class _BodyViewState extends State<BodyView> {
       : [
           if (_body?.query != null) _Mode.query,
           if (_body?.pretty != null || _form != null || (_image && widget.data.encoding.isEmpty)) _Mode.formatted,
+          if (_table != null || _tabling != null && _chosen == _Mode.table) _Mode.table,
           if (!_binary) _Mode.text,
           _Mode.hex,
         ];
 
-  String _shown() {
+  FutureOr<String> _shown() {
     return switch (_mode) {
       _Mode.formatted when _form != null => [for (final f in _form!) '${f.name}: ${f.file ?? f.value}'].join('\n'),
       _Mode.query => _body?.query?.text ?? '',
       _Mode.formatted => _lines?.text ?? '',
+      _Mode.table => _tableKey.currentState?.csv() ?? '',
       _Mode.text => _body?.plain.text ?? '',
       _Mode.hex => [for (var i = 0; i * 16 < _hexBytes.length; i++) hexLine(_hexBytes, i)].join('\n'),
     };
@@ -888,6 +940,7 @@ class _BodyViewState extends State<BodyView> {
                   switch (m) {
                     _Mode.query => 'GraphQL',
                     _Mode.formatted => t.formatted,
+                    _Mode.table => t.table,
                     _Mode.text => t.text,
                     _Mode.hex => t.hex,
                   },
@@ -958,9 +1011,22 @@ class _BodyViewState extends State<BodyView> {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
             child: Text(n, style: Type.small.copyWith(color: p.warning)),
           ),
+        // Which list it is, if there is more around it.
+        if (mode == _Mode.table && _table != null && _table!.path != r'$')
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            child: Text(
+              _within(_part == null ? '' : _path.text.trim(), _table!.path),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Type.mono.copyWith(color: p.faint),
+            ),
+          ),
         Expanded(
-          child: _reading != null && _body == null
+          child: _reading != null && _body == null || mode == _Mode.table && _table == null
               ? const SizedBox()
+              : mode == _Mode.table
+              ? JsonTableView(_table!, key: _tableKey, char: _Guides.char, onShow: _showFormatted)
               : mode == _Mode.formatted && _form != null
               ? FieldTable([
                   for (final f in _form!) (f.name, f.file == null ? f.value : t.fileField(f.file!, formatSize(f.size))),
