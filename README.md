@@ -9,17 +9,19 @@ No login, no telemetry, no Electron.
 
 [![check](https://github.com/unreadcode/midhop/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/unreadcode/midhop/actions/workflows/check.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-48a276)](LICENSE)
-![macOS 13 or later](https://img.shields.io/badge/macOS-13%2B-39413d)
+![No telemetry](https://img.shields.io/badge/telemetry-none-48a276)
+<br>
+![macOS 13 or later](https://img.shields.io/badge/macOS-13%2B-39413d?logo=apple&logoColor=white)
+![Windows: command line only](https://img.shields.io/badge/Windows-CLI-39413d)
+[![Go 1.27](https://img.shields.io/badge/Go-1.27-00add8?logo=go&logoColor=white)](engine/go.mod)
+[![Flutter 3.44](https://img.shields.io/badge/Flutter-3.44-02569b?logo=flutter&logoColor=white)](pubspec.yaml)
 
 **English** · [简体中文](README.zh-CN.md)
 
 </div>
 
 <p>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/capture-en-dark.png">
-  <img src="docs/images/capture-en-light.png" alt="Captured requests, with one of them open beside the list">
-</picture>
+<img src="docs/images/capture-en-dark.png" alt="Captured requests, with one of them open beside the list">
 </p>
 
 > [!NOTE]
@@ -55,10 +57,7 @@ No login, no telemetry, no Electron.
 - Writes requests as curl, JavaScript, Python, Go, PHP and Swift
 
 <p>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/api-en-dark.png">
-  <img src="docs/images/api-en-light.png" alt="A GraphQL request with its variables and the answer">
-</picture>
+<img src="docs/images/api-en-dark.png" alt="A GraphQL request with its variables and the answer">
 </p>
 
 ## Get started

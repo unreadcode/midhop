@@ -9,17 +9,19 @@
 
 [![check](https://github.com/unreadcode/midhop/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/unreadcode/midhop/actions/workflows/check.yml)
 [![许可证：GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-48a276)](LICENSE)
-![macOS 13 或更高版本](https://img.shields.io/badge/macOS-13%2B-39413d)
+![不收集数据](https://img.shields.io/badge/telemetry-none-48a276)
+<br>
+![macOS 13 或更高版本](https://img.shields.io/badge/macOS-13%2B-39413d?logo=apple&logoColor=white)
+![Windows 只有命令行](https://img.shields.io/badge/Windows-CLI-39413d)
+[![Go 1.27](https://img.shields.io/badge/Go-1.27-00add8?logo=go&logoColor=white)](engine/go.mod)
+[![Flutter 3.44](https://img.shields.io/badge/Flutter-3.44-02569b?logo=flutter&logoColor=white)](pubspec.yaml)
 
 [English](README.md) · **简体中文**
 
 </div>
 
 <p>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/capture-zh-dark.png">
-  <img src="docs/images/capture-zh-light.png" alt="抓到的请求列表，旁边是其中一条的详情">
-</picture>
+<img src="docs/images/capture-zh-dark.png" alt="抓到的请求列表，旁边是其中一条的详情">
 </p>
 
 > [!NOTE]
@@ -55,10 +57,7 @@
 - 把请求复制为 curl、JavaScript、Python、Go、PHP 或 Swift
 
 <p>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/api-zh-dark.png">
-  <img src="docs/images/api-zh-light.png" alt="一条 GraphQL 请求，包括变量和响应">
-</picture>
+<img src="docs/images/api-zh-dark.png" alt="一条 GraphQL 请求，包括变量和响应">
 </p>
 
 ## 开始使用
