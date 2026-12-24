@@ -550,36 +550,44 @@ class _ComposePageState extends State<ComposePage> {
     }
   }
 
+  static const _methodWidth = 100.0, _menuEdge = 4.0;
+
   Widget _methodField(AppLocalizations t, Palette p) {
     if (_socket) {
       return Container(
-        width: 112,
+        width: _methodWidth,
         height: Sizes.control,
         alignment: Alignment.center,
         decoration: BoxDecoration(color: p.raised, borderRadius: Sizes.radius),
         child: Text('WebSocket', style: Type.strong.copyWith(color: p.accent)),
       );
     }
-    Widget name(String m) => Text(
-      m,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: Type.mono.merge(Type.strong).copyWith(color: (p.methods[m] ?? p.otherMethod).$2),
-    );
     final method = _now.method;
+    // The menu is as wide as the field, and only the field is coloured.
+    const inside = _methodWidth - 2 * _menuEdge;
     return SizedBox(
-      width: 112,
+      width: _methodWidth,
       height: Sizes.control,
       child: MenuAnchor(
         consumeOutsideTap: true,
         alignmentOffset: const Offset(0, 4),
+        style: const MenuStyle(padding: WidgetStatePropertyAll(EdgeInsets.all(_menuEdge))),
         menuChildren: [
           // A captured request may have one that is not among them.
           for (final m in {..._methods, method})
-            MenuItemButton(
-              onPressed: () => _method.text = m,
-              trailingIcon: m == method ? Icon(CupertinoIcons.checkmark, size: 12, color: p.accent) : null,
-              child: name(m),
+            Semantics(
+              selected: m == method,
+              child: MenuItemButton(
+                style: ButtonStyle(
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  minimumSize: const WidgetStatePropertyAll(Size(inside, 26)),
+                  maximumSize: const WidgetStatePropertyAll(Size(inside, 26)),
+                  padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10 - _menuEdge)),
+                  backgroundColor: m == method ? WidgetStatePropertyAll(p.raised) : null,
+                ),
+                onPressed: () => _method.text = m,
+                child: Text(m, maxLines: 1, overflow: TextOverflow.ellipsis, style: Type.small),
+              ),
             ),
         ],
         builder: (_, menu, _) => Tooltip(
@@ -587,11 +595,8 @@ class _ComposePageState extends State<ComposePage> {
           child: Semantics(
             button: true,
             child: Material(
-              color: p.field,
-              shape: RoundedRectangleBorder(
-                borderRadius: Sizes.radius,
-                side: BorderSide(color: p.edge),
-              ),
+              color: p.raised,
+              borderRadius: Sizes.radius,
               child: InkWell(
                 onTap: () => menu.isOpen ? menu.close() : menu.open(),
                 hoverColor: p.hover,
@@ -601,8 +606,15 @@ class _ComposePageState extends State<ComposePage> {
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   child: Row(
                     children: [
-                      Expanded(child: name(method)),
-                      Icon(CupertinoIcons.chevron_down, size: 10, color: p.faint),
+                      Expanded(
+                        child: Text(
+                          method,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Type.small.merge(Type.strong).copyWith(color: (p.methods[method] ?? p.otherMethod).$2),
+                        ),
+                      ),
+                      Icon(CupertinoIcons.chevron_down, size: 9, color: p.faint),
                     ],
                   ),
                 ),
