@@ -173,6 +173,25 @@ void main() {
     }
   });
 
+  test('a line about the answer does not become a header', () {
+    const get = '### Get\nGET https://a.test/x', token = Take('t', 't');
+    for (final line in ['<> ./r.json', '>> out.json', '>>! out.json', '> x.js']) {
+      final script = HttpFile.parse('$get\n\n> {% client.global.set("t", response.body.t); %}\n$line\n');
+      expect(script.requests.single.takes, const [token]);
+      final body = HttpFile.parse('$get\nA: b\n\nbody\n$line\n'), was = body.requests.single;
+      for (final (text, headers) in [
+        (script.replace(0, script.requests.single.taking(const [])), ''),
+        (body.replace(0, Saved(name: was.name, url: was.url, headers: was.headers, files: true)), 'A: b'),
+        ('$get\n$line\n', ''), // what an earlier version wrote
+      ]) {
+        final back = HttpFile.parse(text).requests.single;
+        expect((back.headers, back.body), (headers, ''), reason: text);
+        expect(text, contains(line));
+      }
+      expect(script.replace(0, script.requests.single.taking(const [])), '$get\n\n$line\n');
+    }
+  });
+
   test('a new title goes above all that is written for the request', () {
     const own =
         '< {% request.variables.set("sig", "1") %}\n# Needs the VPN\n# @name login\nGET https://a.test/{{sig}}\n';

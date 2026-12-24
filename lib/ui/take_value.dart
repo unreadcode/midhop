@@ -26,7 +26,7 @@ void followUp(
   Saved? saved,
   List<Take>? takes,
 }) {
-  if (saved != null) session.sentFrom[id] = (source.path, saved);
+  if (saved != null) session.sentFrom[id] = (source, saved);
   final all = takes ?? saved?.takes ?? const [], client = session.client;
   if (all.isEmpty || client == null) return;
   unawaited(() async {
@@ -71,7 +71,7 @@ class _KeepValue extends StatefulWidget {
   final String value;
 
   /// The kept request that was sent, and its file.
-  final (String, Saved)? from;
+  final (HttpSource, Saved)? from;
 
   @override
   State<_KeepValue> createState() => _KeepValueState();
@@ -79,7 +79,7 @@ class _KeepValue extends StatefulWidget {
 
 class _KeepValueState extends State<_KeepValue> {
   late final _name = TextEditingController(text: _suggestion);
-  late String _path = widget.from?.$1 ?? widget.session.favorites;
+  late String _path = widget.from?.$1.path ?? widget.session.favorites;
   late String _environment = widget.session.prefs.environment.value;
   late bool _always = _canRepeat;
   String _error = '';
@@ -109,19 +109,14 @@ class _KeepValueState extends State<_KeepValue> {
     if (!Environments.isVariable(name)) return setState(() => _error = t.badVariable(name));
     try {
       Environments.near(_path).put(_environment, {name: widget.value});
-      if (widget.from case (final path, final saved) when _always && path == _path) {
+      if (widget.from case (final source, final saved) when _always && source.path == _path) {
         final now = saved.taking([
           for (final take in saved.takes)
             if (take.name != name) take,
           Take(name, widget.path!),
         ]);
-        // The file as its tab knows it tells it from an equal request there.
-        final tab = Drafts.of(widget.session).list.where((d) => identical(d.saved, saved)).firstOrNull;
-        final source = tab?.source ?? await HttpSource.load(path);
-        final (after, at) = await source.change(old: saved, to: now);
-        final r = tab == null ? source.file.requests.elementAtOrNull(at) : null;
         // The next value of the same answer adds to this.
-        followKept(widget.session, source, r ?? saved, after, at);
+        followKept(widget.session, await source.change(old: saved, to: now));
       }
       if (mounted) Navigator.pop(context, true);
     } on Exception catch (e) {
@@ -134,7 +129,7 @@ class _KeepValueState extends State<_KeepValue> {
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context), p = Palette.of(context), s = widget.session, from = widget.from;
-    final files = {s.favorites, ...s.prefs.httpFiles, ?from?.$1};
+    final files = {s.favorites, ...s.prefs.httpFiles, ?from?.$1.path};
     return AlertDialog(
       title: Text(t.keepValue, style: Type.heading),
       content: SizedBox(
@@ -200,7 +195,7 @@ class _KeepValueState extends State<_KeepValue> {
                   ),
                 ],
               ),
-              if (_canRepeat && from!.$1 == _path)
+              if (_canRepeat && from!.$1.path == _path)
                 CheckboxListTile(
                   value: _always,
                   onChanged: (v) => setState(() => _always = v!),

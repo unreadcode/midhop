@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -562,11 +563,17 @@ func (s *Store) rotate() error {
 	s.seg, s.segOff = f, 0
 	s.segNo++
 	for old := 1; s.total > s.lim.Total-s.lim.Segment && old < s.segNo; old++ {
-		if sz, ok := s.sizes[old]; ok {
-			s.note(os.Remove(s.segPath(old)))
-			s.total -= sz
-			delete(s.sizes, old)
+		sz, ok := s.sizes[old]
+		if !ok {
+			continue
 		}
+		// Windows keeps a file that another program reads. The next one goes
+		// instead, and this one is tried again later.
+		if err := os.Remove(s.segPath(old)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		s.total -= sz
+		delete(s.sizes, old)
 	}
 	return nil
 }

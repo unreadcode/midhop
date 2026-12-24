@@ -13,6 +13,7 @@ import 'checks.dart';
 import 'detail.dart';
 import 'environments.dart';
 import 'favorites.dart';
+import 'drafts.dart';
 import 'palette.dart';
 import 'sheet.dart';
 import 'windows.dart';
@@ -71,7 +72,7 @@ class _RunSheetState extends State<RunSheet> {
     final t = AppLocalizations.of(context);
     setState(() => _error = '');
     try {
-      await _run.move(from, to);
+      if (await _run.move(from, to) case final change?) followKept(widget.session, change);
     } on Exception catch (e) {
       if (mounted) setState(() => _error = _problem(t, e));
       _run.reload();

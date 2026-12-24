@@ -11,6 +11,7 @@ import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
 import 'actions.dart';
 import 'compose.dart';
+import 'drafts.dart';
 
 /// The items that make another one of a kept request: in its file, or as text
 /// to paste elsewhere. [attempt] shows what goes wrong.
@@ -38,8 +39,9 @@ List<Widget> keptCopies(
   });
   return [
     item(t.duplicate, () async {
-      final (now, copy) = await source.duplicate(r);
-      compose(session, source: now, saved: copy);
+      final change = await source.duplicate(r), now = change.after;
+      followKept(session, change);
+      compose(session, source: now, saved: now.file.requests[change.at + 1]);
     }),
     if (canBeCurl(r))
       SubmenuButton(

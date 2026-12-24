@@ -113,13 +113,13 @@ class _LibraryPaneState extends State<LibraryPane> {
     _ask(t.renameThis, t.groupName, Library.nameOf(g.path), (name) async {
       final to = await _library.renameGroup(g.path, name);
       if (to == g.path) return;
-      _session.sentFrom.updateAll((_, from) => from.$1 == g.path ? (to, from.$2) : from);
       if (_session.prefs.folded.remove(g.path)) {
         _session.prefs
           ..folded.add(to)
           ..save();
       }
-      _drafts.movedAll(g.path, _library.at(to));
+      final now = _library.at(to);
+      followFile(_session, g.path, now);
     }),
   );
 
@@ -143,7 +143,7 @@ class _LibraryPaneState extends State<LibraryPane> {
     await _try(() async {
       await _library.removeGroup(g.path);
       // What is open can be kept somewhere else.
-      _drafts.movedAll(g.path);
+      followFile(_session, g.path);
     });
   }
 
@@ -227,18 +227,16 @@ class _LibraryPaneState extends State<LibraryPane> {
       unawaited(_ask(t.renameThis, t.favoriteName, r.name, (name) => renameKept(_session, source, r, name)));
 
   Future<void> _move(HttpSource source, Saved r, String to) => _try(() async {
-    await _library.move(source, r, to);
+    final change = await _library.move(source, r, to);
     // As it reads there.
     await _library.load();
-    final there = _library.at(to);
-    followKept(_session, source, r, there, there.file.requests.length - 1);
+    followKept(_session, change, _library.at(to));
   });
 
   Future<void> _remove(AppLocalizations t, HttpSource source, Saved r) async {
     if (!await _sure(t, t.deleteFavorite, _label(r)) || !mounted) return;
     await _try(() async {
-      await source.change(old: r);
-      _drafts.moved(source, r);
+      followKept(_session, await source.change(old: r));
     });
   }
 

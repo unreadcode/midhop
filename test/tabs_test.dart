@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
@@ -5,9 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:midhop/engine/environments.dart';
 import 'package:midhop/engine/http_file.dart';
+import 'package:midhop/engine/run.dart';
 import 'package:midhop/engine/take.dart';
 import 'package:midhop/ui/drafts.dart';
 import 'package:midhop/ui/library_pane.dart';
+import 'package:midhop/ui/take_value.dart';
 
 import 'fakes.dart';
 
@@ -51,6 +54,16 @@ void main() {
     await tester.tap(tip('API requests'));
     await settle(tester);
     await tap(tester, row(name).first);
+    return s;
+  }
+
+  Future<FakeSession> restart(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    final s = FakeSession([record(1, 200)], home: home.path);
+    addTearDown(s.prefs.saveNow);
+    await pump(tester, s, const Locale('en'), Brightness.dark, const Size(1280, 800));
+    await tester.tap(tip('API requests'));
+    await settle(tester);
     return s;
   }
 
@@ -204,5 +217,199 @@ void main() {
       await tap(tester, row('Me').last);
       expect(Drafts.of(s).list, hasLength(2));
     });
+
+    const more = '### Other\nGET https://a.test/other\n\n$twins';
+
+    testWidgets('after one above them was deleted', (tester) async {
+      await open(tester, more, 'Me');
+      await type(tester, url(), 'https://a.test/me?first');
+      await menu(tester, row('Other'), 'Delete');
+      await tap(tester, find.widgetWithText(FilledButton, 'Delete'));
+      await rename(tester, row('Me').last, 'Second');
+      await tap(tester, save());
+      expect(all(), ['Me https://a.test/me?first', 'Second https://a.test/me']);
+    });
+
+    testWidgets('after one above them was copied', (tester) async {
+      final s = await open(tester, more, 'Me'), me = Drafts.of(s).current!;
+      await type(tester, url(), 'https://a.test/me?first');
+      await menu(tester, row('Other'), 'Duplicate');
+      await menu(tester, row('Me').last, 'Delete');
+      await tap(tester, find.widgetWithText(FilledButton, 'Delete'));
+      Drafts.of(s).show(me);
+      await settle(tester);
+      await tap(tester, save());
+      expect(all(), ['Other https://a.test/other', 'Other 2 https://a.test/other', 'Me https://a.test/me?first']);
+    });
+
+    testWidgets('after another one became equal', (tester) async {
+      await open(tester, '### X\nGET https://a.test/me\n\n### Me\nGET https://a.test/me\n', 'Me');
+      await type(tester, url(), 'https://a.test/me?second');
+      await rename(tester, row('X'), 'Me');
+      await tap(tester, save());
+      expect(all(), ['Me https://a.test/me', 'Me https://a.test/me?second']);
+    });
+
+    testWidgets('after the first of three was renamed', (tester) async {
+      await open(tester, '$twins\n### Me\nGET https://a.test/me\n', 'Me');
+      await tap(tester, row('Me').at(1));
+      await type(tester, url(), 'https://a.test/me?second');
+      await rename(tester, row('Me').first, 'First');
+      await tap(tester, save());
+      expect(all(), ['First https://a.test/me', 'Me https://a.test/me?second', 'Me https://a.test/me']);
+    });
+
+    testWidgets('after they changed places', (tester) async {
+      final s = await open(tester, twins, 'Me');
+      await type(tester, url(), 'https://a.test/me?first');
+      await tester.runAsync(() async {
+        final run = GroupRun(s, file().path);
+        followKept(s, (await run.move(0, 1))!);
+        run.dispose();
+      });
+      await settle(tester);
+      await tap(tester, save());
+      expect(all(), ['Me https://a.test/me', 'Me https://a.test/me?first']);
+    });
+
+    testWidgets('after a restart', (tester) async {
+      var s = await open(tester, twins, 'Me');
+      await type(tester, url(), 'https://a.test/me?first');
+      await tap(tester, row('Me').last);
+      await type(tester, url(), 'https://a.test/me?second');
+      Drafts.of(s).saveNow();
+      s = await restart(tester);
+      for (final d in [...Drafts.of(s).list]) {
+        Drafts.of(s).show(d);
+        await settle(tester);
+        await tap(tester, save());
+      }
+      expect(all(), ['Me https://a.test/me?first', 'Me https://a.test/me?second']);
+    });
+  });
+
+  group('a closed tab whose request was opened again', () {
+    Future<Drafts> again(WidgetTester tester) async {
+      final s = await open(tester, login, 'Login'), drafts = Drafts.of(s);
+      await type(tester, url(), 'https://a.test/login?typed');
+      drafts.close(drafts.current!);
+      await settle(tester);
+      await tap(tester, row('Login').first);
+      expect(drafts.current!.changed, isFalse);
+      return drafts;
+    }
+
+    testWidgets('comes back with what was typed', (tester) async {
+      final drafts = await again(tester);
+      drafts.reopen();
+      await settle(tester);
+      expect(drafts.list, hasLength(1));
+      expect(url(), findsOneWidget);
+      await tap(tester, save());
+      expect(kept().first.url, 'https://a.test/login?typed');
+    });
+
+    testWidgets('stands for itself if both were changed', (tester) async {
+      final drafts = await again(tester);
+      await type(tester, url(), 'https://a.test/login?other');
+      drafts.reopen();
+      await settle(tester);
+      expect(
+        [for (final d in drafts.list) d.written!.url],
+        ['https://a.test/login?other', 'https://a.test/login?typed'],
+      );
+      expect((drafts.current!.source, drafts.current!.group), (null, file().path));
+    });
+  });
+
+  testWidgets('a closed tab does not undo what was saved after it', (tester) async {
+    final s = await open(tester, login, 'Login'), drafts = Drafts.of(s);
+    await type(tester, url(), 'https://a.test/login?typed');
+    drafts.close(drafts.current!);
+    await settle(tester);
+    await tap(tester, row('Login').first);
+    await type(tester, url(), 'https://a.test/v2/login');
+    await tap(tester, save());
+    drafts.reopen();
+    await settle(tester);
+    expect([for (final d in drafts.list) d.written!.url], ['https://a.test/v2/login', 'https://a.test/login?typed']);
+    expect(drafts.current!.source, isNull);
+    expect(kept().first.url, 'https://a.test/v2/login');
+  });
+
+  testWidgets('one that was closed without changes shows what is there now', (tester) async {
+    final s = await open(tester, login, 'Login'), drafts = Drafts.of(s);
+    drafts.close(drafts.current!);
+    await settle(tester);
+    await tester.runAsync(() async {
+      final source = HttpSource.read(file().path), old = source.file.requests.first;
+      followKept(s, await source.change(old: old, to: old.at('https://a.test/v2/login')));
+    });
+    drafts.reopen();
+    await settle(tester);
+    expect((drafts.current!.saved!.url, drafts.current!.changed), ('https://a.test/v2/login', false));
+    expect(find.text('https://a.test/v2/login'), findsWidgets);
+  });
+
+  group('a value that is kept each time goes to the request that was sent, not to an equal one,', () {
+    const twins = '### Me\nGET https://a.test/me\n\n### Me\nGET https://a.test/me\n';
+
+    /// Sends the second one, and keeps a value of the answer after [then].
+    Future<List<int>> takes(WidgetTester tester, String name, Future<void> Function(FakeSession) then) async {
+      file('Shop').writeAsStringSync(twins);
+      final s = await open(tester, login, 'Login');
+      await tap(tester, row('Me').last);
+      await tap(tester, find.widgetWithText(FilledButton, 'Send'));
+      await then(s);
+      unawaited(
+        keepValue(tester.element(find.byType(LibraryPane)), s, id: s.sentFrom.keys.last, path: 'count', value: '42'),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, find.widgetWithText(FilledButton, 'Save'));
+      return [for (final r in kept(name)) r.takes.length];
+    }
+
+    testWidgets('after its tab was closed', (tester) async {
+      expect(await takes(tester, 'Shop', (s) async => Drafts.of(s).close(Drafts.of(s).current!)), [0, 1]);
+    });
+
+    testWidgets('after its group was renamed', (tester) async {
+      expect(await takes(tester, 'Store', (_) => rename(tester, row('Shop'), 'Store')), [0, 1]);
+    });
+  });
+
+  testWidgets('a new request that is kept under its name is kept after a restart, too', (tester) async {
+    var s = await open(tester, login, 'Login');
+    Drafts.of(s).open(RequestDraft());
+    await settle(tester);
+    final address = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'https://').hitTestable();
+    await type(tester, address, 'https://a.test/foo');
+    Drafts.of(s).current!.rename('Foo');
+    await tester.pump(const Duration(seconds: 1));
+    await tap(tester, save());
+    await tap(tester, find.widgetWithText(FilledButton, 'Save'));
+    expect(kept().last.name, 'Foo');
+    await tester.pump(const Duration(seconds: 1));
+    s = await restart(tester);
+    expect(Drafts.of(s).current!.saved?.name, 'Foo');
+  });
+
+  testWidgets('a new request goes along when its group is renamed', (tester) async {
+    file('Shop').writeAsStringSync('@host = https://shop.test\n');
+    final s = await open(tester, login, 'Login');
+    await menu(tester, row('Shop'), 'New request');
+    await type(
+      tester,
+      find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'https://').hitTestable(),
+      '{{host}}/a',
+    );
+    await rename(tester, row('Shop'), 'Store');
+    expect(Drafts.of(s).current!.group, file('Store').path);
+    s.prefs.environment.value = 'other';
+    await settle(tester);
+    expect(find.text('https://shop.test/a'), findsOneWidget);
+    await tap(tester, save());
+    await tap(tester, find.widgetWithText(FilledButton, 'Save'));
+    expect(kept('Store').single.url, '{{host}}/a');
   });
 }

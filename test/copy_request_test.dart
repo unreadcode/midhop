@@ -61,14 +61,19 @@ void main() {
       final s = await HttpSource.load(path);
       final [a, error, bare] = s.file.requests;
       final before = HttpSource.saved.value;
-      final (now, a2) = await s.duplicate(a);
+      final now = (await s.duplicate(a)).after, a2 = now.file.requests[1];
       expect((a2.name, now.file.requests[1]), ('A 2', a2));
       expect(HttpSource.saved.value, before + 1);
-      expect((await now.duplicate(a2)).$2.name, 'A 3');
+      Future<String> copied(HttpSource s, Saved r) async {
+        final Change(:after, :at) = await s.duplicate(r);
+        return after.file.requests[at + 1].name;
+      }
+
+      expect(await copied(now, a2), 'A 3');
       // From a file as it was read before.
-      expect((await s.duplicate(a)).$2.name, 'A 4');
-      expect((await s.duplicate(error)).$2.name, 'Error 404 2');
-      expect((await s.duplicate(bare)).$2.name, 'https://a.test/3 2');
+      expect(await copied(s, a), 'A 4');
+      expect(await copied(s, error), 'Error 404 2');
+      expect(await copied(s, bare), 'https://a.test/3 2');
       expect(
         [for (final r in (await HttpSource.load(path)).file.requests) r.label],
         ['A', 'A 4', 'A 2', 'A 3', 'Error 404', 'Error 404 2', 'https://a.test/3', 'https://a.test/3 2'],

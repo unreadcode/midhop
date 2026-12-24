@@ -52,5 +52,11 @@ func (s *Store) readIndex(idx io.Reader) error {
 		}
 		s.slots[r.ID-1].state.Store(&state{sum: r.summary(true).pack(), off: s.idxOff, n: len(line) - 1})
 		s.idxOff += int64(len(line))
+		// Its body may be gone, but what comes next must not take its place.
+		for _, b := range []*Body{&r.Req, &r.Resp} {
+			for _, e := range b.Extents {
+				s.segNo = max(s.segNo, e.Seg)
+			}
+		}
 	}
 }

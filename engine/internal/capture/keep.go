@@ -102,9 +102,7 @@ func (s *Store) renumber(all []*slot, ids []int64) error {
 	}
 	for n := range s.sizes {
 		if !used[n] {
-			if err := os.Remove(s.segPath(n)); err != nil {
-				return err
-			}
+			_ = os.Remove(s.segPath(n)) // one that is being read goes the next time
 		}
 	}
 	return nil

@@ -170,6 +170,7 @@ class _ComposePageState extends State<ComposePage> {
   /// those of its group before it is kept.
   HttpSource? _home;
   HttpSource? _seen;
+  String? _groupSeen;
   List<Take> _takesSeen = const [];
   Environments? _environments;
 
@@ -191,6 +192,7 @@ class _ComposePageState extends State<ComposePage> {
   void initState() {
     super.initState();
     _seen = _source;
+    _groupSeen = widget.draft.group;
     _takesSeen = _saved?.takes ?? const [];
     _literal = widget.draft.written?.literal ?? widget.draft.captured;
     if (widget.draft.written case final w?) {
@@ -487,8 +489,9 @@ class _ComposePageState extends State<ComposePage> {
       _name = widget.draft.name;
       _typed();
     }
-    if (_source == _seen) return;
+    if (_source == _seen && widget.draft.group == _groupSeen) return;
     _seen = _source;
+    _groupSeen = widget.draft.group;
     if (_saved case final now?) {
       final page = [for (final row in _takes) row.value], after = takesAfter(page, _takesSeen, now.takes);
       for (final row in [..._takes]) {
@@ -622,16 +625,15 @@ class _ComposePageState extends State<ComposePage> {
     try {
       if (_bodyKind == _BodyKind.multipart && misread(_formPairs)) throw NotStorable();
       if (_source case final file?) {
-        final old = _saved!;
-        final (source, at) = await file.change(old: old, to: now);
         // As it reads now, or the next change would not find it.
-        followKept(widget.session, file, old, source, at);
+        followKept(widget.session, await file.change(old: _saved!, to: now));
         if (!mounted) return;
       } else {
         final source = await keepFavorite(context, widget.session, now, group: widget.draft.group);
         if (source == null || !mounted) return;
         // At the end, maybe under a name from the dialog.
         widget.draft.keptAs(source, source.file.requests.last);
+        Drafts.of(widget.session).save();
       }
       _readEnvironments();
     } on Exception catch (e) {

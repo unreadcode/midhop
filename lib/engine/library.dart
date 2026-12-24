@@ -122,5 +122,5 @@ class Library extends ChangeNotifier {
   }
 
   /// Moves a request to another file, at its end.
-  Future<void> move(HttpSource from, Saved r, String to) => from.move(r, to);
+  Future<Change> move(HttpSource from, Saved r, String to) => from.move(r, to);
 }

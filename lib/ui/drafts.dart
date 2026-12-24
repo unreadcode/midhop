@@ -30,12 +30,23 @@ List<Take> takesAfter(List<Take> page, List<Take> before, List<Take> now) {
 
 /// A request that is being written, on a page of its own in the main window.
 class RequestDraft extends ChangeNotifier {
-  RequestDraft({this.from, this.body, this._source, this._saved, this.group, this.written})
+  RequestDraft({this.from, this.body, this._source, this._saved, this._group, this.written})
     : _name = written?.name ?? '';
 
   /// The same once more, after its tab was closed.
   RequestDraft again() =>
-      RequestDraft(from: from, body: body, source: _source, saved: _saved, group: group, written: written);
+      RequestDraft(from: from, body: body, source: _source, saved: _saved, group: group, written: written)
+        ..changed = changed
+        .._base = _saved;
+
+  /// What was kept when its tab was closed.
+  Saved? _base;
+
+  /// Whether more than the name and the values to take was changed since.
+  bool get _outdated => switch ((_base, _saved)) {
+    (final was?, final now?) => !was.named(now.name).taking(now.takes).same(now),
+    _ => false,
+  };
 
   /// What was typed so far. A page that opens goes on with it.
   Written? written;
@@ -48,7 +59,13 @@ class RequestDraft extends ChangeNotifier {
   final BodyData? body;
 
   /// The file that it is meant for, if it is not kept yet.
-  final String? group;
+  String? get group => _group;
+  String? _group;
+
+  void meantFor(String? group) {
+    _group = group;
+    notifyListeners();
+  }
 
   /// Where it is kept, and as what.
   HttpSource? get source => _source;
@@ -75,12 +92,11 @@ class RequestDraft extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Whether it is for the request [r] of [source]. Of equal ones there, only
-  /// that at the same place is meant.
+  /// Whether it is for the request [r] of [source], and not for an equal one.
   bool isFor(HttpSource source, Saved r) {
     if (_source?.path != source.path || !(_saved?.same(r) ?? false)) return false;
-    final all = source.file.requests, at = _source!.file.requests.indexOf(_saved!), i = all.indexOf(r);
-    return at < 0 || i < 0 || at == i || all.where(r.same).length < 2;
+    final i = source.file.requests.indexOf(r);
+    return i < 0 || _source!.placeIn(source, _saved!) == i;
   }
 
   /// Has the keyboard when nothing else on the page does.
@@ -108,38 +124,50 @@ class RequestDraft extends ChangeNotifier {
   }
 }
 
-/// What is open and what was sent goes on with the request [r] of [from], which
-/// is now at the place [at] of the file [to].
-void followKept(EngineSession session, HttpSource from, Saved r, HttpSource to, int at) {
-  final now = to.file.requests.elementAtOrNull(at);
-  if (now == null) return;
+/// What is open and what was sent goes on after the [change] of a file. The
+/// request that was changed may be the last one of the file [to] now.
+void followKept(EngineSession session, Change change, [HttpSource? to]) =>
+    Drafts.of(session)._follow(change.before.path, (source, r) {
+      final Change(:before, :after, :at, :place) = change;
+      final i = source.placeIn(before, r);
+      if (i == null) return (source, r); // changed by another program
+      final p = place(i), now = p == null ? to?.file.requests.lastOrNull : after.file.requests.elementAtOrNull(p);
+      if (i != at && !(now?.same(r) ?? false)) return (source, r);
+      return now == null ? null : (p == null ? to! : after, now);
+    });
+
+/// The same if the file [path] is [to] now, or gone.
+void followFile(EngineSession session, String path, [HttpSource? to]) {
   final drafts = Drafts.of(session);
-  // An equal request may have been sent, too.
-  final alone = from.file.requests.where(r.same).length < 2;
-  final own = Set<Saved>.identity()..addAll([r, ...drafts._openFor(from, r).map((d) => d.saved!)]);
-  session.sentFrom.updateAll(
-    (_, sent) => sent.$1 == from.path && (own.contains(sent.$2) || alone && sent.$2.same(r)) ? (to.path, now) : sent,
-  );
-  drafts.moved(from, r, to, now);
+  for (final d in [...drafts.list, ...drafts._closed]) {
+    if (d.group == path) d.meantFor(to?.path);
+  }
+  drafts._follow(path, (source, r) {
+    if (to == null) return null;
+    // Its own object in that file, which tells it from equal ones.
+    final at = source.placeIn(to, r);
+    return (to, at == null ? r : to.file.requests[at]);
+  });
 }
 
 /// Gives a kept request another name in its file.
 Future<void> renameKept(EngineSession session, HttpSource source, Saved r, String name) async {
   final now = r.named(name);
   if (now.name.isEmpty || now.name == r.name) return;
-  final (after, at) = await source.change(old: r, to: now);
-  followKept(session, source, r, after, at);
+  followKept(session, await source.change(old: r, to: now));
 }
 
 /// The requests that are being written, and whether they are shown in place of
 /// the captured ones.
 class Drafts extends ChangeNotifier {
   Drafts._(EngineSession session)
-    : _library = libraryOf(session),
+    : _session = session,
+      _library = libraryOf(session),
       _path = '${File(session.favorites).parent.path}${Platform.pathSeparator}drafts.json' {
     _restore();
   }
 
+  final EngineSession _session;
   final Library _library;
   final String _path;
   Timer? _saving;
@@ -190,29 +218,16 @@ class Drafts extends ChangeNotifier {
     show(current!);
   }
 
-  List<RequestDraft> _openFor(HttpSource source, Saved r) => [
-    for (final d in [...list, ..._closed])
-      if (d.isFor(source, r)) d,
-  ];
-
-  /// The request [r] of [from] is [now] in [to], or gone.
-  void moved(HttpSource from, Saved r, [HttpSource? to, Saved? now]) {
-    save();
-    for (final d in _openFor(from, r)) {
-      d.keptAs(to, now);
-    }
-  }
-
-  /// The same for all requests in the file [path].
-  void movedAll(String path, [HttpSource? to]) {
-    save();
+  /// Tells what is for the file [path] where its request is [now].
+  void _follow(String path, (HttpSource, Saved)? Function(HttpSource, Saved) now) {
     for (final d in [...list, ..._closed]) {
-      if (d.source?.path != path) continue;
-      final at = d.source!.file.requests.indexOf(d.saved!);
-      // Its own object in that file, which tells it from equal ones.
-      final there = at < 0 ? null : to?.file.requests.elementAtOrNull(at);
-      d.keptAs(to, to == null ? null : (there != null && there.same(d.saved!) ? there : d.saved));
+      if ((d.source, d.saved) case (final source?, final saved?) when source.path == path) {
+        final went = now(source, saved);
+        d.keptAs(went?.$1, went?.$2);
+      }
     }
+    _session.sentFrom.updateAll((_, sent) => sent.$1.path == path ? now(sent.$1, sent.$2) ?? sent : sent);
+    save();
   }
 
   /// Goes back to the captured requests. Everything stays as it is.
@@ -236,7 +251,25 @@ class Drafts extends ChangeNotifier {
 
   /// Opens the tab again that was closed last.
   void reopen() {
-    if (_closed.isNotEmpty) open(_closed.removeLast());
+    if (_closed.isEmpty) return;
+    final d = _closed.removeLast(), source = d.source, saved = d.saved;
+    if (source == null || saved == null) return open(d);
+    final same = list.where((o) => o.isFor(source, saved)).firstOrNull;
+    if (!d.changed && (same != null || d._outdated)) {
+      d.dispose();
+      return open(RequestDraft(source: source, saved: saved));
+    }
+    if (d.changed && (d._outdated || (same?.changed ?? false))) {
+      // It must not take the place of what came later, so it is kept anew.
+      d
+        ..meantFor(source.path)
+        ..keptAs(null, null);
+      return open(d);
+    }
+    if (same == null) return open(d);
+    list[list.indexOf(same)] = d;
+    _dispose(same);
+    show(d);
   }
 
   /// Writes soon, once for everything that is typed in a row.
@@ -272,6 +305,8 @@ class Drafts extends ChangeNotifier {
                   if ((d.source, d.saved) case (final source?, final saved?)) ...{
                     'path': source.path,
                     'saved': savedToJson(saved),
+                    // Which one of equal requests.
+                    'nth': source.file.requests.where(saved.same).toList().indexOf(saved),
                   },
                 },
             ],
@@ -299,7 +334,8 @@ class Drafts extends ChangeNotifier {
         if (path != null) {
           final was = savedFromJson(d['saved'] as Map<String, dynamic>);
           final there = sources[path] ??= HttpSource.read(path);
-          saved = there.file.requests.where(was.same).firstOrNull;
+          final equal = there.file.requests.where(was.same).toList(), nth = d['nth'] as int? ?? -1;
+          saved = nth < 0 ? equal.where((r) => !list.any((d) => d.saved == r)).firstOrNull : equal.elementAtOrNull(nth);
           // One that is gone or was changed elsewhere can be kept anew.
           saved == null ? group = path : source = there;
         }

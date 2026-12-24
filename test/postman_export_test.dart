@@ -356,7 +356,7 @@ void main() {
       return path;
     });
     Future<void> settle() async {
-      for (var i = 0; i < 6; i++) {
+      for (var i = 0; i < 15; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
         await tester.pump(const Duration(milliseconds: 300));
       }

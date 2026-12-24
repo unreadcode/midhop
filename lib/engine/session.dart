@@ -222,8 +222,9 @@ class EngineSession extends ChangeNotifier {
     if (!_disposed) _said.add(text);
   }
 
-  /// The records of kept requests that were sent: the file, and what it had.
-  final sentFrom = <int, (String, Saved)>{};
+  /// The records of kept requests that were sent: the file as it was, and the
+  /// request in it.
+  final sentFrom = <int, (HttpSource, Saved)>{};
 
   /// The WebSockets that were opened again, with the records they are from.
   final reopened = <int, int>{};

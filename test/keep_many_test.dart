@@ -256,13 +256,13 @@ void main() {
       final source = HttpSource.read(s.favorites), all = source.file.requests;
       expect({for (final r in all) r.name}, hasLength(1));
       for (final i in [0, 1]) {
-        final (after, at) = await source.change(
+        final Change(:after, :at) = await source.change(
           old: all[i],
           to: all[i].checking(const [Check.status(CheckHow.equal, '200')]),
         );
         expect((at, after.file.requests[at].headers), (i, all[i].headers));
       }
-      final (after, at) = await source.change(to: all[0]);
+      final Change(:after, :at) = await source.change(to: all[0]);
       expect((at, after.file.requests.length), (2, 3));
     });
 

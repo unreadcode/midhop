@@ -211,11 +211,13 @@ func (e *Engine) harEntry(rec *capture.Record) (h harEntry) {
 		wait = rec.Duration
 	}
 	h.Setup, h.Reused = rec.Setup, rec.Reused
-	if s := rec.Setup; s != nil && s.At >= 0 && s.At+s.Total() <= wait {
+	// A step counts at least a microsecond, even if the clock did not move.
+	const steps = 4
+	if s := rec.Setup; s != nil && s.At >= 0 && s.At+s.Total() <= wait+steps {
 		t := &h.Timings
 		t.Blocked, t.DNS, t.SSL = float64(s.At)/1000, float64(s.DNS)/1000, float64(s.TLS)/1000
 		t.Connect = float64(s.Connect+s.Tunnel+s.TLS) / 1000
-		h.Timings.Wait = float64(wait-s.At-s.Total()) / 1000
+		h.Timings.Wait = float64(max(wait-s.At-s.Total(), 0)) / 1000
 	} else {
 		h.Timings.Wait = float64(wait) / 1000
 	}

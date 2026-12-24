@@ -107,9 +107,7 @@ class GroupRun extends ChangeNotifier {
   }
 
   /// Moves a request to another place in the file.
-  Future<void> move(int from, int to) async {
-    if (!running) await _source.reorder(from, to);
-  }
+  Future<Change?> move(int from, int to) async => running ? null : await _source.reorder(from, to);
 
   /// What was sent already comes to its end all the same.
   void stop() {
@@ -186,7 +184,7 @@ class GroupRun extends ChangeNotifier {
       http1: ready.http1,
     );
     item.id = id;
-    _session.sentFrom[id] = (path, r);
+    _session.sentFrom[id] = (_source, r);
     if (!_gone) notifyListeners();
     final waited = Stopwatch()..start();
     var taken = false;

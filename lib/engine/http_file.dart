@@ -171,7 +171,7 @@ class HttpFile {
   static final _name = RegExp(r'^(?:#|//)\s*@name[\s=]+(.+)$');
   static final _start = RegExp(r'^([A-Z][A-Z-]*)\s+(\S.*)$');
 
-  /// A line about the answer, which ends the body.
+  /// A line about the answer, which ends the headers and the body.
   static final _answer = RegExp(r'^(?:> \{%|(?:<>|>>!?) \S|> \S+\.js\s*$)');
   static final _version = RegExp(r'\s+HTTP/(\d)(?:\.\d)?$');
 
@@ -220,7 +220,7 @@ class HttpFile {
     if (version != null) url = url.substring(0, version.start);
 
     final headers = <String>[];
-    for (; i < to && _lines[i].trim().isNotEmpty && !_lines[i].startsWith('> {%'); i++) {
+    for (; i < to && _lines[i].trim().isNotEmpty && !_answer.hasMatch(_lines[i]); i++) {
       if (!_comment(_lines[i])) headers.add(_lines[i].trim());
     }
     var end = i;
@@ -464,12 +464,22 @@ class HttpFile {
         (_lines[title].trim().isEmpty || _variable.hasMatch(_lines[title].trim()))) {
       title++;
     }
+    final own = _rewrite(p, old, r), rest = recheck ? _recheck(script, r.checks) : script;
+    // Without a body, other programs would take a line about the answer for a
+    // header.
+    bool runsOn(List<String> own, List<String> rest) =>
+        own.every((l) => l.trim().isNotEmpty) &&
+        rest.isNotEmpty &&
+        rest.first.trim().isNotEmpty &&
+        !rest.first.startsWith('> {%');
+    final close = runsOn(own, rest) && !runsOn(_lines.sublist(p.start, p.end), after);
     final text = _text([
       ..._lines.sublist(0, title),
       if (named) _title(r.name) else if (p.title >= 0) _lines[p.title],
       ..._lines.sublist(p.title >= 0 ? title + 1 : title, p.start),
-      ..._rewrite(p, old, r),
-      ...recheck ? _recheck(script, r.checks) : script,
+      ...own,
+      if (close) '',
+      ...rest,
       ..._lines.sublist(p.to),
     ]);
     // The end of a script of one's own may be such that nothing can follow.
@@ -478,6 +488,11 @@ class HttpFile {
         all.length != requests.length ||
         back.method != r.method ||
         back.url != r.url ||
+        back.headers !=
+            [
+              for (final l in r.headers.split('\n'))
+                if (l.trim().isNotEmpty) l.trim(),
+            ].join('\n') ||
         back.body != _cutEnd(r.body) ||
         !listEquals(back.takes, r.takes) ||
         !listEquals(back.checks, r.checks)) {
@@ -672,6 +687,16 @@ void writeOrRestore(File file, String text, [void Function()? then]) {
   }
 }
 
+/// A file [before] and [after] a change of the request at the place [at], and
+/// at which [place] each request is then, or null if it is not there any more.
+class Change {
+  const Change(this.before, this.after, this.at, this.place);
+
+  final HttpSource before, after;
+  final int at;
+  final int? Function(int) place;
+}
+
 /// A file and what is in it, or why it cannot be read. These are small, so
 /// they are read and written in one go.
 class HttpSource {
@@ -711,15 +736,15 @@ class HttpSource {
   }
 
   /// Moves a request within the file, if that is still as it was.
-  Future<void> reorder(int from, int to) async {
+  Future<Change> reorder(int from, int to) async {
     final now = await load(path), all = now.file.requests, seen = file.requests;
     if (now.error.isNotEmpty) throw FileSystemException(now.error, path);
     if (all.length != seen.length || [for (var i = 0; i < all.length; i++) all[i].same(seen[i])].contains(false)) {
       throw ChangedMeanwhile();
     }
-    if (from == to) return;
-    File(path).writeAsStringSync(now.file.reorder(from, to), flush: true);
-    saved.value++;
+    final order = [for (var i = 0; i < all.length; i++) i];
+    order.insert(to, order.removeAt(from));
+    return now._write(from == to ? null : now.file.reorder(from, to), from, order.indexOf);
   }
 
   /// Adds requests to the file as it is now, all or none, along with what comes
@@ -731,18 +756,32 @@ class HttpSource {
     saved.value++;
   }
 
-  /// Where a request that was read is [now].
-  int _find(HttpSource now, Saved old) {
-    var i = file.requests.indexOf(old);
-    final all = now.file.requests;
-    if (i < 0 || i >= all.length || !all[i].same(old)) i = all.indexWhere(old.same);
-    if (i < 0) throw ChangedMeanwhile();
-    return i;
+  /// Writes what the file has after a change.
+  Change _write(String? text, int at, int? Function(int) place) {
+    if (text == null) return Change(this, this, at, place);
+    File(path).writeAsStringSync(text, flush: true);
+    saved.value++;
+    return Change(this, HttpSource(path, HttpFile.parse(text)), at, place);
   }
 
+  /// Where the request [r] of this file is [now], or null if that cannot be
+  /// told. Equal ones are told apart by their order.
+  int? placeIn(HttpSource now, Saved r) {
+    List<int> equal(List<Saved> all) => [
+      for (final (i, o) in all.indexed)
+        if (o.same(r)) i,
+    ];
+    final here = equal(file.requests), there = equal(now.file.requests);
+    final i = file.requests.indexOf(r), nth = here.indexOf(i);
+    if (nth >= 0 && here.length == there.length) return there[nth];
+    if (there.contains(i)) return i;
+    return here.length > 1 && nth >= 0 ? null : there.firstOrNull;
+  }
+
+  int _find(HttpSource now, Saved old) => placeIn(now, old) ?? (throw ChangedMeanwhile());
+
   /// Puts a copy of a request right after it, under a name that is free.
-  /// Returns it with the file as it is then.
-  Future<(HttpSource, Saved)> duplicate(Saved r) async {
+  Future<Change> duplicate(Saved r) async {
     final now = await load(path);
     if (now.error.isNotEmpty) throw FileSystemException(now.error, path);
     final i = _find(now, r), names = {for (final o in now.file.requests) o.label};
@@ -754,15 +793,14 @@ class HttpSource {
     while (names.contains('$base $n')) {
       n++;
     }
-    final text = now.file.duplicate(i, '$base $n');
-    File(path).writeAsStringSync(text, flush: true);
-    saved.value++;
-    final after = HttpSource(path, HttpFile.parse(text));
-    return (after, after.file.requests[i + 1]);
+    return now._write(now.file.duplicate(i, '$base $n'), i, (p) => p > i ? p + 1 : p);
   }
 
+  static int? Function(int) _without(int i) =>
+      (p) => p == i ? null : (p > i ? p - 1 : p);
+
   /// Moves a request that was read to the end of the file [to].
-  Future<void> move(Saved r, String to) async {
+  Future<Change> move(Saved r, String to) async {
     final now = await load(path), other = await load(to, mayMiss: true);
     for (final s in [now, other]) {
       if (s.error.isNotEmpty) throw FileSystemException(s.error, s.path);
@@ -770,14 +808,13 @@ class HttpSource {
     final i = _find(now, r), text = other.file.take(now.file, i);
     // Twice is better than not at all.
     File(to).writeAsStringSync(text, flush: true);
-    File(path).writeAsStringSync(now.file.remove(i), flush: true);
-    saved.value++;
+    return now._write(now.file.remove(i), i, _without(i));
   }
 
   /// Changes the file as it is now, not as it was when it was read. [old] is
   /// the request to replace, or to remove if [to] is null; without it, [to] is
-  /// added. Returns the file as it is then, and where in it the request is or was.
-  Future<(HttpSource, int)> change({Saved? old, Saved? to}) async {
+  /// added.
+  Future<Change> change({Saved? old, Saved? to}) async {
     final now = await load(path, mayMiss: true);
     if (now.error.isNotEmpty) throw FileSystemException(now.error, path);
     final i = old == null ? now.file.requests.length : _find(now, old);
@@ -786,8 +823,6 @@ class HttpSource {
         : to == null
         ? now.file.remove(i)
         : now.file.replace(i, to);
-    File(path).writeAsStringSync(text, flush: true);
-    saved.value++;
-    return (HttpSource(path, HttpFile.parse(text)), i);
+    return now._write(text, i, to == null ? _without(i) : (p) => p);
   }
 }
