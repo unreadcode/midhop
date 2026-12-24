@@ -17,6 +17,7 @@ import 'commands.dart';
 import 'compare.dart';
 import 'compose.dart';
 import 'favorites.dart';
+import 'keep_many.dart';
 import 'rules.dart';
 import 'settings.dart';
 import 'window.dart';
@@ -106,6 +107,14 @@ class RequestActions {
       if (await keepFavorite(context, session, request) != null) say(_t.favoriteAdded);
     }
   });
+
+  /// Keeps several requests with the favourites at once.
+  Future<void> favoriteAll(Set<int> ids) async {
+    if (ids.length == 1) return favorite(ids.single);
+    if (_context case final context? when ids.isNotEmpty && context.mounted) {
+      if (await showKeepMany(context, session, ids)) say(_t.favoriteAdded);
+    }
+  }
 
   Future<void> _copy(String text) async {
     await Clipboard.setData(ClipboardData(text: text));
@@ -251,6 +260,7 @@ List<Widget> requestMenu(BuildContext context, EngineSession session, Summary r,
       item(t.unmark, () => go(a.mark(ids, false))),
       line,
       item(t.resend, () => go(a.resendAll(ids)), Command.resend),
+      item('${t.addFavorite}…', () => go(a.favoriteAll(ids)), Command.favorite),
       item(t.copyUrl, () => go(a.copyUrls(ids)), Command.copyUrl),
       if (hasFileDialogs) item(t.exportChosen, () => go(a.export(ids))),
     ];

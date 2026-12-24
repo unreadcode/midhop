@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart' show ValueNotifier, listEquals;
+import 'package:flutter/foundation.dart' show ValueNotifier, debugPrint, listEquals;
 
 import 'environments.dart';
 import 'request_parts.dart';
@@ -41,6 +41,18 @@ class Saved {
   /// The same under another name, which is one line in the file.
   Saved named(String name) => Saved(
     name: name.replaceAll(RegExp(r'\s+'), ' ').trim(),
+    method: method,
+    url: url,
+    headers: headers,
+    body: body,
+    http1: http1,
+    takes: takes,
+    files: files,
+  );
+
+  /// The same at another address.
+  Saved at(String url) => Saved(
+    name: name,
     method: method,
     url: url,
     headers: headers,
@@ -264,16 +276,26 @@ class HttpFile {
   String _text(List<String> lines) => lines.join(_eol);
 
   /// The file with one more request at its end.
-  String add(Saved r) {
+  String add(Saved r) => addAll([r]);
+
+  /// The file with more requests at its end.
+  String addAll(List<Saved> all) {
+    final out = [..._lines];
+    for (final r in all) {
+      _add(out, r);
+    }
+    return _text(out);
+  }
+
+  static void _add(List<String> before, Saved r) {
     if (r.takes.any((t) => !t.valid)) throw NotStorable();
     final files = filesIn(r.headers, r.body);
     // Meant literally, or as seen from another file.
     if (files.isNotEmpty && !r.files || files.any((f) => !isAbsolutePath(f))) throw NotStorable();
-    final before = [..._lines];
     while (before.isNotEmpty && before.last.trim().isEmpty) {
       before.removeLast();
     }
-    return _text([...before, if (before.isNotEmpty) '', _title(r.name), ..._write(r), ..._script(r.takes), '']);
+    before.addAll([if (before.isNotEmpty) '', _title(r.name), ..._write(r), ..._script(r.takes), '']);
   }
 
   /// The file with the request at [index] changed.
@@ -412,6 +434,27 @@ class HttpFile {
   }
 }
 
+/// Writes a file and does what comes [then]. If either fails, the file is as it
+/// was before.
+void writeOrRestore(File file, String text, [void Function()? then]) {
+  final old = file.existsSync() ? file.readAsBytesSync() : null;
+  try {
+    file.writeAsStringSync(text, flush: true);
+    then?.call();
+  } on Object {
+    try {
+      if (old != null) {
+        file.writeAsBytesSync(old, flush: true);
+      } else if (file.existsSync()) {
+        file.deleteSync();
+      }
+    } on FileSystemException catch (e) {
+      debugPrint('restore: $e'); // the first problem is the one to tell
+    }
+    rethrow;
+  }
+}
+
 /// A file and what is in it, or why it cannot be read. These are small, so
 /// they are read and written in one go.
 class HttpSource {
@@ -459,6 +502,15 @@ class HttpSource {
     }
     if (from == to) return;
     File(path).writeAsStringSync(now.file.reorder(from, to), flush: true);
+    saved.value++;
+  }
+
+  /// Adds requests to the file as it is now, all or none, along with what comes
+  /// [then].
+  Future<void> addAll(List<Saved> all, [void Function()? then]) async {
+    final now = await load(path, mayMiss: true);
+    if (now.error.isNotEmpty) throw FileSystemException(now.error, path);
+    writeOrRestore(File(path), now.file.addAll(all), then);
     saved.value++;
   }
 

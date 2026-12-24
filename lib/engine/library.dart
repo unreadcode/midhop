@@ -80,10 +80,12 @@ class Library extends ChangeNotifier {
     return '$_home${Platform.pathSeparator}$file$_suffix';
   }
 
-  Future<String> addGroup(String name) async {
+  /// Adds a group with what is in its file. If that or what comes [then] fails,
+  /// there is none.
+  Future<String> addGroup(String name, [String text = '', void Function()? then]) async {
     final path = _pathFor(name), file = File(path);
     if (file.existsSync()) throw GroupExists(name.trim());
-    file.writeAsStringSync('', flush: true);
+    writeOrRestore(file, text, then);
     await load();
     return path;
   }
