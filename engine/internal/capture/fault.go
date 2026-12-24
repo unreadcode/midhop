@@ -37,23 +37,33 @@ type FaultError struct {
 	Code    string `json:"code,omitempty"`
 }
 
-// inspect looks for errors in the answer to a known operation. Only the
-// writer calls it, when all of the body is stored.
+// inspect looks for errors in the answer to a known operation, and for the end
+// of a call. Only the writer calls it, when all of the body is stored.
 func (t *Tx) inspect() {
 	t.mu.Lock()
 	r := t.r
-	r.Resp.Extents = t.ext[1]
+	r.Resp.Extents, r.Resp.Stored = t.ext[1], t.stored[1]
 	t.mu.Unlock()
-	if r.Op == "" || r.Kind != "http" || len(r.Resp.Extents) == 0 {
+	if r.Kind != "http" || len(r.Resp.Extents) == 0 {
 		return
 	}
 	stored := r.Resp.Open(t.s.Dir)
 	defer stored.Close()
-	var body io.Reader = stored
-	if enc := strings.ToLower(HeaderValue(r.RespHeader, "Content-Encoding")); enc != "" && enc != "identity" && !r.Resp.Plain {
-		if body = content.Decoder(enc, stored); body == nil {
-			return
+	if r.Op == "" {
+		if r.Resp.Truncated != "" || r.Resp.Stored != r.Resp.Size {
+			return // the end is missing
 		}
+		if c := r.callIn(stored); c != nil {
+			t.mu.Lock()
+			t.r.Call = c
+			t.mu.Unlock()
+			t.s.version.Add(1)
+		}
+		return
+	}
+	body := r.unpacked(stored)
+	if body == nil {
+		return
 	}
 	f := faultIn(io.LimitReader(body, faultLimit))
 	if f == nil {
@@ -63,6 +73,24 @@ func (t *Tx) inspect() {
 	t.r.Fault = f
 	t.mu.Unlock()
 	t.s.version.Add(1)
+}
+
+// unpacked undoes the compression of a stored answer, or returns nil if it
+// cannot.
+func (r *Record) unpacked(stored io.Reader) io.Reader {
+	enc := strings.ToLower(HeaderValue(r.RespHeader, "Content-Encoding"))
+	if enc == "" || enc == "identity" || r.Resp.Plain {
+		return stored
+	}
+	return content.Decoder(enc, stored)
+}
+
+// brief cuts a text that is too long for the list.
+func brief(s string) string {
+	if len(s) > faultText {
+		s = strings.ToValidUTF8(s[:faultText], "") + "…"
+	}
+	return s
 }
 
 // answer is one object in the body of an answer.
@@ -111,9 +139,7 @@ func faultIn(body io.Reader) *Fault {
 func (f *Fault) add(kind string, e FaultError) {
 	f.Kind = kind
 	if f.Count++; len(f.Errors) < maxFaults {
-		if len(e.Message) > faultText {
-			e.Message = strings.ToValidUTF8(e.Message[:faultText], "") + "…"
-		}
+		e.Message = brief(e.Message)
 		f.Errors = append(f.Errors, e)
 	}
 }

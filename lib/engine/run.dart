@@ -152,6 +152,7 @@ class GroupRun extends ChangeNotifier {
         d != null &&
         d.error.isEmpty &&
         d.fault == null &&
+        (d.grpc?.$1 ?? 0) == 0 &&
         d.status > 0 &&
         d.status < 400;
   }

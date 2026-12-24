@@ -100,6 +100,19 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a call that failed counts although HTTP has 200', (tester) async {
+    final path = '${home.path}/a.http';
+    File(path).writeAsStringSync('### a\nPOST https://a.test/x.Y/Z\n');
+    final s = FakeSession([record(1, 200)], home: home.path);
+    s.fake.answers = webCallId;
+    await tester.runAsync(() async {
+      final run = GroupRun(s, path);
+      await run.start();
+      expect(run.items.single.state, RunState.failed);
+      run.dispose();
+    });
+  });
+
   testWidgets('it can be stopped, and does not wait forever', (tester) async {
     final path = '${home.path}/a.http';
     File(path).writeAsStringSync('### a\nGET https://a.test/\n\n### b\nGET https://a.test/\n');

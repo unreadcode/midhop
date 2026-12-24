@@ -125,6 +125,7 @@ void main() {
     final s = FakeSession([
       record(59, 200, type: 'application/grpc'),
       record(grpcId, 200, type: 'application/grpc', grpc: 5),
+      record(webCallId, 200, type: 'application/grpc-web+proto', grpc: 7),
     ]);
     await pump(tester, s, const Locale('en'), Brightness.dark, const Size(1280, 760));
     expect(find.byTooltip('gRPC 5 NOT_FOUND'), findsOneWidget);
@@ -135,6 +136,13 @@ void main() {
     expect(find.text('gRPC 5'), findsOneWidget);
     expect(find.text('5 NOT_FOUND'), findsOneWidget);
     expect(find.text('no such user'), findsOneWidget);
+
+    expect(find.byTooltip('gRPC 7 PERMISSION_DENIED'), findsOneWidget);
+    s.select(webCallId, open: true);
+    await tester.pumpAndSettle();
+    expect(find.text('gRPC 7'), findsOneWidget);
+    expect(find.text('7 PERMISSION_DENIED'), findsOneWidget);
+    expect(find.text('100% closed'), findsOneWidget);
   });
 
   testWidgets('errors of GraphQL are told although HTTP has 200', (tester) async {

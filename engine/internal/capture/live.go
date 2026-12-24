@@ -26,7 +26,7 @@ type Summary struct {
 	Op        string `json:"op,omitempty"` // of GraphQL or JSON-RPC
 	Proto     string `json:"proto,omitempty"`
 	Status    int    `json:"status,omitempty"`
-	GRPC      int    `json:"grpc,omitempty"`       // the status of a gRPC call that failed
+	GRPC      int    `json:"grpc,omitempty"`       // the status of a gRPC, gRPC-Web or Connect call that failed
 	Fault     string `json:"fault,omitempty"`      // "failed" or "partial" if GraphQL or JSON-RPC reported errors
 	FaultText string `json:"fault_text,omitempty"` // the first of them
 	Type      string `json:"type,omitempty"`       // media type of the response
@@ -119,6 +119,9 @@ func (r *Record) summary(done bool) Summary {
 // grpcStatus is not 0 if a gRPC call failed. HTTP has 200 for it all the same.
 // The status comes last, or in the header if there is nothing else.
 func (r *Record) grpcStatus() int {
+	if r.Call != nil {
+		return r.Call.Code
+	}
 	v := HeaderValue(r.RespTrail, "Grpc-Status")
 	if v == "" {
 		v = HeaderValue(r.RespHeader, "Grpc-Status")

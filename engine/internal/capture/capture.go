@@ -83,6 +83,7 @@ type Record struct {
 	Duration   int64     `json:"duration_us"`
 	Error      string    `json:"error,omitempty"`
 	Fault      *Fault    `json:"fault,omitempty"` // of a GraphQL or JSON-RPC request
+	Call       *Call     `json:"call,omitempty"`  // of gRPC-Web or Connect, if only the body tells how it ended
 	Req        Body      `json:"req"`
 	Resp       Body      `json:"resp"`
 	Rules      []string  `json:"rules,omitempty"`   // names of the rules that changed it
