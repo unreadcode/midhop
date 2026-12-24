@@ -37,7 +37,10 @@ void main() {
       ['serve', '--listen', '127.0.0.1:0', '--upstream', 'direct'],
       environment: {'MIDHOP_HOME': home.path},
     );
-    addTearDown(process.kill);
+    addTearDown(() {
+      process.kill();
+      return process.exitCode; // it still cleans up in the folder
+    });
     await until(() => File('${home.path}/control.sock').existsSync());
     final silent = await ServerSocket.bind('127.0.0.1', 0);
     addTearDown(silent.close);
@@ -67,7 +70,10 @@ void main() {
       ['serve', '--listen', '127.0.0.1:0', '--upstream', 'direct'],
       environment: {'MIDHOP_HOME': home.path},
     );
-    addTearDown(process.kill);
+    addTearDown(() {
+      process.kill();
+      return process.exitCode; // it still cleans up in the folder
+    });
     await until(() => File('${home.path}/control.sock').existsSync());
 
     final server = await HttpServer.bind('127.0.0.1', 0);
@@ -140,7 +146,10 @@ void main() {
         ['serve', '--listen', '127.0.0.1:0', '--upstream', 'direct'],
         environment: {'MIDHOP_HOME': home.path},
       );
-      addTearDown(process.kill);
+      addTearDown(() {
+        process.kill();
+        return process.exitCode; // it still cleans up in the folder
+      });
       await until(() => File('${home.path}/control.sock').existsSync());
 
       final server = await HttpServer.bind('127.0.0.1', 0);
