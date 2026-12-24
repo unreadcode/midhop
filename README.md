@@ -11,6 +11,10 @@ No login, no telemetry, no Electron.
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-48a276)](LICENSE)
 ![No telemetry](https://img.shields.io/badge/telemetry-none-48a276)
 <br>
+[![Stars](https://img.shields.io/github/stars/unreadcode/midhop?style=flat&color=39413d&logo=github)](https://github.com/unreadcode/midhop/stargazers)
+[![Downloads](https://img.shields.io/github/downloads/unreadcode/midhop/total?color=39413d)](https://github.com/unreadcode/midhop/releases)
+[![Open issues](https://img.shields.io/github/issues/unreadcode/midhop?color=39413d)](https://github.com/unreadcode/midhop/issues)
+<br>
 ![macOS 13 or later](https://img.shields.io/badge/macOS-13%2B-39413d?logo=apple&logoColor=white)
 ![Windows: command line only](https://img.shields.io/badge/Windows-CLI-39413d)
 [![Go 1.27](https://img.shields.io/badge/Go-1.27-00add8?logo=go&logoColor=white)](engine/go.mod)
