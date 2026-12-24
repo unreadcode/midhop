@@ -66,6 +66,7 @@ type Engine struct {
 
 	remote   *http.Transport
 	replayed sync.Map // client addresses of requests sent from here
+	sockets  sync.Map // *socket by the ID of its record
 
 	links atomic.Int64 // connections of clients so far
 	loop  loopGuard

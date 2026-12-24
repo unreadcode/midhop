@@ -39,8 +39,13 @@ func (r Replay) request(ctx context.Context, s *capture.Store) (*http.Request, e
 	if err != nil {
 		return nil, err
 	}
-	if u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
-		return nil, errors.New("the address must start with http:// or https://")
+	web := map[string]string{"http": "http", "https": "https", "ws": "http", "wss": "https"}[u.Scheme]
+	if web == "" || u.Host == "" {
+		return nil, errors.New("the address must start with http://, https://, ws:// or wss://")
+	}
+	socket := web != u.Scheme
+	if u.Scheme = web; socket { // which has no other method, and no body
+		r.Method, r.Body, r.BodyFrom = http.MethodGet, "", 0
 	}
 	var body io.Reader = strings.NewReader(r.Body)
 	size, plain := int64(len(r.Body)), false
@@ -83,12 +88,17 @@ func (r Replay) request(ctx context.Context, s *capture.Store) (*http.Request, e
 			req.Header.Add(name, value)
 		}
 	}
+	if socket {
+		asSocket(req)
+	}
 	return req, nil
 }
 
 // Replay sends a request through this engine's own proxy, so that it takes
 // the usual way out, meets the rules and is captured like any other. It
 // returns the ID of the new record, usually before the response is complete.
+// An address with ws:// or wss:// opens a WebSocket, which stays open for
+// SendMessage and CloseSocket.
 func (e *Engine) Replay(r Replay) (int64, error) {
 	if !e.enter() {
 		return 0, errors.New("the engine is stopping")
@@ -106,6 +116,10 @@ func (e *Engine) Replay(r Replay) (int64, error) {
 		e.wg.Done()
 		return 0, fmt.Errorf("%s is set not to be decrypted, so its requests cannot be sent from here", req.URL.Hostname())
 	}
+	var sock *socket
+	if req.Header.Get("Upgrade") != "" { // which only asSocket sets
+		sock, r.HTTP1 = new(socket), true
+	}
 	roots := x509.NewCertPool()
 	roots.AddCert(e.CA.Cert)
 	var p http.Protocols
@@ -117,6 +131,9 @@ func (e *Engine) Replay(r Replay) (int64, error) {
 			c, err := new(net.Dialer).DialContext(ctx, network, addr)
 			if err == nil {
 				e.replayed.Store(c.LocalAddr().String(), true) // before anything is sent
+				if sock != nil {
+					sock.conn = c
+				}
 				client.Store(c.LocalAddr().String())
 			}
 			return c, err
@@ -132,6 +149,9 @@ func (e *Engine) Replay(r Replay) (int64, error) {
 		defer e.wg.Done()
 		defer cancel()
 		defer tr.CloseIdleConnections()
+		if sock != nil {
+			defer e.forget(sock)
+		}
 		defer func() {
 			if addr := client.Load(); addr != nil {
 				e.replayed.Delete(addr)
@@ -140,6 +160,10 @@ func (e *Engine) Replay(r Replay) (int64, error) {
 		resp, err := tr.RoundTrip(req) // unlike a Client, it follows no redirect
 		done <- err
 		if err == nil {
+			if body, ok := resp.Body.(io.ReadWriteCloser); ok && sock != nil && resp.StatusCode == http.StatusSwitchingProtocols {
+				e.follow(sock, body)
+				return
+			}
 			_, _ = io.Copy(io.Discard, resp.Body)
 			resp.Body.Close()
 		}
@@ -149,6 +173,9 @@ func (e *Engine) Replay(r Replay) (int64, error) {
 	for ended := false; ; {
 		if addr, _ := client.Load().(string); addr != "" {
 			if id := e.Store.Find(int64(before), addr); id > 0 {
+				if sock != nil {
+					e.keep(id, sock)
+				}
 				return id, nil
 			}
 		}

@@ -80,7 +80,7 @@ class FakeClient extends EngineClient {
     final (kind, method, type) = switch (id) {
       2 => ('http', 'POST', 'application/json'),
       3 => ('http', 'GET', 'text/event-stream'),
-      4 => ('websocket', 'GET', ''),
+      4 || socketId => ('websocket', 'GET', ''),
       5 => ('event', 'TLS', ''),
       grpcId => ('http', 'POST', 'application/grpc'),
       _ => ('http', 'GET', 'application/json; charset=utf-8'),
@@ -137,7 +137,8 @@ class FakeClient extends EngineClient {
       'resp_header': ':status: 200\r\ncontent-type: $type\r\n$moreAnswered',
       if (id == grpcId) 'resp_trailer': 'Grpc-Status: 5\r\nGrpc-Message: no%20such%20user\r\n',
       'error': id == 5 ? 'client rejected the TLS handshake (consider --passthrough pinned.example.com)' : '',
-      'done': id != 3,
+      'done': id != 3 && id != socket,
+      'writable': id == socket,
       'first_byte_us': 80000,
       'duration_us': 250000,
       if (id == 1) 'setup': {'at_us': 2000, 'dns_us': 12000, 'connect_us': 20000, 'tls_us': 30000},
@@ -171,9 +172,9 @@ class FakeClient extends EngineClient {
       for (var i = offset; i < 200 && i < offset + limit; i++)
         Message.fromJson({
           'at_us': i * 120000,
-          'op': id == 4 ? 1 : 0,
-          'client': id == 4 && i.isEven,
-          'event': id == 4 ? '' : 'delta',
+          'op': id == 4 || id == socketId ? 1 : 0,
+          'client': (id == 4 || id == socketId) && i.isEven,
+          'event': id == 4 || id == socketId ? '' : 'delta',
           'size': 30,
           'data': base64.encode(utf8.encode('{"index":$i,"text":"message $i"}')),
         }),
@@ -192,8 +193,20 @@ class FakeClient extends EngineClient {
     if (gone) throw const SocketException('gone');
     if (url.contains('refused')) throw EngineError(400, 'refused');
     sent.add({'method': method, 'url': url, 'headers': headers, 'body': body, 'from': bodyFrom});
+    if (url.startsWith('ws')) return socket = socketId;
     return 1;
   }
+
+  /// The WebSocket that is open, and what was sent over it.
+  int? socket;
+  final said = <String>[];
+
+  @override
+  Future<void> sendMessage(int id, String text) async =>
+      id == socket ? said.add(text) : throw EngineError(409, 'not open');
+
+  @override
+  Future<void> closeSocket(int id) async => socket = null;
 
   @override
   Future<List<Rule>> rules() async => [for (final r in kept) Rule.fromJson(r.toJson())];
@@ -349,6 +362,9 @@ const grpcId = 60;
 
 /// The record of a GraphQL query that was answered in part.
 const faultId = 61;
+
+/// The record of a WebSocket that is opened from here.
+const socketId = 62;
 
 Summary record(
   int id,

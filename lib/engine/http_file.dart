@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart' show listEquals;
 
 import 'environments.dart';
+import 'request_parts.dart';
 import 'take.dart';
 
 /// A request in a .http file, as it is written there: with its variables.
@@ -335,7 +336,7 @@ class HttpFile {
       name: r.name,
       method: r.method,
       url: url,
-      headers: headers,
+      headers: encodeBasic(headers),
       body: literal ? body : fill(body, {}),
       http1: r.http1,
     );

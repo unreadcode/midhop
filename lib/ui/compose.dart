@@ -12,56 +12,65 @@ import '../engine/environments.dart';
 import '../engine/format.dart';
 import '../engine/http_file.dart';
 import '../engine/models.dart';
+import '../engine/request_parts.dart';
 import '../engine/session.dart';
 import '../engine/take.dart';
 import '../l10n/app_localizations.dart';
+import 'choice.dart';
+import 'commands.dart';
+import 'detail.dart';
 import 'environments.dart';
 import 'favorites.dart';
+import 'pair_table.dart';
 import 'palette.dart';
+import 'panel.dart';
+import 'segments.dart';
 import 'sheet.dart';
 import 'take_value.dart';
 import 'windows.dart';
 
 /// Opens an empty request, or one to change and send again: [from] is captured,
-/// [saved] is in the file [source]. Returns whether it was sent.
-Future<bool> compose(
+/// [saved] is in the file [source]. The window stays open after sending, as the
+/// answer is shown in it.
+Future<void> compose(
   BuildContext context,
   EngineSession session, {
   Detail? from,
   BodyData? body,
   HttpSource? source,
   Saved? saved,
-}) async =>
-    await showSheet<bool>(
-      context,
-      dismissible: false, // what was typed would be gone
-      builder: (_) => _Compose(session: session, from: from, body: body, source: source, saved: saved),
-    ) ??
-    false;
+}) => showSheet<void>(
+  context,
+  dismissible: false, // what was typed would be gone
+  builder: (_) => _Compose(session: session, from: from, body: body, source: source, saved: saved),
+);
 
 /// The captured request [d] as one to keep, or null if its body is not text or
 /// not all there.
 Saved? savedOf(Detail d, BodyData? body) {
+  if (isSocket(d)) return Saved(method: _socketMethod, url: urlToSend(d), headers: headersToSend(d));
   final text = editableBody(d.request, body);
   return text == null
       ? null
-      : Saved(
-          method: d.method,
-          url: d.url,
-          headers: Draft(headers: fieldsToSend(d, parseHeaders(d.requestHeader))).headerText,
-          body: text,
-          http1: d.proto.startsWith('HTTP/1'),
-        );
+      : Saved(method: d.method, url: d.url, headers: headersToSend(d), body: text, http1: d.proto.startsWith('HTTP/1'));
 }
 
 /// Sends a captured request again as it was, and returns the new record.
-Future<int?> resend(EngineSession session, Detail d) async => session.client?.replay(
-  method: d.method,
-  url: d.url,
-  headers: Draft(headers: fieldsToSend(d, parseHeaders(d.requestHeader))).headerText,
-  bodyFrom: d.request.size > 0 ? d.id : 0,
-  http1: d.proto.startsWith('HTTP/1'),
-);
+Future<int?> resend(EngineSession session, Detail d) async {
+  final socket = isSocket(d);
+  final id = await session.client?.replay(
+    method: d.method,
+    url: urlToSend(d),
+    headers: headersToSend(d),
+    bodyFrom: d.request.size > 0 && !socket ? d.id : 0,
+    http1: d.proto.startsWith('HTTP/1'),
+  );
+  if (socket && id != null) session.reopened[id] = d.id;
+  return id;
+}
+
+/// How the JetBrains editors write a WebSocket into a .http file.
+const _socketMethod = 'WEBSOCKET';
 
 /// The text of a body, or null if it is not text or not all there.
 String? editableBody(BodyInfo info, BodyData? data) {
@@ -80,6 +89,20 @@ String? editableBody(BodyInfo info, BodyData? data) {
   }
 }
 
+enum _Part { query, auth, headers, body, takes }
+
+enum _BodyKind {
+  none(''),
+  json('application/json'),
+  form('application/x-www-form-urlencoded'),
+  text('text/plain');
+
+  const _BodyKind(this.type);
+
+  /// The content type that belongs to it.
+  final String type;
+}
+
 class _Compose extends StatefulWidget {
   const _Compose({required this.session, this.from, this.body, this.source, this.saved});
 
@@ -94,12 +117,33 @@ class _Compose extends StatefulWidget {
 }
 
 class _ComposeState extends State<_Compose> {
+  static const _methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
+
   final _method = TextEditingController(text: 'GET'), _url = TextEditingController();
-  final _headers = TextEditingController(), _body = TextEditingController();
+  final _body = TextEditingController();
+
+  // The address and the headers count. Their tables are another way to edit
+  // them, and also hold what is turned off.
+  final _headers = TextEditingController();
+  String _lastUrl = '', _lastHeaders = '', _lastBody = '';
+  List<Pair> _queryPairs = [], _headerPairs = [], _formPairs = [];
+  bool _asText = false;
+
+  final _token = TextEditingController(), _user = TextEditingController(), _password = TextEditingController();
+  AuthKind _auth = AuthKind.none;
+
+  _BodyKind _bodyKind = _BodyKind.none;
   String _original = '';
   bool _keepBody = false; // cannot be shown as text
+
+  _Part _part = _Part.query;
+  double _share = .45; // of the height, for the request
   bool _sending = false;
   String _error = '';
+
+  /// The record of what was sent last, and what is known of it.
+  int? _sent;
+  Detail? _answer;
 
   /// Where the request is kept, and as what.
   late HttpSource? _source = widget.source;
@@ -110,47 +154,164 @@ class _ComposeState extends State<_Compose> {
   late final _takes = [for (final take in widget.saved?.takes ?? const <Take>[]) TakeFields(take, _typed)];
   final _removed = <TakeFields>[]; // still shown until the next frame
 
+  bool get _socket => isSocketUrl(_url.text);
+  bool get _connected => _answer?.id == _sent && (_answer?.writable ?? false);
+
   @override
   void initState() {
     super.initState();
-    for (final c in [_method, _url, _headers, _body]) {
-      c.addListener(_typed);
+    if (widget.saved case final r?) {
+      _load(r.method, r.url, r.headers, r.body);
+    } else if (widget.from case final d?) {
+      final socket = isSocket(d), text = socket ? '' : editableBody(d.request, widget.body);
+      _load(d.method, urlToSend(d), headersToSend(d), text ?? '');
+      _original = _body.text;
+      _keepBody = text == null && d.request.truncated.isEmpty;
+    }
+    if (_bodyKind != _BodyKind.none || _keepBody) _part = _Part.body;
+    _url.addListener(_urlTyped);
+    _headers.addListener(_headersTyped);
+    _body.addListener(_bodyTyped);
+    _method.addListener(_typed);
+    for (final c in [_token, _user, _password]) {
+      c.addListener(_authTyped);
     }
     Environments.saved.addListener(_readEnvironments);
     widget.session.prefs.environment.addListener(_readEnvironments);
-    _readEnvironments();
-    if (widget.saved case final r?) {
-      _method.text = r.method;
-      _url.text = r.url;
-      _headers.text = r.headers;
-      _body.text = r.body;
-    }
-    final d = widget.from;
-    if (d == null) return;
-    _method.text = d.method;
-    _url.text = d.url;
-    _headers.text = Draft(headers: fieldsToSend(d, parseHeaders(d.requestHeader))).headerText;
-    final text = editableBody(d.request, widget.body);
-    _original = _body.text = text ?? '';
-    _keepBody = text == null && d.request.truncated.isEmpty;
+    _environments = _source == null ? null : Environments.near(_source!.path);
   }
 
   @override
   void dispose() {
     Environments.saved.removeListener(_readEnvironments);
     widget.session.prefs.environment.removeListener(_readEnvironments);
-    for (final c in [_method, _url, _headers, _body]) {
+    for (final c in [_method, _url, _headers, _body, _token, _user, _password]) {
       c.dispose();
     }
     for (final take in [..._takes, ..._removed]) {
       take.dispose();
     }
+    if (_connected) unawaited(_disconnect(_sent!));
     super.dispose();
   }
 
-  /// For the button that saves, and the address with its values.
+  void _load(String method, String url, String headers, String body) {
+    _method.text = method;
+    _url.text = url;
+    _headers.text = headers;
+    _body.text = body;
+    _readUrl();
+    _readHeaders();
+    final type = headerOf(_headerPairs, 'Content-Type').toLowerCase();
+    _bodyKind = body.isEmpty
+        ? _BodyKind.none
+        : type.startsWith(_BodyKind.form.type)
+        ? _BodyKind.form
+        : type.contains('json')
+        ? _BodyKind.json
+        : _BodyKind.text;
+    _formPairs = [];
+    _readBody();
+  }
+
+  void _readUrl() {
+    _lastUrl = _url.text;
+    _queryPairs = keepOff(_queryPairs, pairsOf(queryOf(_lastUrl)));
+  }
+
+  void _readHeaders() {
+    _lastHeaders = _headers.text;
+    _headerPairs = keepOff(_headerPairs, headerPairs(_lastHeaders));
+    _readAuth();
+  }
+
+  void _readAuth() {
+    final (kind, a, b) = authOf(headerOf(_headerPairs, 'Authorization'));
+    _auth = kind;
+    void put(TextEditingController c, String text) {
+      if (c.text != text) c.text = text;
+    }
+
+    if (kind == AuthKind.bearer) put(_token, a);
+    if (kind == AuthKind.basic) {
+      put(_user, a);
+      put(_password, b);
+    }
+  }
+
+  void _readBody() {
+    _lastBody = _body.text;
+    if (_bodyKind == _BodyKind.form) _formPairs = keepOff(_formPairs, pairsOf(_lastBody));
+  }
+
+  // Listeners also hear of the cursor.
+
   void _typed() {
-    if (mounted && _source != null) setState(() {});
+    if (mounted) setState(() {});
+  }
+
+  void _urlTyped() {
+    if (_url.text != _lastUrl) setState(_readUrl);
+  }
+
+  void _headersTyped() {
+    if (_headers.text != _lastHeaders) setState(_readHeaders);
+  }
+
+  void _bodyTyped() {
+    if (_body.text != _lastBody) setState(_readBody);
+  }
+
+  void _authTyped() {
+    final now = switch (_auth) {
+      AuthKind.bearer => 'Bearer ${_token.text.trim()}',
+      AuthKind.basic => basicAuth(_user.text, _password.text),
+      _ => null,
+    };
+    // Reading a header sets these fields, too.
+    if (now == null || authOf(now) == authOf(headerOf(_headerPairs, 'Authorization'))) return;
+    _setHeaders(setHeader(_headerPairs, 'Authorization', now), auth: false);
+  }
+
+  void _setHeaders(List<Pair> pairs, {bool auth = true}) => setState(() {
+    _headerPairs = pairs;
+    _headers.text = _lastHeaders = headerLines(pairs);
+    if (auth) _readAuth();
+  });
+
+  void _setQuery(List<Pair> pairs) => setState(() {
+    _queryPairs = pairs;
+    _url.text = _lastUrl = withQuery(_url.text, encodePairs(pairs));
+  });
+
+  void _setForm(List<Pair> pairs) => setState(() {
+    _formPairs = pairs;
+    _body.text = _lastBody = encodePairs(pairs);
+  });
+
+  void _setAuth(AuthKind kind) {
+    _auth = kind;
+    _setHeaders(
+      setHeader(_headerPairs, 'Authorization', switch (kind) {
+        AuthKind.bearer => 'Bearer ${_token.text.trim()}',
+        AuthKind.basic => basicAuth(_user.text, _password.text),
+        _ => null,
+      }),
+      auth: false,
+    );
+  }
+
+  /// The content type goes along, unless it is one that somebody chose.
+  void _setBodyKind(_BodyKind kind) {
+    final type = headerOf(_headerPairs, 'Content-Type');
+    if (type.isEmpty || type == _bodyKind.type) {
+      _setHeaders(setHeader(_headerPairs, 'Content-Type', kind.type.isEmpty ? null : kind.type));
+    }
+    setState(() {
+      _bodyKind = kind;
+      if (kind == _BodyKind.form) _formPairs = pairsOf(_body.text);
+      if (kind == _BodyKind.none) _keepBody = false;
+    });
   }
 
   void _readEnvironments() {
@@ -174,7 +335,7 @@ class _ComposeState extends State<_Compose> {
         ? (t.favoriteMissing(missing.join(', ')), p.warning)
         : (url == _url.text.trim() ? '' : url, p.faint);
     return Padding(
-      padding: const EdgeInsets.only(top: 6),
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
       child: Row(
         children: [
           Expanded(
@@ -198,18 +359,21 @@ class _ComposeState extends State<_Compose> {
 
   bool get _http1 => _saved?.http1 ?? widget.from?.proto.startsWith('HTTP/1') ?? false;
 
-  Saved get _now => Saved(
-    name: _saved?.name ?? '',
-    method: _method.text.trim().toUpperCase(),
-    url: _url.text.trim(),
-    headers: _headers.text.trim(),
-    body: _body.text,
-    http1: _http1,
-    takes: [
-      for (final take in _takes)
-        if (!take.blank) take.value,
-    ],
-  );
+  Saved get _now {
+    final method = _method.text.trim().toUpperCase();
+    return Saved(
+      name: _saved?.name ?? '',
+      method: _socket ? _socketMethod : (method.isEmpty || method == _socketMethod ? 'GET' : method),
+      url: _url.text.trim(),
+      headers: _headers.text.trim(),
+      body: _bodyKind == _BodyKind.none ? '' : _body.text,
+      http1: _http1,
+      takes: [
+        for (final take in _takes)
+          if (!take.blank) take.value,
+      ],
+    );
+  }
 
   /// Tells which of the values to take cannot be, if there is one.
   bool _badTake(AppLocalizations t, List<Take> takes) {
@@ -219,35 +383,29 @@ class _ComposeState extends State<_Compose> {
     return true;
   }
 
-  Widget _takeRow(AppLocalizations t, TakeFields take) => Padding(
-    key: ObjectKey(take),
-    padding: const EdgeInsets.only(bottom: 6),
-    child: Row(
-      children: [
-        SizedBox(
-          width: 180,
-          child: Field(controller: take.name, hint: 'token', mono: true),
-        ),
-        const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Text('=')),
-        Expanded(
-          child: Field(controller: take.path, hint: 'data.token', mono: true),
-        ),
-        const SizedBox(width: 4),
-        IconButton(
-          tooltip: t.removeTake,
-          icon: const Icon(CupertinoIcons.minus, size: 13),
-          onPressed: () => setState(() {
-            _takes.remove(take);
-            _removed.add(take);
-          }),
-        ),
-      ],
-    ),
-  );
+  /// Values of the answer may have been kept since, which adds to the file.
+  Future<void> _catchUp() async {
+    final file = _source, from = widget.session.sentFrom[_sent];
+    if (file == null || from == null || from.$1 != file.path || from.$2.same(_saved!)) return;
+    final source = await HttpSource.load(file.path);
+    if (!mounted) return;
+    setState(() {
+      final names = {for (final take in _takes) take.value.name};
+      for (final take in from.$2.takes) {
+        if (!names.contains(take.name)) _takes.add(TakeFields(take, _typed));
+      }
+      _source = source;
+      _saved = from.$2;
+    });
+  }
 
   /// Keeps the request, or the changes to the one that is kept.
   Future<void> _keep() async {
-    final t = AppLocalizations.of(context), now = _now;
+    final t = AppLocalizations.of(context);
+    await _catchUp();
+    if (!mounted) return;
+    final now = _now;
+    if (_source != null && _saved!.same(now)) return;
     if (_keepBody) return setState(() => _error = t.notText);
     if (_badTake(t, now.takes)) return;
     setState(() => _error = '');
@@ -305,13 +463,13 @@ class _ComposeState extends State<_Compose> {
     try {
       final d = parseCurl(command);
       setState(() {
-        _method.text = d.method;
-        _url.text = d.url;
-        _headers.text = d.headerText;
-        _body.text = d.body;
+        _queryPairs = [];
+        _headerPairs = [];
+        _load(d.method, d.url, d.headerText, d.body);
         _keepBody = false;
         _original = '';
         _error = '';
+        _part = _bodyKind == _BodyKind.none ? _Part.query : _Part.body;
       });
     } on CurlError catch (e) {
       setState(() => _error = t.curlPart(e.what));
@@ -319,22 +477,25 @@ class _ComposeState extends State<_Compose> {
   }
 
   Future<void> _send() async {
-    final d = widget.from, t = AppLocalizations.of(context);
-    if (_sending) return;
+    final d = widget.from, t = AppLocalizations.of(context), session = widget.session;
+    if (_sending || _connected) return;
+    _sending = true;
+    await _catchUp();
+    if (!mounted) return;
     final now = _now;
-    if (_source != null && _badTake(t, now.takes)) return;
-    setState(() {
-      _sending = true;
-      _error = '';
-    });
+    if (_source != null && _badTake(t, now.takes)) {
+      _sending = false;
+      return;
+    }
+    setState(() => _error = '');
     // An untouched body goes out byte for byte, compressed if it was.
     final keep =
         d != null &&
+        !_socket &&
         d.request.size > 0 &&
         d.request.truncated.isEmpty &&
-        (_keepBody || _body.text == _original) &&
-        (_keepBody || _original.isNotEmpty);
-    var headers = _headers.text, body = _body.text, url = _url.text.trim();
+        (_keepBody || now.body == _original && _original.isNotEmpty);
+    var headers = _headers.text, body = now.body, url = now.url;
     if (!keep) {
       headers = const LineSplitter()
           .convert(headers)
@@ -343,26 +504,28 @@ class _ComposeState extends State<_Compose> {
     }
     try {
       if (_source case final file?) {
-        final ready = await file.ready(
-          Saved(url: url, headers: headers, body: body),
-          widget.session.prefs.environment.value,
-        );
+        final ready = await file.ready(Saved(url: url, headers: headers, body: body), session.prefs.environment.value);
         (url, headers, body) = (ready.url, ready.headers, ready.body);
+      } else {
+        headers = encodeBasic(headers);
       }
-      final id = await widget.session.connected.replay(
-        method: _method.text.trim().toUpperCase(),
+      final id = await session.connected.replay(
+        method: now.method,
         url: url,
         headers: headers,
         body: keep ? '' : body,
         bodyFrom: keep ? d.id : 0,
         http1: _http1,
       );
-      if (_source case final source?) {
-        followUp(t, widget.session, id, source, saved: _saved!.same(now) ? _saved : null, takes: now.takes);
+      if (d != null && isSocket(d) && isSocketUrl(url)) session.reopened[id] = d.id;
+      if (_source case final source? when !isSocketUrl(url)) {
+        followUp(t, session, id, source, saved: _saved!.same(now) ? _saved : null, takes: now.takes);
       }
       if (!mounted) return;
-      widget.session.select(id, open: true); // the answer is what one waits for
-      if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.pop(context, true);
+      setState(() {
+        _sent = id;
+        _answer = null;
+      });
     } on EngineError catch (e) {
       if (mounted) setState(() => _error = e.message);
     } on Exception catch (e) {
@@ -374,49 +537,325 @@ class _ComposeState extends State<_Compose> {
     }
   }
 
+  Future<void> _disconnect(int id) async {
+    try {
+      await widget.session.client?.closeSocket(id);
+    } on EngineError {
+      // It was closed meanwhile.
+    } on IOException {
+      // The session reports a lost engine.
+    }
+  }
+
+  Widget _methodField(AppLocalizations t, Palette p) {
+    if (_socket) {
+      return Container(
+        width: 112,
+        height: Sizes.control,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: p.raised, borderRadius: Sizes.radius),
+        child: Text('WebSocket', style: Type.strong.copyWith(color: p.accent)),
+      );
+    }
+    final method = _method.text.trim().toUpperCase();
+    return SizedBox(
+      width: 112,
+      height: Sizes.control,
+      child: MenuAnchor(
+        consumeOutsideTap: true,
+        alignmentOffset: const Offset(0, 4),
+        menuChildren: [
+          for (final m in _methods)
+            MenuItemButton(
+              onPressed: () => _method.text = m,
+              child: Text(m, style: Type.strong.copyWith(color: (p.methods[m] ?? p.otherMethod).$2)),
+            ),
+        ],
+        builder: (_, menu, _) => TextField(
+          controller: _method,
+          style: Type.mono.merge(Type.strong).copyWith(color: (p.methods[method] ?? p.otherMethod).$2),
+          decoration: fieldDecoration(p, hint: t.method).copyWith(
+            suffixIcon: IconButton(
+              tooltip: t.method,
+              icon: Icon(CupertinoIcons.chevron_down, size: 10, color: p.faint),
+              onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+            ),
+            suffixIconConstraints: const BoxConstraints(maxWidth: 26, maxHeight: Sizes.control),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _authView(AppLocalizations t, Palette p) {
+    final names = {
+      AuthKind.none: t.noAuth,
+      AuthKind.bearer: 'Bearer Token',
+      AuthKind.basic: 'Basic Auth',
+      if (_auth == AuthKind.other) AuthKind.other: t.otherAuth,
+    };
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Choice<AuthKind>(
+            filled: true,
+            tooltip: t.authorization,
+            value: _auth,
+            options: [for (final MapEntry(:key, :value) in names.entries) (key, value)],
+            onChoose: _setAuth,
+          ),
+        ),
+        const SizedBox(height: 10),
+        ...switch (_auth) {
+          AuthKind.none => const [],
+          AuthKind.other => [Text(t.authElsewhere, style: Type.small.copyWith(color: p.faint))],
+          AuthKind.bearer => [Field(controller: _token, hint: 'Token', mono: true)],
+          AuthKind.basic => [
+            Row(
+              children: [
+                Expanded(
+                  child: Field(controller: _user, hint: t.userName, mono: true),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Field(controller: _password, hint: t.password, mono: true),
+                ),
+              ],
+            ),
+          ],
+        },
+      ],
+    );
+  }
+
+  /// A table, or the text that it stands for.
+  Widget _pairsView(
+    AppLocalizations t, {
+    required List<Pair> pairs,
+    required ValueChanged<List<Pair>> onChanged,
+    required TextEditingController text,
+    String hint = '',
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Expanded(
+        child: _asText
+            ? Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+                child: Field(controller: text, hint: hint, mono: true, fill: true),
+              )
+            : PairTable(key: ObjectKey(text), pairs: pairs, onChanged: onChanged),
+      ),
+      Align(
+        alignment: Alignment.centerRight,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+          child: TextButton(
+            onPressed: () => setState(() => _asText = !_asText),
+            child: Text(_asText ? t.asTable : t.asText),
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _bodyView(AppLocalizations t, Palette p) {
+    final cut = widget.from?.request.truncated.isNotEmpty ?? false;
+    if (_keepBody) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(t.bodyKept(formatSize(widget.from!.request.size))),
+            const SizedBox(height: 4),
+            TextButton(
+              onPressed: () => setState(() {
+                _keepBody = false;
+                _bodyKind = _BodyKind.text;
+              }),
+              child: Text(t.bodyReplace),
+            ),
+          ],
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(9, 0, 12, 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: Segments(
+                  options: [
+                    (_BodyKind.none, t.noBodyToSend),
+                    (_BodyKind.json, t.json),
+                    (_BodyKind.form, t.form),
+                    (_BodyKind.text, t.text),
+                  ],
+                  selected: _bodyKind,
+                  onSelect: _setBodyKind,
+                ),
+              ),
+              if (_bodyKind == _BodyKind.json)
+                TextButton(
+                  onPressed: () {
+                    final text = indentJson(_body.text);
+                    setState(() => _error = text == null ? t.notJson : '');
+                    if (text != null) _body.text = text;
+                  },
+                  child: Text(t.layOut),
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: switch (_bodyKind) {
+            _BodyKind.none =>
+              cut
+                  ? Center(
+                      child: Text(t.bodyCut, style: TextStyle(color: p.faint)),
+                    )
+                  : const SizedBox(),
+            _BodyKind.form => _pairsView(t, pairs: _formPairs, onChanged: _setForm, text: _body),
+            _ => Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+              child: Field(controller: _body, mono: true, fill: true),
+            ),
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _takesView(AppLocalizations t, Palette p) => ListView(
+    padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+    children: [
+      for (final take in _takes)
+        Padding(
+          key: ObjectKey(take),
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 180,
+                child: Field(controller: take.name, hint: 'token', mono: true),
+              ),
+              const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Text('=')),
+              Expanded(
+                child: Field(controller: take.path, hint: 'data.token', mono: true),
+              ),
+              const SizedBox(width: 4),
+              IconButton(
+                tooltip: t.removeTake,
+                icon: const Icon(CupertinoIcons.minus, size: 13),
+                onPressed: () => setState(() {
+                  _takes.remove(take);
+                  _removed.add(take);
+                }),
+              ),
+            ],
+          ),
+        ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Tooltip(
+          message: t.takesHelp,
+          child: TextButton(
+            onPressed: () => setState(() => _takes.add(TakeFields(const Take('', ''), _typed))),
+            child: Text(t.addTake),
+          ),
+        ),
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
-    final t = AppLocalizations.of(context), p = Palette.of(context), d = widget.from;
+    final t = AppLocalizations.of(context), p = Palette.of(context), sent = _sent;
+    final parts = [
+      (_Part.query, t.query),
+      (_Part.auth, t.authorization),
+      (_Part.headers, t.headers),
+      if (!_socket) (_Part.body, t.body),
+      if (!_socket && _source != null) (_Part.takes, t.takes),
+    ];
+    final part = parts.any((o) => o.$1 == _part) ? _part : _Part.query;
+    int count(List<Pair> pairs) => pairs.where((e) => e.on && !e.blank).length;
+    final counts = {_Part.query: count(_queryPairs), _Part.headers: count(_headerPairs), _Part.takes: _takes.length}
+      ..removeWhere((_, n) => n == 0);
+    void run(Future<void> f) => unawaited(f);
+
+    final request = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(9, 8, 9, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Segments(
+                  options: parts,
+                  selected: part,
+                  counts: counts,
+                  onSelect: (v) => setState(() => _part = v),
+                ),
+              ),
+              TextButton(onPressed: () => run(_paste()), child: Text(t.pasteCurl)),
+              const SizedBox(width: 6),
+              TextButton(
+                onPressed: _source != null && _saved!.same(_now) ? null : () => run(_keep()),
+                child: Text(_source == null ? t.addFavorite : t.save),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: switch (part) {
+            _Part.query => PairTable(pairs: _queryPairs, onChanged: _setQuery),
+            _Part.auth => _authView(t, p),
+            _Part.headers => _pairsView(
+              t,
+              pairs: _headerPairs,
+              onChanged: _setHeaders,
+              text: _headers,
+              hint: 'Accept: application/json',
+            ),
+            _Part.body => _bodyView(t, p),
+            _Part.takes => _takesView(t, p),
+          },
+        ),
+      ],
+    );
+
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.enter, meta: true): () => unawaited(_send()),
-        const SingleActivator(LogicalKeyboardKey.enter, control: true): () => unawaited(_send()),
+        const SingleActivator(LogicalKeyboardKey.enter, meta: true): () => run(_send()),
+        const SingleActivator(LogicalKeyboardKey.enter, control: true): () => run(_send()),
+        Command.favorite.activator: () => run(_keep()),
       },
       child: Sheet(
         title: _saved != null && _saved!.name.isNotEmpty
             ? _saved!.name
-            : d == null
+            : widget.from == null
             ? t.compose
+            : widget.from?.kind == 'websocket'
+            ? t.editConnect
             : t.editResend,
-        width: 820,
-        height: 600,
-        error: _error,
-        leading: Row(
-          mainAxisSize: MainAxisSize.min,
+        width: 960,
+        height: 760,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextButton(onPressed: () => unawaited(_paste()), child: Text(t.pasteCurl)),
-            const SizedBox(width: 4),
-            TextButton(
-              onPressed: _source != null && _saved!.same(_now) ? null : () => unawaited(_keep()),
-              child: Text(_source == null ? t.addFavorite : t.save),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => closeSheet(context), child: Text(t.cancel)),
-          FilledButton(onPressed: _sending ? null : () => unawaited(_send()), child: Text(t.send)),
-        ],
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+              child: Row(
                 children: [
-                  SizedBox(
-                    width: 96,
-                    child: Field(controller: _method, hint: t.method, mono: true),
-                  ),
+                  _methodField(t, p),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Field(
@@ -426,77 +865,70 @@ class _ComposeState extends State<_Compose> {
                       autofocus: true,
                       // A whole command pasted here is taken apart.
                       onChanged: (v) {
-                        if (RegExp(r'^\s*curl\s').hasMatch(v)) unawaited(_fromField(v));
+                        if (RegExp(r'^\s*curl\s').hasMatch(v)) run(_fromField(v));
                       },
-                      onSubmitted: (_) => unawaited(_send()),
+                      onSubmitted: (_) => run(_send()),
                     ),
                   ),
+                  const SizedBox(width: 8),
+                  if (_connected)
+                    OutlinedButton(onPressed: () => run(_disconnect(_sent!)), child: Text(t.disconnect))
+                  else
+                    FilledButton(
+                      onPressed: _sending ? null : () => run(_send()),
+                      child: Text(_socket ? t.connectStep : t.send),
+                    ),
                 ],
               ),
-              if ((_source, _environments) case (final source?, final all?)) _environment(t, p, source, all),
-              const SizedBox(height: 12),
-              Expanded(
-                child: Field(
-                  label: t.headers,
-                  controller: _headers,
-                  hint: 'Accept: application/json',
-                  mono: true,
-                  fill: true,
+            ),
+            if ((_source, _environments) case (final source?, final all?)) _environment(t, p, source, all),
+            if (_error.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 6, 12, 0),
+                child: Text(
+                  _error,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Type.small.copyWith(color: p.danger),
                 ),
               ),
-              const SizedBox(height: 12),
-              Expanded(
-                child: _keepBody
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(t.body, style: Type.small.copyWith(color: p.faint)),
-                          const SizedBox(height: 8),
-                          Text(t.bodyKept(formatSize(d!.request.size))),
-                          const SizedBox(height: 4),
-                          TextButton(onPressed: () => setState(() => _keepBody = false), child: Text(t.bodyReplace)),
-                        ],
-                      )
-                    : Field(
-                        label: t.body,
-                        controller: _body,
-                        hint: d != null && d.request.truncated.isNotEmpty ? t.bodyCut : '',
-                        mono: true,
-                        fill: true,
-                      ),
-              ),
-              if (_source != null) ...[
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Tooltip(
-                        message: t.takesHelp,
-                        child: Text(
-                          _takes.isEmpty ? '' : t.takes,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Type.small.copyWith(color: p.faint),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final room = box.maxHeight - Sizes.gap, least = room / 4;
+                  final first = (room * _share).clamp(least, room - least).toDouble();
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(height: first, child: request),
+                      ColoredBox(
+                        color: p.band,
+                        child: Gutter(
+                          axis: Axis.vertical,
+                          onDrag: (by) => setState(() => _share = ((first + by) / room).clamp(.1, .9)),
                         ),
                       ),
-                    ),
-                    TextButton(
-                      onPressed: () => setState(() => _takes.add(TakeFields(const Take('', ''), _typed))),
-                      child: Text(t.addTake),
-                    ),
-                  ],
-                ),
-                if (_takes.isNotEmpty)
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 100),
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Column(children: [for (final take in _takes) _takeRow(t, take)]),
-                    ),
-                  ),
-              ],
-            ],
-          ),
+                      Expanded(
+                        child: sent == null
+                            ? const SizedBox()
+                            : ListenableBuilder(
+                                listenable: widget.session,
+                                builder: (_, _) => DetailPane(
+                                  key: ValueKey(sent),
+                                  session: widget.session,
+                                  id: sent,
+                                  onAnswer: (d) {
+                                    if (mounted && d.id == _sent) setState(() => _answer = d);
+                                  },
+                                ),
+                              ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
     );

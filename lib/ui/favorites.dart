@@ -235,10 +235,8 @@ class _FavoritesState extends State<_Favorites> {
   });
 
   Future<void> _edit(HttpSource source, Saved r) async {
-    final sent = await compose(context, _session, source: source, saved: r);
-    if (!mounted) return;
-    if (sent) return closeSheet(context);
-    await _load();
+    await compose(context, _session, source: source, saved: r);
+    if (mounted) await _load();
   }
 
   Future<void> _remove(HttpSource source, Saved r) async {

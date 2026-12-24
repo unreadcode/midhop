@@ -22,7 +22,7 @@ import (
 )
 
 // Protocol is raised when a change would confuse an older UI.
-const Protocol = 19
+const Protocol = 20
 
 // Path returns the socket file.
 func Path(dir string) string { return filepath.Join(dir, "control.sock") }
@@ -57,6 +57,7 @@ type Engine struct {
 	Shutdown    func(keep bool, after int64)
 	Rules       *rules.Set
 	Replay      func(engine.Replay) (int64, error)
+	Sockets     Sockets
 	Settings    func() Settings
 	SetSettings func(Settings) error
 	Direct      func() // leaves out an upstream that is down, until the next change
@@ -72,6 +73,13 @@ type Holds interface {
 	Held() ([]engine.Held, int64)
 	HeldBody(id int64) ([]byte, error)
 	Release(id int64, r engine.Release) error
+}
+
+// Sockets are the WebSockets that the user opened from here.
+type Sockets interface {
+	Writable(id int64) bool
+	SendMessage(id int64, text string) error
+	CloseSocket(id int64) error
 }
 
 // Settings are kept between runs.
@@ -107,6 +115,17 @@ func (e *Engine) Handler() http.Handler {
 	m.HandleFunc("GET /records/{id}/request", func(w http.ResponseWriter, r *http.Request) { e.body(w, r, false) })
 	m.HandleFunc("GET /records/{id}/response", func(w http.ResponseWriter, r *http.Request) { e.body(w, r, true) })
 	m.HandleFunc("GET /records/{id}/messages", e.messages)
+	m.HandleFunc("POST /records/{id}/messages", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Text string `json:"text"`
+		}
+		if read(w, r, &in) {
+			e.socket(w, r, func(id int64) error { return e.Sockets.SendMessage(id, in.Text) })
+		}
+	})
+	m.HandleFunc("POST /records/{id}/close", func(w http.ResponseWriter, r *http.Request) {
+		e.socket(w, r, e.Sockets.CloseSocket)
+	})
 	m.HandleFunc("GET /har", e.har)
 	m.HandleFunc("POST /har", e.importHAR)
 	m.HandleFunc("PUT /marks", e.marks)
@@ -276,6 +295,18 @@ func (e *Engine) replay(w http.ResponseWriter, r *http.Request) {
 	send(w, map[string]int64{"id": id})
 }
 
+func (e *Engine) socket(w http.ResponseWriter, r *http.Request, do func(id int64) error) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err == nil {
+		err = do(id)
+	}
+	if err != nil {
+		fail(w, http.StatusConflict, err)
+		return
+	}
+	send(w, map[string]bool{"done": true})
+}
+
 func (e *Engine) putSettings(w http.ResponseWriter, r *http.Request) {
 	in := e.Settings() // fields left out keep their value
 	if !read(w, r, &in) {
@@ -404,8 +435,9 @@ func (e *Engine) record(w http.ResponseWriter, r *http.Request) {
 	rec.Req.Extents, rec.Resp.Extents, rec.Frames = nil, nil, nil
 	send(w, struct {
 		capture.Record
-		Done bool `json:"done"`
-	}{rec, done})
+		Done     bool `json:"done"`
+		Writable bool `json:"writable,omitempty"` // a WebSocket that takes messages from here
+	}{rec, done, !done && rec.Kind == "websocket" && e.Sockets != nil && e.Sockets.Writable(rec.ID)})
 }
 
 // body sends stored bytes. With decode=1 it undoes the content encodings the

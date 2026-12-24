@@ -449,6 +449,7 @@ class Detail {
       responseHeader = (j['resp_header'] as String? ?? '') + (j['resp_trailer'] as String? ?? ''),
       error = j['error'] as String? ?? '',
       done = j['done'] as bool,
+      writable = j['writable'] as bool? ?? false,
       firstByte = Duration(microseconds: j['first_byte_us'] as int? ?? 0),
       duration = Duration(microseconds: j['duration_us'] as int),
       setup = Setup.of(j['setup']),
@@ -487,6 +488,9 @@ class Detail {
   final String responseHeader;
   final String error;
   final bool done;
+
+  /// It is a WebSocket that takes messages from here.
+  final bool writable;
   final Duration firstByte;
 
   /// How the connection to the server came about, or whether it was there.

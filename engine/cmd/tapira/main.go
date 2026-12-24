@@ -455,7 +455,7 @@ func serve(args []string) error {
 				once.Do(func() { quit, cleared = !keep, after; close(stop) })
 			},
 			Trusted: e.CA.Trusted, Trust: func() error { return trust(e.CA) },
-			Share: e.Share, Devices: e.Devices, Rules: e.Rules, Replay: e.Replay, Holds: e,
+			Share: e.Share, Devices: e.Devices, Rules: e.Rules, Replay: e.Replay, Sockets: e, Holds: e,
 			Settings: func() control.Settings {
 				s := kept.Get()
 				e.Explain(s.Reverse)

@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../engine/client.dart';
 import '../engine/format.dart';
@@ -12,14 +13,24 @@ import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
 import 'body_view.dart';
 import 'palette.dart';
+import 'sheet.dart';
 
 /// The messages of a WebSocket or an event stream, and the chosen one below.
 class MessagesView extends StatefulWidget {
-  const MessagesView({super.key, required this.session, required this.id, required this.running});
+  const MessagesView({
+    super.key,
+    required this.session,
+    required this.id,
+    required this.running,
+    this.writable = false,
+  });
 
   final EngineSession session;
   final int id;
   final bool running;
+
+  /// Messages can be sent from here.
+  final bool writable;
 
   @override
   State<MessagesView> createState() => _MessagesViewState();
@@ -33,6 +44,10 @@ class _MessagesViewState extends State<MessagesView> {
   int _total = 0, _tick = -1;
   bool _loading = false, _loaded = false, _wasRunning = true;
   int? _chosen;
+  final _scroll = ScrollController(), _text = TextEditingController();
+
+  /// The newest message stays in sight while one writes.
+  bool _atEnd = true;
 
   @override
   void initState() {
@@ -47,6 +62,13 @@ class _MessagesViewState extends State<MessagesView> {
       _want(_total ~/ _page); // where new ones appear
     }
     _wasRunning = widget.running;
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    _text.dispose();
+    super.dispose();
   }
 
   void _want(int page) {
@@ -65,6 +87,11 @@ class _MessagesViewState extends State<MessagesView> {
         if (client == null) return;
         final (total, got) = await client.messages(widget.id, offset: page * _page, limit: _page);
         if (!mounted) return;
+        if (widget.writable && _atEnd && total != _total) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
+          });
+        }
         setState(() {
           _total = total;
           _loaded = true;
@@ -94,7 +121,25 @@ class _MessagesViewState extends State<MessagesView> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => !widget.writable
+      ? _list(context)
+      : Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: NotificationListener<ScrollUpdateNotification>(
+                onNotification: (n) {
+                  if (n.depth == 0) _atEnd = n.metrics.pixels >= n.metrics.maxScrollExtent - 4;
+                  return false;
+                },
+                child: _list(context),
+              ),
+            ),
+            _Writer(session: widget.session, id: widget.id, text: _text),
+          ],
+        );
+
+  Widget _list(BuildContext context) {
     final t = AppLocalizations.of(context), p = Palette.of(context), chosen = _chosen;
     if (_total == 0) {
       return Center(
@@ -107,6 +152,7 @@ class _MessagesViewState extends State<MessagesView> {
       children: [
         Expanded(
           child: ListView.builder(
+            controller: _scroll,
             padding: const EdgeInsets.all(4),
             itemExtent: Sizes.control,
             itemCount: _total,
@@ -131,6 +177,14 @@ class _MessagesViewState extends State<MessagesView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (widget.writable && open.fromClient && _textOf(open) != null)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+                        child: TextButton(onPressed: () => _text.text = _textOf(open)!, child: Text(t.editResend)),
+                      ),
+                    ),
                   if (open.size > open.data.length)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -151,6 +205,169 @@ class _MessagesViewState extends State<MessagesView> {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// The text of a message that can be sent again, or null.
+String? _textOf(Message m) =>
+    m.opcode != 1 || m.size == 0 || m.size > m.data.length ? null : utf8.decode(m.data, allowMalformed: true);
+
+/// Where one writes messages.
+class _Writer extends StatefulWidget {
+  const _Writer({required this.session, required this.id, required this.text});
+
+  final EngineSession session;
+  final int id;
+  final TextEditingController text;
+
+  @override
+  State<_Writer> createState() => _WriterState();
+}
+
+class _WriterState extends State<_Writer> {
+  final _focus = FocusNode();
+  List<String> _earlier = const [];
+  String _error = '';
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.session.reopened[widget.id] case final from?) unawaited(_loadEarlier(from));
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  /// What was sent over the WebSocket that this one is a copy of.
+  Future<void> _loadEarlier(int from) async {
+    try {
+      final (_, list) = await widget.session.connected.messages(from, offset: 0, limit: 200);
+      final texts = {
+        for (final m in list)
+          if (m.fromClient) ?_textOf(m),
+      };
+      if (mounted) setState(() => _earlier = texts.take(20).toList());
+    } on Exception {
+      // It is only a help.
+    }
+  }
+
+  Future<void> _try(Future<void> Function(EngineClient) work) async {
+    if (_busy) return;
+    final t = AppLocalizations.of(context);
+    setState(() {
+      _busy = true;
+      _error = '';
+    });
+    try {
+      await work(widget.session.connected);
+    } on EngineError catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } on IOException {
+      if (mounted) setState(() => _error = t.goneNow);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _send() => unawaited(
+    _try((client) async {
+      final text = widget.text.text;
+      if (text.isEmpty) return;
+      await client.sendMessage(widget.id, text);
+      if (mounted && widget.text.text == text) widget.text.clear();
+    }),
+  );
+
+  KeyEventResult _key(FocusNode _, KeyEvent e) {
+    final enter = e.logicalKey == LogicalKeyboardKey.enter || e.logicalKey == LogicalKeyboardKey.numpadEnter;
+    // Enter may also end the word that an input method is at.
+    if (e is! KeyDownEvent ||
+        !enter ||
+        HardwareKeyboard.instance.isShiftPressed ||
+        widget.text.value.isComposingRangeValid) {
+      return KeyEventResult.ignored;
+    }
+    _send();
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context), p = Palette.of(context);
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: p.line)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_error.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(_error, style: Type.small.copyWith(color: p.danger)),
+            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (_earlier.isNotEmpty)
+                MenuAnchor(
+                  consumeOutsideTap: true,
+                  menuChildren: [
+                    for (final text in _earlier)
+                      MenuItemButton(
+                        onPressed: () {
+                          widget.text.text = text;
+                          _focus.requestFocus();
+                        },
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 420),
+                          child: Text(
+                            text.replaceAll(RegExp(r'\s+'), ' '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Type.mono,
+                          ),
+                        ),
+                      ),
+                  ],
+                  builder: (_, menu, _) => IconButton(
+                    tooltip: t.earlierMessages,
+                    icon: const Icon(CupertinoIcons.clock, size: 14),
+                    onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+                  ),
+                ),
+              Expanded(
+                child: Focus(
+                  onKeyEvent: _key,
+                  child: TextField(
+                    controller: widget.text,
+                    focusNode: _focus,
+                    minLines: 1,
+                    maxLines: 5,
+                    style: Type.mono,
+                    decoration: fieldDecoration(p, hint: t.messageHint, mono: true),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(onPressed: _busy ? null : _send, child: Text(t.send)),
+              IconButton(
+                tooltip: t.disconnect,
+                icon: const Icon(CupertinoIcons.xmark, size: 13),
+                onPressed: _busy ? null : () => unawaited(_try((client) => client.closeSocket(widget.id))),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

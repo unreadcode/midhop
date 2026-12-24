@@ -10,6 +10,7 @@ import '../engine/condition.dart';
 import '../engine/curl.dart';
 import '../engine/format.dart';
 import '../engine/models.dart';
+import '../engine/request_parts.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
 import 'commands.dart';
@@ -81,7 +82,8 @@ class RequestActions {
     final list = ids.toList()..sort();
     for (final id in list) {
       final d = await client.record(id);
-      if (d.kind != 'http') continue;
+      // Several WebSockets at once would only stay open unseen.
+      if (d.kind != 'http' && !(d.kind == 'websocket' && list.length == 1)) continue;
       final sent = await resend(session, d);
       if (list.length == 1 && sent != null) session.select(sent);
     }
@@ -89,16 +91,16 @@ class RequestActions {
 
   Future<void> edit(int id) => _try((client) async {
     final d = await client.record(id);
-    if (d.kind != 'http') return;
-    final body = await _requestBody(client, d);
+    if (d.kind != 'http' && d.kind != 'websocket') return;
+    final body = isSocket(d) ? null : await _requestBody(client, d);
     if (_context case final context? when context.mounted) await compose(context, session, from: d, body: body);
   });
 
   /// Keeps a request with the favourites.
   Future<void> favorite(int id) => _try((client) async {
     final d = await client.record(id);
-    if (d.kind != 'http') return;
-    final request = savedOf(d, await _requestBody(client, d));
+    if (d.kind != 'http' && d.kind != 'websocket') return;
+    final request = savedOf(d, isSocket(d) ? null : await _requestBody(client, d));
     if (request == null) return say(_t.notText);
     if (_context case final context? when context.mounted) {
       if (await keepFavorite(context, session, request) != null) say(_t.favoriteAdded);
@@ -241,7 +243,7 @@ List<Widget> requestMenu(BuildContext context, EngineSession session, Summary r,
   const line = Divider(height: 9);
   void go(Future<void> f) => unawaited(f);
 
-  final http = r.kind == 'http', id = r.id;
+  final http = r.kind == 'http', socket = r.kind == 'websocket', id = r.id;
   if (ids.length > 1) {
     return [
       item(t.compare, ids.length == 2 ? () => go(a.compare(ids)) : null, Command.compare),
@@ -256,9 +258,9 @@ List<Widget> requestMenu(BuildContext context, EngineSession session, Summary r,
   final host = hostOf(r.url), bare = withoutQuery(r.url);
   Rule rule(RuleKind kind) => Rule(kind: kind, method: kind == RuleKind.header ? '' : r.method, url: bare);
   return [
-    if (http) ...[
-      item(t.resend, () => go(a.resendAll([id])), Command.resend),
-      item(t.editResend, () => go(a.edit(id)), Command.editResend),
+    if (http || socket) ...[
+      item(socket ? t.connectAgain : t.resend, () => go(a.resendAll([id])), Command.resend),
+      item(socket ? t.editConnect : t.editResend, () => go(a.edit(id)), Command.editResend),
       item('${t.addFavorite}…', () => go(a.favorite(id)), Command.favorite),
       line,
     ],

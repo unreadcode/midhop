@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tapira/engine/models.dart';
+import 'package:tapira/ui/detail.dart';
 import 'package:tapira/ui/settings.dart';
 import 'package:tapira/ui/sheet.dart';
 
@@ -67,14 +68,111 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('refused'), findsOneWidget, reason: 'the dialog stays open with the reason');
     await tester.enterText(find.byType(TextField).at(1), 'https://api.example.com/x');
+    await tester.tap(find.text('Edit as text'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'name=Bob');
     await tester.tap(find.text('Send'));
     await tester.pumpAndSettle();
-    expect(find.byType(Dialog), findsNothing);
     expect(
       (s.fake.sent.single['url'], s.fake.sent.single['body'], s.fake.sent.single['from']),
       ('https://api.example.com/x', 'name=Bob', 0),
     );
+    final window = find.byType(Dialog);
+    expect(
+      find.descendant(of: window, matching: find.byType(DetailPane)),
+      findsOneWidget,
+      reason: 'the answer is shown in the same window',
+    );
+    expect(find.descendant(of: window, matching: find.text('250 ms')), findsOneWidget);
+    expect(s.selected, 2, reason: 'the main window stays as it is');
+  });
+
+  Finder hinted(String hint) => find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == hint);
+
+  testWidgets('the parts of a request are edited in tables', (tester) async {
+    final s = await open(tester, 1);
+    await tester.tap(tip('New request'));
+    await tester.pumpAndSettle();
+    final url = hinted('https://');
+    Future<void> tap(Finder f) async {
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.enterText(url, 'https://a.test/p?x=1#t');
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byType(Dialog), matching: find.text('Query 1')), findsOneWidget);
+    await tester.enterText(hinted('Name').last, 'q');
+    await tester.enterText(hinted('Value').at(1), 'a b&c');
+    await tester.pumpAndSettle();
+    String address() => tester.widget<TextField>(url).controller!.text;
+    expect(address(), 'https://a.test/p?x=1&q=a+b%26c#t');
+    await tap(tip('Send this one').first);
+    expect(address(), 'https://a.test/p?q=a+b%26c#t');
+    await tester.enterText(url, 'https://a.test/p?q=2#t');
+    await tester.pumpAndSettle();
+    await tap(tip('Send this one').first);
+    expect(address(), 'https://a.test/p?x=1&q=2#t', reason: 'what is off is not forgotten');
+
+    await tap(find.text('Authorization'));
+    await tap(tip('Authorization'));
+    await tap(find.widgetWithText(MenuItemButton, 'Basic Auth'));
+    await tester.enterText(hinted('User name'), 'Ada');
+    await tester.enterText(hinted('Password'), 'x');
+    await tester.pumpAndSettle();
+
+    await tap(find.text('Body'));
+    await tap(find.descendant(of: find.byType(Dialog), matching: find.text('JSON')));
+    await tester.enterText(find.byType(TextField).last, '{"a":1}');
+    await tap(find.text('Format'));
+    await tap(tip('Method'));
+    await tap(find.widgetWithText(MenuItemButton, 'PUT'));
+    expect(find.text('Headers 2'), findsOneWidget);
+    await tap(find.text('Send'));
+    expect(s.fake.sent.single, {
+      'method': 'PUT',
+      'url': 'https://a.test/p?x=1&q=2#t',
+      'headers': 'Authorization: Basic QWRhOng=\nContent-Type: application/json',
+      'body': '{\n  "a": 1\n}',
+      'from': 0,
+    });
+
+    await tap(find.text('Form'));
+    expect(find.text('Headers 2'), findsOneWidget, reason: 'the content type goes along');
+    await tap(find.text('Headers 2'));
+    await tap(find.text('Edit as text'));
+    expect(find.text('Authorization: Basic QWRhOng=\nContent-Type: application/x-www-form-urlencoded'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'authorization: Bearer abc');
+    await tester.pumpAndSettle();
+    await tap(find.text('Authorization'));
+    expect(find.text('abc'), findsOneWidget);
+  });
+
+  testWidgets('a WebSocket is opened, and messages are sent over it', (tester) async {
+    final s = await open(tester, 4);
+    await tester.tap(tip('Edit and connect again'));
+    await tester.pumpAndSettle();
+    expect(find.text('WebSocket'), findsWidgets);
+    expect(find.text('Body'), findsNothing);
+    await tester.tap(find.text('Connect'));
+    await tester.pumpAndSettle();
+    expect(s.fake.sent.single['url'], startsWith('wss://api.example.com/'));
+    expect(s.fake.sent.single['from'], 0, reason: 'its messages are no body');
+    await tester.enterText(hinted('Message'), 'hello');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(s.fake.said, ['hello']);
+    expect(tester.widget<TextField>(hinted('Message')).controller!.text, isEmpty);
+    await tester.tap(tip('Messages sent before'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, '{"index":2,"text":"message 2"}'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Send'));
+    await tester.pumpAndSettle();
+    expect(s.fake.said.last, contains('message 2'));
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Disconnect'));
+    expect(s.fake.socket, isNull);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('a curl command fills the form', (tester) async {
@@ -435,7 +533,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(Dialog), findsOneWidget, reason: name);
       expect(find.textContaining('The connection was lost for a moment'), findsOneWidget, reason: name);
-      await tester.tap(find.text('Cancel'));
+      final cancel = find.text('Cancel');
+      await tester.tap(cancel.evaluate().isEmpty ? tip('Close').last : cancel);
       await tester.pumpAndSettle();
       expect(find.byType(Dialog), findsNothing);
     }

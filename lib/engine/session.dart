@@ -30,7 +30,7 @@ class EngineSession extends ChangeNotifier {
   /// The file with the requests that the user keeps.
   String get favorites => '${_launcher.directory}${Platform.pathSeparator}favorites.http';
 
-  static const protocol = 19;
+  static const protocol = 20;
   static const pageSize = 100;
   static const _maxPages = 40;
 
@@ -225,6 +225,9 @@ class EngineSession extends ChangeNotifier {
   /// The records of kept requests that were sent: the file, and what it had.
   final sentFrom = <int, (String, Saved)>{};
 
+  /// The WebSockets that were opened again, with the records they are from.
+  final reopened = <int, int>{};
+
   /// Uses a running engine, or starts one. The user should not have to know
   /// that there is an engine, so whatever can be put right is, without asking.
   Future<void> connect() {
@@ -372,6 +375,7 @@ class EngineSession extends ChangeNotifier {
     status = null;
     certificate = null;
     sentFrom.clear(); // IDs start over
+    reopened.clear();
     _pages.clear();
     _shown = null;
     searching = false;

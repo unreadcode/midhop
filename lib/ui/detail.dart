@@ -34,10 +34,14 @@ import 'windows.dart';
 enum _Tab { overview, raw, headers, query, body, messages }
 
 class DetailPane extends StatefulWidget {
-  const DetailPane({super.key, required this.session, required this.id});
+  const DetailPane({super.key, required this.session, required this.id, this.onAnswer});
 
   final EngineSession session;
   final int id;
+
+  /// Hears of every change. With this, only the answer is shown, as the request
+  /// is on screen already.
+  final ValueChanged<Detail>? onAnswer;
 
   @override
   State<DetailPane> createState() => _DetailPaneState();
@@ -129,6 +133,7 @@ class _DetailPaneState extends State<DetailPane> {
           _response = response;
           _error = '';
         });
+        widget.onAnswer?.call(d);
       } on EngineError catch (e) {
         if (!mounted) return;
         setState(() {
@@ -205,14 +210,14 @@ class _DetailPaneState extends State<DetailPane> {
       child: Text(name),
     );
     return [
-      if (d.kind == 'http') ...[
+      if (d.kind == 'http' || d.kind == 'websocket') ...[
         IconButton(
-          tooltip: '${t.resend}  ${Command.resend.keys}',
+          tooltip: '${d.kind == 'http' ? t.resend : t.connectAgain}  ${Command.resend.keys}',
           icon: const Icon(CupertinoIcons.arrow_clockwise, size: 14),
           onPressed: () => unawaited(a.resendAll([d.id])),
         ),
         IconButton(
-          tooltip: '${t.editResend}  ${Command.editResend.keys}',
+          tooltip: '${d.kind == 'http' ? t.editResend : t.editConnect}  ${Command.editResend.keys}',
           icon: const Icon(CupertinoIcons.pencil, size: 14),
           onPressed: () => unawaited(compose(context, widget.session, from: d, body: _request)),
         ),
@@ -262,6 +267,7 @@ class _DetailPaneState extends State<DetailPane> {
     final d = _detail;
     if (d == null) return Panel(child: Center(child: SelectableText(_error)));
     final (request, response) = _sides(context, d);
+    if (widget.onAnswer != null) return response ?? request;
     // A refused connection has neither headers nor content.
     if (response == null) return request;
     final prefs = widget.session.prefs;
@@ -375,7 +381,7 @@ class _DetailPaneState extends State<DetailPane> {
   /// be one.
   (Widget, Widget?) _sides(BuildContext context, Detail d) {
     final t = AppLocalizations.of(context), p = Palette.of(context);
-    final event = d.kind == 'event', socket = d.kind == 'websocket';
+    final event = d.kind == 'event', socket = d.kind == 'websocket', only = widget.onAnswer != null;
     final streams = socket || _isEventStream(d.responseHeader);
     final at = splitUrl(d.url).$2, from = at.indexOf('?');
     final query = from < 0
@@ -403,6 +409,7 @@ class _DetailPaneState extends State<DetailPane> {
       (_Tab.headers, t.responseHeaders),
       (_Tab.body, t.fieldResponseBody),
       if (streams) (_Tab.messages, socket ? t.messages : t.events),
+      if (only) (_Tab.overview, t.overview),
     ];
     _tabs = [
       for (final tab in [_Tab.overview, _Tab.raw, _Tab.headers, _Tab.query, _Tab.body])
@@ -411,7 +418,8 @@ class _DetailPaneState extends State<DetailPane> {
         for (final (tab, _) in responseTabs) (tab, true),
     ];
     final requestTab = requestTabs.any((r) => r.$1 == _requestTab) ? _requestTab : _Tab.overview;
-    final responseTab = streams && _responseTab == _Tab.body && _asMessages ? _Tab.messages : _responseTab;
+    final wanted = _responseTab == _Tab.overview && !only ? _Tab.body : _responseTab;
+    final responseTab = streams && wanted == _Tab.body && _asMessages ? _Tab.messages : wanted;
 
     Widget content({required bool response}) {
       final header = response ? d.responseHeader : d.requestHeader;
@@ -455,7 +463,13 @@ class _DetailPaneState extends State<DetailPane> {
                 )
               : FieldTable(response ? answered : asked, copy: () => header.trim()),
         _Tab.query => FieldTable([for (final q in query) (q.name, q.value)], copy: () => at.substring(from + 1)),
-        _Tab.messages => MessagesView(key: ValueKey(d.id), session: widget.session, id: d.id, running: !d.done),
+        _Tab.messages => MessagesView(
+          key: ValueKey(d.id),
+          session: widget.session,
+          id: d.id,
+          running: !d.done,
+          writable: d.writable,
+        ),
       };
     }
 
@@ -508,10 +522,36 @@ class _DetailPaneState extends State<DetailPane> {
                       '${d.status}',
                       color: signalColor(p, status: d.status, failed: d.error.isNotEmpty),
                     ),
+                  if (only) ...[
+                    FactTag(d.done ? formatTime(d.duration) : t.receiving),
+                    FactTag(formatSize(d.response.size)),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      tooltip: t.showInList,
+                      icon: const Icon(CupertinoIcons.list_bullet, size: 14),
+                      onPressed: () => widget.session.select(d.id, open: true),
+                    ),
+                  ],
                   const SizedBox(width: 5),
                 ],
               ),
-              child: content(response: true),
+              child: only && d.error.isNotEmpty
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+                          child: SelectableText(
+                            d.error,
+                            maxLines: 3,
+                            minLines: 1,
+                            style: Type.small.copyWith(color: p.danger),
+                          ),
+                        ),
+                        Expanded(child: content(response: true)),
+                      ],
+                    )
+                  : content(response: true),
             ),
     );
   }

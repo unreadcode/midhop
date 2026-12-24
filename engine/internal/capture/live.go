@@ -550,6 +550,9 @@ func (s *Store) Count() int64 { return int64(len(s.all())) }
 // Version changes whenever any record does.
 func (s *Store) Version() int64 { return s.version.Load() }
 
+// Touch announces a change to something that is shown along with the records.
+func (s *Store) Touch() { s.version.Add(1) }
+
 // ErrNoRecord reports an unknown ID.
 var ErrNoRecord = errors.New("no such record")
 

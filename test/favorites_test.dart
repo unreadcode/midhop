@@ -71,6 +71,8 @@ void main() {
     await tester.tap(find.text('New item'));
     await tester.pumpAndSettle();
     expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'Save')).onPressed, isNull);
+    await tester.tap(find.text('Edit as text'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'name=Bob');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save'));
@@ -81,7 +83,7 @@ void main() {
     await tester.tap(find.text('Save'));
     await settle(tester);
     expect(own().readAsStringSync(), contains('\n\nname=Eve\n'), reason: 'once more without opening it again');
-    await tester.tap(find.text('Cancel'));
+    await tester.tap(tip('Close').last);
     await settle(tester);
 
     await tester.tap(tip('Send').last);
@@ -128,9 +130,8 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Send'));
     await settle(tester);
     expect(s.fake.sent.single['url'], 'https://shop.test/items');
-    expect(find.byType(Dialog), findsNothing);
-
-    await press(tester, LogicalKeyboardKey.keyB);
+    await tester.tap(tip('Close').last);
+    await settle(tester);
     await tester.tap(tip('Take off this list. The file stays.').last);
     await settle(tester);
     expect(s.prefs.httpFiles, [shop.path]);
@@ -194,7 +195,7 @@ void main() {
     expect(s.fake.sent.single['headers'], 'Authorization: Bearer dev-token');
 
     // Removing the one in use leaves none.
-    await press(tester, LogicalKeyboardKey.keyB);
+    await tap(tip('Close').last);
     await tap(tip('Edit environments'));
     await tap(find.text('Remove this environment'));
     await tap(find.text('Save'));
@@ -211,6 +212,8 @@ void main() {
     final s = await open(tester);
     await press(tester, LogicalKeyboardKey.keyB);
     await tester.tap(find.text('Login'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Variables from the response'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Take a value from the response'));
     await tester.pumpAndSettle();
@@ -237,14 +240,17 @@ void main() {
     await tester.tap(find.text('Save as a variable…'));
     await tester.pumpAndSettle();
     expect(find.text('Do this each time “Login” is sent'), findsOneWidget);
-    await tester.enterText(field(0), 'n');
+    await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), 'n');
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await settle(tester);
-    expect(find.byType(Dialog), findsNothing);
     expect(private.readAsStringSync(), contains('"n": "42"'));
     expect(own().readAsStringSync(), contains('client.global.set("n", response.body.count);'));
-
-    await press(tester, LogicalKeyboardKey.keyB);
+    await tester.tap(find.widgetWithText(FilledButton, 'Send'));
+    await settle(tester);
+    expect(find.text('Variables from the response 2'), findsOneWidget, reason: 'the window knows what was added');
+    expect(find.text('Saved: who, n (All environments)'), findsOneWidget);
+    await tester.tap(tip('Close').last);
+    await settle(tester);
     await tester.tap(tip('Send').last);
     await settle(tester);
     expect(s.fake.sent.last['url'], 'https://a.test/Ada/42');

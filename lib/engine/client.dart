@@ -170,6 +170,11 @@ class EngineClient {
           }))['id']
           as int;
 
+  /// Sends a text over a WebSocket that was opened from here.
+  Future<void> sendMessage(int id, String text) => _json('POST', _uri('/records/$id/messages'), {'text': text});
+
+  Future<void> closeSocket(int id) => _json('POST', _uri('/records/$id/close'));
+
   /// The messages that wait at breakpoints, oldest first.
   Future<List<Held>> held() async => [
     for (final h in (await _json('GET', _uri('/held')))['held'] as List) Held.fromJson(h as Map<String, dynamic>),
