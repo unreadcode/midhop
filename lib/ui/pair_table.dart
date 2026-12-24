@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
@@ -5,6 +7,7 @@ import '../engine/request_parts.dart';
 import '../l10n/app_localizations.dart';
 import 'palette.dart';
 import 'sheet.dart';
+import 'window.dart';
 
 class _Row {
   _Row(this.pair, VoidCallback changed)
@@ -25,10 +28,13 @@ class _Row {
 
 /// Names and values to edit. There is always an empty row at the end.
 class PairTable extends StatefulWidget {
-  const PairTable({super.key, required this.pairs, required this.onChanged});
+  const PairTable({super.key, required this.pairs, required this.onChanged, this.files = false});
 
   final List<Pair> pairs;
   final ValueChanged<List<Pair>> onChanged;
+
+  /// Whether a value can also be a file.
+  final bool files;
 
   @override
   State<PairTable> createState() => _PairTableState();
@@ -61,7 +67,11 @@ class _PairTableState extends State<PairTable> {
     final now = _now, given = [...widget.pairs.where((p) => !p.blank)];
     var same = now.length == given.length;
     for (var i = 0; same && i < now.length; i++) {
-      same = now[i].name == given[i].name && now[i].value == given[i].value && now[i].on == given[i].on;
+      same =
+          now[i].name == given[i].name &&
+          now[i].value == given[i].value &&
+          now[i].on == given[i].on &&
+          now[i].file == given[i].file;
     }
     if (!same) _fill();
   }
@@ -82,6 +92,15 @@ class _PairTableState extends State<PairTable> {
       changed = true;
     }
     if (changed) _changed();
+  }
+
+  /// Without a dialog, the path is typed.
+  Future<void> _choose(_Row r) async {
+    final path = hasFileDialogs ? await pickFile() : (r.pair.file ? null : r.value.text);
+    if (!mounted || !_rows.contains(r) || path == null && hasFileDialogs) return;
+    r.pair = r.pair.change(file: path != null, value: path);
+    if (path != null) r.value.text = path;
+    _changed();
   }
 
   void _changed() {
@@ -128,8 +147,23 @@ class _PairTableState extends State<PairTable> {
                   const SizedBox(width: 6),
                   Expanded(
                     flex: 3,
-                    child: Field(controller: r.value, hint: t.fieldValue, mono: true),
+                    child: Field(controller: r.value, hint: r.pair.file ? t.filePath : t.fieldValue, mono: true),
                   ),
+                  if (widget.files)
+                    SizedBox(
+                      width: 32,
+                      height: Sizes.control,
+                      child: IconButton(
+                        tooltip: t.chooseFile,
+                        isSelected: r.pair.file,
+                        icon: Icon(
+                          CupertinoIcons.paperclip,
+                          size: 14,
+                          color: r.pair.file ? Palette.of(context).accent : Palette.of(context).faint,
+                        ),
+                        onPressed: () => unawaited(_choose(r)),
+                      ),
+                    ),
                   SizedBox(
                     width: 32,
                     height: Sizes.control,

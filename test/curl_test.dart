@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tapira/engine/curl.dart';
+import 'package:tapira/engine/upload.dart';
 
 void main() {
   test('a command copied from a browser', () {
@@ -52,6 +53,16 @@ curl 'https://api.test/v1/users?x=1' \
     expect(parseCurl(c).url, 'https://a.test/{a,b}');
   });
 
+  test('files', () {
+    final d = parseCurl("curl -F 'a=b c' -F 'f=@/tmp/x y.png;type=image/png' http://a");
+    expect((d.method, d.files), ('POST', true));
+    final [a, f] = multipartPairs(d.body)!;
+    expect((a.name, a.value, a.file, f.name, f.value, f.file), ('a', 'b c', false, 'f', '/tmp/x y.png', true));
+    final b = parseCurl('curl -X PUT --data-binary @/tmp/x -H "content-type: image/png" http://a');
+    expect((b.method, b.headerText, b.body, b.files), ('PUT', 'content-type: image/png', '< /tmp/x', true));
+    expect(parseCurl("curl --data-raw '< /etc/hosts' http://a").files, isFalse);
+  });
+
   test('what cannot be sent is refused', () {
     for (final c in [
       '',
@@ -59,7 +70,10 @@ curl 'https://api.test/v1/users?x=1' \
       'curl',
       "curl 'open",
       'curl -d @file http://a',
-      'curl -F a=b http://a',
+      'curl -F a=@photo.png http://a',
+      'curl -F a=</b http://a',
+      'curl -F a=b -d c http://a',
+      'curl -F a http://a',
       'curl http://a -H',
       'curl http://a http://b',
       'curl --cert me.pem http://a',

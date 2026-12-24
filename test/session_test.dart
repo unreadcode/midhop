@@ -6,6 +6,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tapira/engine/upload.dart';
+import 'package:tapira/engine/request_parts.dart';
 import 'package:tapira/engine/client.dart';
 import 'package:tapira/engine/condition.dart';
 import 'package:tapira/engine/http_file.dart';
@@ -88,7 +90,12 @@ void main() {
       final server = await HttpServer.bind('127.0.0.1', 0);
       addTearDown(() => server.close(force: true));
       final more = Completer<void>();
+      final uploads = <(String?, int, List<int>)>[];
       server.listen((r) async {
+        if (r.uri.path == '/up') {
+          final bytes = [for (final chunk in await r.toList()) ...chunk];
+          uploads.add((r.headers.value('content-type'), r.contentLength, bytes));
+        }
         if (r.uri.path == '/live') {
           r.response
             ..bufferOutput = false
@@ -183,6 +190,30 @@ void main() {
       ]);
       expect([for (final r in await client.rules()) r.name], ['mock', 'head']);
       await expectLater(client.saveRules([Rule(url: '*', file: 'relative')]), throwsA(isA<EngineError>()));
+      final photo = File('${home.path}/a b.bin')..writeAsBytesSync([for (var i = 0; i < 300000; i++) i * i >> 7 & 255]);
+      final form = await HttpFile.parse('').ready(
+        Saved(
+          method: 'POST',
+          url: '$base/up',
+          headers: 'Content-Type: multipart/form-data',
+          body: multipartText([const Pair('ä', '1\n2'), Pair('f', photo.path, file: true)], 'xyz'),
+          files: true,
+        ),
+        home.path,
+      );
+      await client.replay(method: 'POST', url: form.url, headers: form.headers, pieces: form.pieces);
+      await until(() => uploads.isNotEmpty);
+      final (type, length, bytes) = uploads.single;
+      expect((type, length), ('multipart/form-data; boundary=xyz', bytes.length));
+      final start = utf8.encode(form.pieces.first.text), end = utf8.encode('\r\n--xyz--\r\n');
+      expect(bytes.sublist(0, start.length), start);
+      expect(bytes.sublist(start.length, bytes.length - end.length), photo.readAsBytesSync());
+      expect(bytes.sublist(bytes.length - end.length), end);
+      await expectLater(
+        client.replay(method: 'POST', url: '$base/up', headers: '', pieces: [(text: '', file: '${home.path}/none')]),
+        throwsA(isA<EngineError>().having((e) => e.message, 'message', contains('none'))),
+      );
+
       final again = await client.replay(method: 'POST', url: '$base/mock', headers: 'X-A: 1', body: 'sent');
       late Detail mocked;
       await until(() => session.count >= again);

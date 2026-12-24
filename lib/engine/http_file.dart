@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show ValueNotifier, listEquals;
 import 'environments.dart';
 import 'request_parts.dart';
 import 'take.dart';
+import 'upload.dart';
 
 /// A request in a .http file, as it is written there: with its variables.
 class Saved {
@@ -18,6 +19,7 @@ class Saved {
     this.body = '',
     this.http1 = false,
     this.takes = const [],
+    this.files = false,
   });
 
   final String name, method, url;
@@ -32,6 +34,10 @@ class Saved {
   /// What becomes a variable when the answer is there.
   final List<Take> takes;
 
+  /// Whether a line such as "< ./photo.png" stands for that file. In what was
+  /// captured it is only text.
+  final bool files;
+
   /// The same under another name, which is one line in the file.
   Saved named(String name) => Saved(
     name: name.replaceAll(RegExp(r'\s+'), ' ').trim(),
@@ -41,10 +47,19 @@ class Saved {
     body: body,
     http1: http1,
     takes: takes,
+    files: files,
   );
 
-  Saved taking(List<Take> takes) =>
-      Saved(name: name, method: method, url: url, headers: headers, body: body, http1: http1, takes: takes);
+  Saved taking(List<Take> takes) => Saved(
+    name: name,
+    method: method,
+    url: url,
+    headers: headers,
+    body: body,
+    http1: http1,
+    takes: takes,
+    files: files,
+  );
 
   bool same(Saved o) =>
       name == o.name &&
@@ -54,6 +69,22 @@ class Saved {
       body == o.body &&
       http1 == o.http1 &&
       listEquals(takes, o.takes);
+}
+
+/// A request with its variables filled in.
+class Ready extends Saved {
+  const Ready({
+    super.name,
+    super.method,
+    required super.url,
+    super.headers,
+    super.body,
+    super.http1,
+    this.pieces = const [],
+  });
+
+  /// The body instead, if files are in it.
+  final List<Piece> pieces;
 }
 
 /// The request holds something that the format has no way to write.
@@ -166,6 +197,7 @@ class HttpFile {
           for (final block in _handler.allMatches(_lines.sublist(end, to).join('\n')))
             for (final (take, _, _) in takesIn(block[1]!)) take,
         ],
+        files: true,
       ),
     );
     _places.add((title: title, from: from, start: start, end: end, to: to));
@@ -234,7 +266,9 @@ class HttpFile {
   /// The file with one more request at its end.
   String add(Saved r) {
     if (r.takes.any((t) => !t.valid)) throw NotStorable();
-    if (_fromFile.hasMatch(r.body)) throw NotStorable(); // it is meant literally
+    final files = filesIn(r.headers, r.body);
+    // Meant literally, or as seen from another file.
+    if (files.isNotEmpty && !r.files || files.any((f) => !isAbsolutePath(f))) throw NotStorable();
     final before = [..._lines];
     while (before.isNotEmpty && before.last.trim().isEmpty) {
       before.removeLast();
@@ -246,6 +280,7 @@ class HttpFile {
   String replace(int index, Saved r) {
     final p = _places[index], old = requests[index], named = r.name != old.name;
     final after = _lines.sublist(p.end, p.to);
+    if (!r.files && filesIn(r.headers, r.body).isNotEmpty) throw NotStorable();
     if (!listEquals(r.takes, old.takes) && r.takes.any((t) => !t.valid)) throw NotStorable();
     return _text([
       ..._lines.sublist(0, p.title >= 0 ? p.title : p.start),
@@ -274,7 +309,6 @@ class HttpFile {
   }
 
   static final _use = RegExp(r'\{\{\s*([^{}]+?)\s*\}\}');
-  static final _fromFile = RegExp(r'^<(@?)[ \t]+(\S[^\n]*)$');
 
   static final _shared = RegExp(r'^\$shared\s+(\S+)$');
 
@@ -325,7 +359,7 @@ class HttpFile {
 
   /// The request as it is to be sent. [directory] is that of the file. In a
   /// body, a name without a value may well be meant literally.
-  Future<Saved> ready(
+  Future<Ready> ready(
     Saved r,
     String directory, {
     Map<String, String> chosen = const {},
@@ -334,22 +368,28 @@ class HttpFile {
     final missing = <String>{};
     String fill(String text, Set<String> missing) => this.fill(text, missing, chosen: chosen, shared: shared);
     final url = fill(r.url, missing), headers = fill(r.headers, missing);
-    var body = r.body, literal = false;
-    if (_fromFile.firstMatch(body) case final m?) {
-      final path = fill(m[2]!.trim(), missing);
-      if (missing.isEmpty) {
-        body = File(Uri.directory(directory).resolveUri(Uri.file(path)).toFilePath()).readAsStringSync();
+    if (r.files) {
+      for (final f in filesIn(headers, r.body)) {
+        fill(f, missing);
       }
-      literal = m[1]!.isEmpty;
     }
     if (missing.isNotEmpty) throw MissingVariables(missing.toList());
-    return Saved(
+    final out = bodyToSend(
+      headers,
+      r.body,
+      files: r.files,
+      directory: directory,
+      fill: (s) => fill(s, {}),
+      path: (s) => fill(s, {}),
+    );
+    return Ready(
       name: r.name,
       method: r.method,
       url: url,
-      headers: encodeBasic(headers),
-      body: literal ? body : fill(body, {}),
+      headers: encodeBasic(out.headers),
+      body: textOf(out.pieces),
       http1: r.http1,
+      pieces: piecesWithFiles(out.pieces),
     );
   }
 }
@@ -381,7 +421,7 @@ class HttpSource {
 
   /// The request as it is to be sent, with the values that [environment] has
   /// now. None is chosen if that is empty.
-  Future<Saved> ready(Saved r, [String environment = '']) async {
+  Future<Ready> ready(Saved r, [String environment = '']) async {
     final all = Environments.near(path);
     if (all.bad.isNotEmpty) throw BadEnvironments(all.bad);
     return file.ready(

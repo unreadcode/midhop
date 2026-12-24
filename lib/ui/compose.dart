@@ -15,6 +15,7 @@ import '../engine/models.dart';
 import '../engine/request_parts.dart';
 import '../engine/session.dart';
 import '../engine/take.dart';
+import '../engine/upload.dart';
 import '../engine/written.dart';
 import '../l10n/app_localizations.dart';
 import 'choice.dart';
@@ -28,6 +29,7 @@ import 'panel.dart';
 import 'segments.dart';
 import 'sheet.dart';
 import 'take_value.dart';
+import 'window.dart';
 
 /// Opens an empty request, or one to change and send again: [from] is captured,
 /// [saved] is in the file [source]. It takes the place of the captured requests
@@ -86,12 +88,21 @@ enum _BodyKind {
   none(''),
   json('application/json'),
   form('application/x-www-form-urlencoded'),
-  text('text/plain');
+  multipart('multipart/form-data'),
+  text('text/plain'),
+  file('application/octet-stream');
 
   const _BodyKind(this.type);
 
   /// The content type that belongs to it.
   final String type;
+
+  /// Those that share their text.
+  int get _group => switch (this) {
+    multipart => 1,
+    file => 2,
+    _ => 0,
+  };
 }
 
 /// Where a request is written, with its answer below.
@@ -109,7 +120,7 @@ class _ComposePageState extends State<ComposePage> {
   static const _methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 
   final _method = TextEditingController(text: 'GET'), _url = TextEditingController();
-  final _body = TextEditingController();
+  final _body = TextEditingController(), _file = TextEditingController();
   final _urlFocus = FocusNode();
 
   // The address and the headers count. Their tables are another way to edit
@@ -126,6 +137,11 @@ class _ComposePageState extends State<ComposePage> {
   String _original = '';
   bool _keepBody = false; // cannot be shown as text
   bool _bodyLost = false; // nor was it there after a restart
+  bool _literal = false; // from elsewhere, so that it must not name files
+
+  /// What was written for the other kinds of body.
+  final _others = <int, (String, List<Pair>)>{};
+  int _group = 0; // that the text belongs to, even while none is sent
 
   _Part _part = _Part.query;
   double _share = .45; // of the height, for the request
@@ -158,6 +174,7 @@ class _ComposePageState extends State<ComposePage> {
   @override
   void initState() {
     super.initState();
+    _literal = widget.draft.written?.literal ?? widget.draft.captured;
     if (widget.draft.written case final w?) {
       _goOn(w);
     } else if (widget.draft.saved case final r?) {
@@ -172,6 +189,7 @@ class _ComposePageState extends State<ComposePage> {
     _url.addListener(_urlTyped);
     _headers.addListener(_headersTyped);
     _body.addListener(_bodyTyped);
+    _file.addListener(_fileTyped);
     _method.addListener(_typed);
     for (final c in [_token, _user, _password]) {
       c.addListener(_authTyped);
@@ -192,7 +210,7 @@ class _ComposePageState extends State<ComposePage> {
     widget.draft.removeListener(_keptElsewhere);
     Environments.saved.removeListener(_readEnvironments);
     widget.session.prefs.environment.removeListener(_readEnvironments);
-    for (final c in [_method, _url, _headers, _body, _token, _user, _password]) {
+    for (final c in [_method, _url, _headers, _body, _file, _token, _user, _password]) {
       c.dispose();
     }
     for (final take in [..._takes, ..._removed]) {
@@ -208,6 +226,13 @@ class _ComposePageState extends State<ComposePage> {
     _headerPairs = w.fields;
     _load(w.method, w.url, w.headers, w.body);
     _bodyKind = _BodyKind.values.asNameMap()[w.kind] ?? _bodyKind;
+    if (_bodyKind != _BodyKind.none) {
+      _group = _bodyKind._group;
+    } else if (w.body.startsWith('--') && multipartPairs(w.body) != null) {
+      _group = _BodyKind.multipart._group;
+    } else if (fileOfBody(w.body) != null) {
+      _group = _BodyKind.file._group;
+    }
     _formPairs = w.form;
     _readBody();
     final d = widget.draft.from;
@@ -235,6 +260,7 @@ class _ComposePageState extends State<ComposePage> {
     form: _withOff(_formPairs),
     captured: widget.draft.captured,
     bodyKept: _keepBody || _bodyLost && _body.text.isEmpty,
+    literal: _literal,
   );
 
   void _load(String method, String url, String headers, String body) {
@@ -245,14 +271,20 @@ class _ComposePageState extends State<ComposePage> {
     _readUrl();
     _readHeaders();
     final type = headerOf(_headerPairs, 'Content-Type').toLowerCase();
+    final files = !_literal || filesIn(headers, body).isEmpty;
     _bodyKind = body.isEmpty
         ? _BodyKind.none
+        : files && type.startsWith(_BodyKind.multipart.type) && multipartPairs(body) != null
+        ? _BodyKind.multipart
+        : files && !isMultipart(type) && fileOfBody(body) != null && !_literal
+        ? _BodyKind.file
         : type.startsWith(_BodyKind.form.type)
         ? _BodyKind.form
         : type.contains('json')
         ? _BodyKind.json
         : _BodyKind.text;
     _formPairs = [];
+    _group = _bodyKind._group;
     _readBody();
   }
 
@@ -283,7 +315,16 @@ class _ComposePageState extends State<ComposePage> {
 
   void _readBody() {
     _lastBody = _body.text;
-    if (_bodyKind == _BodyKind.form) _formPairs = keepOff(_formPairs, pairsOf(_lastBody));
+    switch (_bodyKind) {
+      case _BodyKind.form:
+        _formPairs = keepOff(_formPairs, pairsOf(_lastBody));
+      case _BodyKind.multipart:
+        if (multipartPairs(_lastBody) case final now?) _formPairs = keepOff(_formPairs, now);
+      case _BodyKind.file:
+        final path = fileOfBody(_lastBody) ?? '';
+        if (_file.text.trim() != path) _file.text = path;
+      case _:
+    }
   }
 
   // Listeners also hear of the cursor.
@@ -302,6 +343,17 @@ class _ComposePageState extends State<ComposePage> {
 
   void _bodyTyped() {
     if (_body.text != _lastBody) setState(_readBody);
+  }
+
+  void _fileTyped() {
+    final body = bodyOfFile(_file.text), before = fileOfBody(_body.text) ?? '';
+    if (_bodyKind != _BodyKind.file || body == _body.text) return;
+    // The type goes with the file, unless somebody chose one.
+    final type = headerOf(_headerPairs, 'Content-Type');
+    if (type.isEmpty || type == _BodyKind.file.type || type == typeOfFile(before)) {
+      _setHeaders(setHeader(_headerPairs, 'Content-Type', typeOfFile(_file.text.trim())));
+    }
+    setState(() => _body.text = _lastBody = body);
   }
 
   void _authTyped() {
@@ -331,6 +383,15 @@ class _ComposePageState extends State<ComposePage> {
     _body.text = _lastBody = encodePairs(pairs);
   });
 
+  void _setMultipart(List<Pair> pairs, [String boundary = '']) => setState(() {
+    _formPairs = pairs;
+    final first = _lastBody.split('\n').first.trim();
+    if (boundary.isEmpty && first.length > 2 && first.startsWith('--')) boundary = first.substring(2);
+    if (boundary.isEmpty) boundary = boundaryOf(headerOf(_headerPairs, 'Content-Type'));
+    if (boundary.isEmpty) boundary = newBoundary();
+    _body.text = _lastBody = multipartText(pairs, boundary);
+  });
+
   void _setAuth(AuthKind kind) {
     _auth = kind;
     _setHeaders(
@@ -345,15 +406,45 @@ class _ComposePageState extends State<ComposePage> {
 
   /// The content type goes along, unless it is one that somebody chose.
   void _setBodyKind(_BodyKind kind) {
-    final type = headerOf(_headerPairs, 'Content-Type');
-    if (type.isEmpty || type == _bodyKind.type) {
-      _setHeaders(setHeader(_headerPairs, 'Content-Type', kind.type.isEmpty ? null : kind.type));
-    }
+    if (kind == _bodyKind) return;
+    final before = _bodyKind, type = headerOf(_headerPairs, 'Content-Type'), boundary = newBoundary();
+    final chosen =
+        type.isNotEmpty &&
+        type != before.type &&
+        !isMultipart(type) &&
+        !(before == _BodyKind.file && type == typeOfFile(_file.text.trim()));
     setState(() {
       _bodyKind = kind;
-      if (kind == _BodyKind.form) _formPairs = pairsOf(_body.text);
-      if (kind == _BodyKind.none) _keepBody = false;
+      if (kind == _BodyKind.none) {
+        _keepBody = false;
+      } else if (kind._group != _group) {
+        _others[_group] = (_body.text, _formPairs);
+        final (text, pairs) = _others[kind._group] ?? ('', const <Pair>[]);
+        _formPairs = pairs;
+        _body.text = _lastBody = text;
+        // The rows come along, as far as the other kind can have them.
+        if (text.isEmpty && {before, kind}.containsAll(const [_BodyKind.form, _BodyKind.multipart])) {
+          _formPairs = [
+            for (final p in _others[_group]!.$2)
+              if (!p.file) Pair(p.name, p.value, on: p.on),
+          ];
+          if (kind == _BodyKind.form) _body.text = _lastBody = encodePairs(_formPairs);
+        }
+        _group = kind._group;
+      }
+      if (_body.text.isNotEmpty) _readBody();
     });
+    if (kind == _BodyKind.multipart) _setMultipart(_formPairs, boundary);
+    // Several parts cannot be read as anything else.
+    if (chosen && kind != _BodyKind.multipart) return;
+    _setHeaders(
+      setHeader(_headerPairs, 'Content-Type', switch (kind) {
+        _BodyKind.none => null,
+        _BodyKind.multipart => '${kind.type}; boundary=$boundary',
+        _BodyKind.file => typeOfFile(_file.text.trim()),
+        _ => kind.type,
+      }),
+    );
   }
 
   HttpSource? _findHome() =>
@@ -425,6 +516,7 @@ class _ComposePageState extends State<ComposePage> {
         for (final take in _takes)
           if (!take.blank) take.value,
       ],
+      files: !_literal || _bodyKind == _BodyKind.multipart || _bodyKind == _BodyKind.file,
     );
   }
 
@@ -462,6 +554,7 @@ class _ComposePageState extends State<ComposePage> {
     if (_badTake(t, now.takes)) return;
     setState(() => _error = '');
     try {
+      if (_bodyKind == _BodyKind.multipart && misread(_formPairs)) throw NotStorable();
       final HttpSource? source;
       final isNew = _source == null;
       if (_source case final file?) {
@@ -521,8 +614,10 @@ class _ComposePageState extends State<ComposePage> {
       setState(() {
         _queryPairs = [];
         _headerPairs = [];
+        _literal = !d.files;
+        _others.clear();
         _load(d.method, d.url, d.headerText, d.body);
-        _keepBody = false;
+        _keepBody = _bodyLost = false;
         _original = '';
         _error = '';
         _part = _bodyKind == _BodyKind.none ? _Part.query : _Part.body;
@@ -552,6 +647,7 @@ class _ComposePageState extends State<ComposePage> {
         d.request.truncated.isEmpty &&
         (_keepBody || now.body == _original && _original.isNotEmpty);
     var headers = _headers.text, body = now.body, url = now.url;
+    var pieces = const <Piece>[];
     if (!keep) {
       headers = const LineSplitter()
           .convert(headers)
@@ -559,17 +655,26 @@ class _ComposePageState extends State<ComposePage> {
           .join('\n');
     }
     try {
+      if (!keep && _bodyKind == _BodyKind.multipart && misread(_formPairs)) throw NotStorable();
       if (_home case final file?) {
-        final ready = await file.ready(Saved(url: url, headers: headers, body: body), session.prefs.environment.value);
-        (url, headers, body) = (ready.url, ready.headers, ready.body);
+        final ready = await file.ready(
+          Saved(url: url, headers: headers, body: body, files: now.files),
+          session.prefs.environment.value,
+        );
+        (url, headers, body, pieces) = (ready.url, ready.headers, ready.body, ready.pieces);
       } else {
         headers = encodeBasic(headers);
+        if (!keep) {
+          final out = bodyToSend(headers, body, files: now.files);
+          (headers, body, pieces) = (out.headers, textOf(out.pieces), piecesWithFiles(out.pieces));
+        }
       }
       final id = await session.connected.replay(
         method: now.method,
         url: url,
         headers: headers,
         body: keep ? '' : body,
+        pieces: keep ? const [] : pieces,
         bodyFrom: keep ? d.id : 0,
         http1: _http1,
       );
@@ -729,29 +834,36 @@ class _ComposePageState extends State<ComposePage> {
     required ValueChanged<List<Pair>> onChanged,
     required TextEditingController text,
     String hint = '',
+    bool files = false,
+    bool asText = false,
   }) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Expanded(
-        child: _asText
+        child: _asText || asText
             ? Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
                 child: Field(controller: text, hint: hint, mono: true, fill: true),
               )
-            : PairTable(key: ObjectKey(text), pairs: pairs, onChanged: onChanged),
+            : PairTable(key: ValueKey((text, files)), pairs: pairs, onChanged: onChanged, files: files),
       ),
       Align(
         alignment: Alignment.centerRight,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
           child: TextButton(
-            onPressed: () => setState(() => _asText = !_asText),
-            child: Text(_asText ? t.asTable : t.asText),
+            onPressed: asText ? null : () => setState(() => _asText = !_asText),
+            child: Text(_asText || asText ? t.asTable : t.asText),
           ),
         ),
       ),
     ],
   );
+
+  Future<void> _chooseFile() async {
+    final path = await pickFile();
+    if (path != null && mounted) _file.text = path;
+  }
 
   Widget _bodyView(AppLocalizations t, Palette p) {
     final cut = widget.draft.from?.request.truncated.isNotEmpty ?? false;
@@ -787,7 +899,9 @@ class _ComposePageState extends State<ComposePage> {
                     (_BodyKind.none, t.noBodyToSend),
                     (_BodyKind.json, t.json),
                     (_BodyKind.form, t.form),
+                    (_BodyKind.multipart, t.formWithFiles),
                     (_BodyKind.text, t.text),
+                    (_BodyKind.file, t.oneFile),
                   ],
                   selected: _bodyKind,
                   onSelect: _setBodyKind,
@@ -814,6 +928,31 @@ class _ComposePageState extends State<ComposePage> {
                     )
                   : const SizedBox(),
             _BodyKind.form => _pairsView(t, pairs: _formPairs, onChanged: _setForm, text: _body),
+            _BodyKind.multipart => _pairsView(
+              t,
+              pairs: _formPairs,
+              onChanged: _setMultipart,
+              text: _body,
+              files: true,
+              asText: multipartPairs(_body.text) == null,
+            ),
+            _BodyKind.file => Align(
+              alignment: Alignment.topCenter,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Field(controller: _file, hint: t.filePath, mono: true),
+                    ),
+                    if (hasFileDialogs) ...[
+                      const SizedBox(width: 6),
+                      TextButton(onPressed: () => unawaited(_chooseFile()), child: Text(t.choose)),
+                    ],
+                  ],
+                ),
+              ),
+            ),
             _ => Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
               child: Field(controller: _body, mono: true, fill: true),

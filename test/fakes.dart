@@ -9,6 +9,7 @@ import 'package:tapira/engine/client.dart';
 import 'package:tapira/engine/launcher.dart';
 import 'package:tapira/engine/models.dart';
 import 'package:tapira/engine/session.dart';
+import 'package:tapira/engine/upload.dart';
 import 'package:tapira/l10n/app_localizations.dart';
 import 'package:tapira/ui/home.dart';
 import 'package:tapira/ui/palette.dart';
@@ -187,12 +188,20 @@ class FakeClient extends EngineClient {
     required String url,
     required String headers,
     String body = '',
+    List<Piece> pieces = const [],
     int bodyFrom = 0,
     bool http1 = false,
   }) async {
     if (gone) throw const SocketException('gone');
     if (url.contains('refused')) throw EngineError(400, 'refused');
-    sent.add({'method': method, 'url': url, 'headers': headers, 'body': body, 'from': bodyFrom});
+    sent.add({
+      'method': method,
+      'url': url,
+      'headers': headers,
+      'body': body,
+      'from': bodyFrom,
+      if (pieces.isNotEmpty) 'pieces': pieces,
+    });
     if (url.startsWith('ws')) return socket = socketId;
     return 1;
   }

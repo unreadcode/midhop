@@ -105,6 +105,7 @@ class _KeepState extends State<_Keep> {
           body: r.body,
           http1: r.http1,
           takes: r.takes,
+          files: r.files,
         ),
       );
       final now = await HttpSource.load(_path);

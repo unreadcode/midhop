@@ -1,15 +1,20 @@
 import 'dart:convert';
 
 import 'models.dart';
+import 'request_parts.dart';
+import 'upload.dart';
 
 /// A request to be sent, before it is a record.
 class Draft {
-  Draft({this.method = 'GET', this.url = '', this.headers = const [], this.body = ''});
+  Draft({this.method = 'GET', this.url = '', this.headers = const [], this.body = '', this.files = false});
 
   final String method;
   final String url;
   final List<(String, String)> headers;
   final String body;
+
+  /// Whether lines of the body stand for files.
+  final bool files;
 
   String get headerText => [for (final (name, value) in headers) '$name: $value'].join('\n');
 }
@@ -132,6 +137,7 @@ const _short = {
   'b': '--cookie',
   'u': '--user',
   'r': '--range',
+  'F': '--form',
   'G': '--get',
   'I': '--head',
   'o': '--output',
@@ -151,6 +157,8 @@ const _withValue = {
   '--data-raw',
   '--data-urlencode',
   '--json',
+  '--form',
+  '--form-string',
   '--user-agent',
   '--referer',
   '--cookie',
@@ -231,7 +239,8 @@ Draft parseCurl(String command) {
   if (words.isEmpty || !RegExp(r'(^|/)curl(\.exe)?$').hasMatch(words.first)) throw CurlError('curl');
   var method = '', url = '';
   var get = false, json = false;
-  final headers = <(String, String)>[], data = <String>[];
+  final headers = <(String, String)>[], data = <String>[], form = <Pair>[];
+  var file = '';
   bool has(String name) => headers.any((h) => h.$1.toLowerCase() == name);
   void address(String s) {
     if (url.isNotEmpty) throw CurlError(s); // one request at a time
@@ -254,8 +263,30 @@ Draft parseCurl(String command) {
         } else if (h.endsWith(';')) {
           headers.add((h.substring(0, h.length - 1), ''));
         }
-      case '--data' || '--data-ascii' || '--data-binary':
+      case '--data-binary':
+        final v = value();
+        if (v.startsWith('@') && isAbsolutePath(v.substring(1)) && data.isEmpty && file.isEmpty) {
+          file = v.substring(1);
+        } else {
+          data.add(content(v));
+        }
+      case '--data' || '--data-ascii':
         data.add(content(value()));
+      case '--form' || '--form-string':
+        final v = value(), at = v.indexOf('=');
+        if (at < 1) throw CurlError('$option $v');
+        final name = v.substring(0, at);
+        final to = v.substring(at + 1);
+        if (option == '--form' && to.startsWith(RegExp('[@<]'))) {
+          // Its type is told from its name. Where the command would have run
+          // is not known.
+          final path = to.substring(1).replaceFirst(RegExp(r';type=[^;]*$'), '');
+          if (to.startsWith('<') || !isAbsolutePath(path) || path.contains(';')) throw CurlError('$option $v');
+          form.add(Pair(name, path, file: true));
+        } else {
+          if (option == '--form' && to.contains(';type=')) throw CurlError('$option $v');
+          form.add(Pair(name, to));
+        }
       case '--data-raw':
         data.add(value());
       case '--data-urlencode':
@@ -319,6 +350,33 @@ Draft parseCurl(String command) {
   }
   if (url.isEmpty) throw CurlError('URL');
   if (!url.contains('://')) url = 'http://$url'; // as curl does
+  if (file.isNotEmpty && data.isNotEmpty || form.isNotEmpty && (file.isNotEmpty || data.isNotEmpty) || misread(form)) {
+    throw CurlError(form.isEmpty ? '@$file' : '-F');
+  }
+  if (form.isNotEmpty) {
+    final boundary = newBoundary();
+    headers
+      ..removeWhere((h) => h.$1.toLowerCase() == 'content-type')
+      ..add(('Content-Type', 'multipart/form-data; boundary=$boundary'));
+    return Draft(
+      method: method.isEmpty ? 'POST' : method,
+      url: url,
+      headers: headers,
+      body: multipartText(form, boundary),
+      files: true,
+    );
+  }
+  if (file.isNotEmpty) {
+    if (get) throw CurlError('@$file');
+    if (!has('content-type')) headers.add(('Content-Type', 'application/x-www-form-urlencoded')); // as curl does
+    return Draft(
+      method: method.isEmpty ? 'POST' : method,
+      url: url,
+      headers: headers,
+      body: bodyOfFile(file),
+      files: true,
+    );
+  }
   var body = data.join(json ? '' : '&');
   if (get && body.isNotEmpty) {
     url += (url.contains('?') ? '&' : '?') + body;

@@ -7,26 +7,35 @@ import 'models.dart';
 /// A name with a value in the address, the headers or a form. It is only sent
 /// while it is [on].
 class Pair {
-  const Pair(this.name, this.value, {this.on = true}) : _raw = null;
-  const Pair._(this.name, this.value, this._raw) : on = true;
-  const Pair._as(this.name, this.value, this._raw, {required this.on});
+  const Pair(this.name, this.value, {this.on = true, this.file = false}) : raw = null;
+  const Pair._(this.name, this.value, this.raw) : on = true, file = false;
+  const Pair._as(this.name, this.value, this.raw, {required this.on, required this.file});
+
+  /// A part of a multipart form, with its own headers.
+  const Pair.part(this.name, this.value, this.raw, {required this.file}) : on = true;
 
   final String name, value;
   final bool on;
 
-  /// How it was written, so that what nobody changed stays as it is.
-  final String? _raw;
+  /// Whether the value is the path of a file to send.
+  final bool file;
 
-  Pair change({String? name, String? value, bool? on}) => Pair._as(
+  /// How it was written, so that what nobody changed stays as it is.
+  final String? raw;
+
+  Pair change({String? name, String? value, bool? on, bool? file}) => Pair._as(
     name ?? this.name,
     value ?? this.value,
-    name != null && name != this.name || value != null && value != this.value ? null : _raw,
+    name != null && name != this.name || value != null && value != this.value || file != null && file != this.file
+        ? null
+        : raw,
     on: on ?? this.on,
+    file: file ?? this.file,
   );
 
-  bool get blank => name.isEmpty && value.isEmpty;
+  bool get blank => name.isEmpty && value.isEmpty && !file;
 
-  String get encoded => _raw ?? '${_encode(name)}=${_encode(value)}';
+  String get encoded => raw ?? '${_encode(name)}=${_encode(value)}';
 
   static final _variable = RegExp(r'\{\{[^{}]*\}\}');
 

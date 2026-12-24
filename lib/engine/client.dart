@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'models.dart';
+import 'upload.dart';
 
 /// The engine refused a request.
 class EngineError implements Exception {
@@ -157,6 +158,7 @@ class EngineClient {
     required String url,
     required String headers,
     String body = '',
+    List<Piece> pieces = const [],
     int bodyFrom = 0,
     bool http1 = false,
   }) async =>
@@ -166,6 +168,10 @@ class EngineClient {
             'header': headers,
             'body': body,
             'body_from': bodyFrom,
+            if (pieces.isNotEmpty)
+              'parts': [
+                for (final p in pieces) {'text': p.text, 'file': p.file},
+              ],
             'http1': http1,
           }))['id']
           as int;

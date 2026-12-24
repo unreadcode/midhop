@@ -20,6 +20,7 @@ class Written {
     this.form = const [],
     this.captured = false,
     this.bodyKept = false,
+    this.literal = false,
   });
 
   /// As it is in the fields, which may not be a request yet.
@@ -37,6 +38,10 @@ class Written {
   /// cannot be shown as text and is not in here.
   final bool captured, bodyKept;
 
+  /// Whether the body came from elsewhere, so that no line in it may stand for
+  /// a file.
+  final bool literal;
+
   bool same(Written o) =>
       name == o.name &&
       method == o.method &&
@@ -47,6 +52,7 @@ class Written {
       http1 == o.http1 &&
       captured == o.captured &&
       bodyKept == o.bodyKept &&
+      literal == o.literal &&
       listEquals(takes, o.takes) &&
       _rows(query) == _rows(o.query) &&
       _rows(fields) == _rows(o.fields) &&
@@ -55,11 +61,12 @@ class Written {
   static String _rows(List<Pair> pairs) => _pairs(pairs).toString();
 
   static List<Object> _pairs(List<Pair> pairs) => [
-    for (final p in pairs) [p.name, p.value, p.on],
+    for (final p in pairs) [p.name, p.value, p.on, if (p.file) true],
   ];
 
   static List<Pair> _readPairs(Object? j) => [
-    for (final p in j as List? ?? const []) Pair((p as List)[0] as String, p[1] as String, on: p[2] as bool),
+    for (final p in j as List? ?? const [])
+      Pair((p as List)[0] as String, p[1] as String, on: p[2] as bool, file: p.length > 3),
   ];
 
   static List<List<String>> _takes(List<Take> takes) => [
@@ -84,6 +91,7 @@ class Written {
     'form': _pairs(form),
     'captured': captured,
     'body_kept': bodyKept,
+    'literal': literal,
   };
 
   factory Written.fromJson(Map<String, dynamic> j) => Written(
@@ -100,6 +108,7 @@ class Written {
     form: _readPairs(j['form']),
     captured: j['captured'] as bool? ?? false,
     bodyKept: j['body_kept'] as bool? ?? false,
+    literal: j['literal'] as bool? ?? false,
   );
 }
 
@@ -121,4 +130,5 @@ Saved savedFromJson(Map<String, dynamic> j) => Saved(
   body: j['body'] as String,
   http1: j['http1'] as bool,
   takes: Written._readTakes(j['takes']),
+  files: true,
 );

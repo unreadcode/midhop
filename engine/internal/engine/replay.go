@@ -10,6 +10,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -24,8 +26,88 @@ type Replay struct {
 	URL      string `json:"url"`
 	Header   string `json:"header"` // one field per line
 	Body     string `json:"body"`
+	Parts    []Part `json:"parts"`     // the body in pieces instead
 	BodyFrom int64  `json:"body_from"` // use this record's request body, byte for byte
 	HTTP1    bool   `json:"http1"`     // do not offer HTTP/2
+}
+
+// Part is a piece of a body: text, or what is in a file.
+type Part struct {
+	Text string `json:"text"`
+	File string `json:"file"`
+}
+
+// partsReader reads one part after the other. A file is only open while it is
+// read, and never in memory as a whole.
+type partsReader struct {
+	parts []Part
+	now   io.ReadCloser
+}
+
+func openParts(parts []Part) (*partsReader, int64, error) {
+	var size int64
+	for _, p := range parts {
+		if p.File == "" {
+			size += int64(len(p.Text))
+			continue
+		}
+		if !filepath.IsAbs(p.File) {
+			return nil, 0, fmt.Errorf("%s: the path must be absolute", p.File)
+		}
+		info, err := os.Stat(p.File)
+		if err != nil {
+			return nil, 0, err
+		}
+		if !info.Mode().IsRegular() {
+			return nil, 0, fmt.Errorf("%s is not a file", p.File)
+		}
+		f, err := os.Open(p.File) // tells now if it may not be read
+		if err != nil {
+			return nil, 0, err
+		}
+		f.Close()
+		size += info.Size()
+	}
+	return &partsReader{parts: parts}, size, nil
+}
+
+func (r *partsReader) Read(b []byte) (int, error) {
+	for {
+		if r.now == nil {
+			if len(r.parts) == 0 {
+				return 0, io.EOF
+			}
+			p := r.parts[0]
+			r.parts = r.parts[1:]
+			if p.File == "" {
+				r.now = io.NopCloser(strings.NewReader(p.Text))
+			} else {
+				f, err := os.Open(p.File)
+				if err != nil {
+					return 0, err
+				}
+				r.now = f
+			}
+		}
+		n, err := r.now.Read(b)
+		if err == io.EOF {
+			r.now.Close()
+			r.now, err = nil, nil
+			if n == 0 {
+				continue
+			}
+		}
+		return n, err
+	}
+}
+
+func (r *partsReader) Close() error {
+	r.parts = nil
+	if r.now != nil {
+		r.now.Close()
+		r.now = nil
+	}
+	return nil
 }
 
 // skipped fields are set anew for every message.
@@ -45,10 +127,15 @@ func (r Replay) request(ctx context.Context, s *capture.Store) (*http.Request, e
 	}
 	socket := web != u.Scheme
 	if u.Scheme = web; socket { // which has no other method, and no body
-		r.Method, r.Body, r.BodyFrom = http.MethodGet, "", 0
+		r.Method, r.Body, r.Parts, r.BodyFrom = http.MethodGet, "", nil, 0
 	}
 	var body io.Reader = strings.NewReader(r.Body)
 	size, plain := int64(len(r.Body)), false
+	if len(r.Parts) > 0 {
+		if body, size, err = openParts(r.Parts); err != nil {
+			return nil, err
+		}
+	}
 	if r.BodyFrom > 0 {
 		rec, done, err := s.Get(r.BodyFrom)
 		if err != nil {
