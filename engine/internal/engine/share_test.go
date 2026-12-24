@@ -69,8 +69,13 @@ func TestShare(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = c.SetDeadline(time.Now().Add(300 * time.Millisecond))
 		return c
+	}
+	// Windows takes seconds to find a port closed, so the time starts here.
+	read := func(c net.Conn) error {
+		_ = c.SetDeadline(time.Now().Add(300 * time.Millisecond))
+		_, err := c.Read(make([]byte, 1))
+		return err
 	}
 	open := dialed(want)
 	defer open.Close()
@@ -83,10 +88,10 @@ func TestShare(t *testing.T) {
 	if ping(want) == nil || e.Shared() != "" {
 		t.Error("still shared")
 	}
-	if _, err := open.Read(make([]byte, 1)); isTimeout(err) {
+	if err := read(open); isTimeout(err) {
 		t.Error("a connection of another device stays open")
 	}
-	if _, err := local.Read(make([]byte, 1)); !isTimeout(err) {
+	if err := read(local); !isTimeout(err) {
 		t.Errorf("a local connection was dropped: %v", err)
 	}
 	if err := e.Share(ip); err != nil {

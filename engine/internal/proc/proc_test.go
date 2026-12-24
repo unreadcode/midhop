@@ -4,6 +4,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -49,7 +50,7 @@ func TestFindsThisProcess(t *testing.T) {
 				t.Error("no answer")
 				return
 			}
-			if a := o.App(); a == nil || a.PID != os.Getpid() || a.Name != "proc.test" {
+			if a := o.App(); a == nil || a.PID != os.Getpid() || strings.TrimSuffix(a.Name, ".exe") != "proc.test" {
 				t.Errorf("got %+v, want process %d", a, os.Getpid())
 			}
 		})

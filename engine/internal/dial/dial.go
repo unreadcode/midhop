@@ -120,7 +120,7 @@ func (d *Dialer) dial(ctx context.Context, addr string, t *Times) (net.Conn, err
 		return nil, fmt.Errorf("upstream proxy %s is unreachable: %w", up.Host, err)
 	}
 	greeted := time.Now()
-	defer func() { t.Tunnel = time.Since(greeted) }()
+	defer func() { t.Tunnel = max(time.Since(greeted), shortest) }()
 	stop := context.AfterFunc(ctx, func() { _ = c.SetDeadline(time.Unix(1, 0)) })
 	var out net.Conn
 	if up.Scheme == "http" {

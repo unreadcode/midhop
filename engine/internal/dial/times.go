@@ -10,6 +10,10 @@ import (
 	"time"
 )
 
+// shortest is what a step takes at least. The clock of Windows may not move
+// during a short one, which would then look as if it had not been needed.
+const shortest = time.Microsecond
+
 // Times tells how long the steps to a new connection took. A step that was
 // not needed has none.
 type Times struct {
@@ -36,10 +40,10 @@ func (t *Times) connect(ctx context.Context, nd *net.Dialer, addr string, direct
 		if end == 0 {
 			end = int64(all) // it never came to an end
 		}
-		t.DNS = time.Duration(max(end-a, 0))
+		t.DNS = max(time.Duration(end-a), shortest)
 	}
 	if unknown := (*net.DNSError)(nil); !errors.As(err, &unknown) {
-		t.Connect = all - t.DNS
+		t.Connect = max(all-t.DNS, shortest)
 	}
 	return c, err
 }
@@ -61,7 +65,7 @@ type Conn struct {
 }
 
 // Secured adds what the TLS handshake took. It must come before Take.
-func (c *Conn) Secured(d time.Duration) { c.times.TLS = d }
+func (c *Conn) Secured(d time.Duration) { c.times.TLS = max(d, shortest) }
 
 // Times returns the steps.
 func (c *Conn) Times() Times { return c.times }

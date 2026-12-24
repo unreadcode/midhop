@@ -51,7 +51,9 @@ func TestKeep(t *testing.T) {
 			if err != nil || !done || r.ID != id {
 				t.Fatal(id, r.ID, done, err)
 			}
-			b, err := io.ReadAll(r.Resp.Open(dir))
+			f := r.Resp.Open(dir)
+			b, err := io.ReadAll(f)
+			f.Close()
 			name := strings.TrimPrefix(r.URL, "http://a.test/")
 			if err != nil || string(b) != "body of "+name {
 				t.Errorf("%s: %q %v", name, b, err)

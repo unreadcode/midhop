@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -259,7 +260,8 @@ func TestRulesAPI(t *testing.T) {
 	if b, _ := get(t, srv+"/rules"); strings.TrimSpace(b) != `{"rules":[]}` {
 		t.Error(b)
 	}
-	if c := put(`{"rules":[{"name":"a","on":true,"kind":"map_local","url":"*","file":"/x"}]}`); c != 200 || len(e.Rules.All()) != 1 {
+	file, _ := json.Marshal(filepath.Join(t.TempDir(), "x"))
+	if c := put(`{"rules":[{"name":"a","on":true,"kind":"map_local","url":"*","file":` + string(file) + `}]}`); c != 200 || len(e.Rules.All()) != 1 {
 		t.Error(c)
 	}
 	if c := put(`{"rules":[{"kind":"map_local","url":""}]}`); c != 400 || len(e.Rules.All()) != 1 {

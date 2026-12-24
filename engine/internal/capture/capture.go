@@ -181,7 +181,8 @@ func (s *Store) reload(idx *os.File) error {
 		return err
 	}
 	// A crash can leave a partial last line, which the next one would join.
-	if err := idx.Truncate(s.idxOff); err != nil {
+	// Windows cuts no file by a handle that can only append.
+	if err := os.Truncate(idx.Name(), s.idxOff); err != nil {
 		return err
 	}
 	s.loadMarks()

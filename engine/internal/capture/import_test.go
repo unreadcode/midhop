@@ -32,7 +32,9 @@ func TestImportWaitsForTheDisk(t *testing.T) {
 	if r.Req.Stored != int64(len(body)) || r.Req.Truncated != "" || r.Resp.Stored != lim.Body || r.Resp.Size != int64(2*len(body)) || r.Resp.Truncated != "limit" {
 		t.Errorf("%+v %+v", r.Req, r.Resp)
 	}
-	if b, err := io.ReadAll(r.Req.Open(s.Dir)); err != nil || !bytes.Equal(b, body) {
+	f := r.Req.Open(s.Dir)
+	defer f.Close()
+	if b, err := io.ReadAll(f); err != nil || !bytes.Equal(b, body) {
 		t.Error(err, len(b))
 	}
 	if _, err := s.Import(context.Background(), Record{}, body, nil); err != errShut {

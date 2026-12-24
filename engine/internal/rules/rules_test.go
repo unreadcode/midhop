@@ -1,9 +1,16 @@
 package rules
 
 import (
+	"path/filepath"
 	"slices"
 	"testing"
 )
+
+// full makes a path that also has a drive on Windows.
+func full(name string) string {
+	p, _ := filepath.Abs("/" + name)
+	return p
+}
 
 func TestMatch(t *testing.T) {
 	const url = "https://api.test/v1/users?page=2"
@@ -44,17 +51,17 @@ func TestMatch(t *testing.T) {
 func TestOrderAndMethod(t *testing.T) {
 	s := new(Set)
 	err := s.Replace([]Rule{
-		{Name: "off", Kind: MapLocal, URL: "*", File: "/a"},
-		{Name: "post", On: true, Kind: MapLocal, URL: "*", Method: "POST", File: "/b"},
-		{Name: "first", On: true, Kind: MapLocal, URL: "*", File: "/c"},
-		{Name: "second", On: true, Kind: MapLocal, URL: "*", File: "/d"},
+		{Name: "off", Kind: MapLocal, URL: "*", File: full("a")},
+		{Name: "post", On: true, Kind: MapLocal, URL: "*", Method: "POST", File: full("b")},
+		{Name: "first", On: true, Kind: MapLocal, URL: "*", File: full("c")},
+		{Name: "second", On: true, Kind: MapLocal, URL: "*", File: full("d")},
 		{Name: "head", On: true, Kind: Header, URL: "*", Op: "set", Field: "X-A", Value: "1", Response: true},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	h := s.Match("GET", "http://a.test/")
-	if h.Local == nil || h.Local.File != "/c" || !slices.Equal(h.RuleNames, []string{"first", "head"}) || len(h.Resp) != 1 {
+	if h.Local == nil || h.Local.File != full("c") || !slices.Equal(h.RuleNames, []string{"first", "head"}) || len(h.Resp) != 1 {
 		t.Errorf("%+v", h)
 	}
 }
@@ -68,7 +75,7 @@ func TestRefuses(t *testing.T) {
 		{Kind: Header, URL: "*", Op: "set", Field: "X Y", Value: "a"},
 		{Kind: Header, URL: "", Op: "set", Field: "X", Value: "a"},
 		{Kind: MapLocal, URL: "*", File: "relative"},
-		{Kind: MapLocal, URL: "*", File: "/a", Status: 304},
+		{Kind: MapLocal, URL: "*", File: full("a"), Status: 304},
 		{Kind: "other", URL: "*"},
 		{Kind: MapRemote, URL: "*"},
 		{Kind: MapRemote, URL: "*", To: "ftp://a.test"},
@@ -94,7 +101,7 @@ func TestKept(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Replace([]Rule{{Name: "a", On: true, Kind: MapLocal, URL: "*", File: "/a"}}); err != nil {
+	if err := s.Replace([]Rule{{Name: "a", On: true, Kind: MapLocal, URL: "*", File: full("a")}}); err != nil {
 		t.Fatal(err)
 	}
 	if s, err = Load(dir); err != nil || len(s.All()) != 1 || s.All()[0].Name != "a" {
@@ -112,7 +119,7 @@ func TestMatchOddAddresses(t *testing.T) {
 		{"api.test/login?next=https://x.test/", "https://api.test/login?next=https://x.test/"},
 	} {
 		s := new(Set)
-		if err := s.Replace([]Rule{{On: true, Kind: MapLocal, File: "/x", URL: c[0]}}); err != nil {
+		if err := s.Replace([]Rule{{On: true, Kind: MapLocal, File: full("x"), URL: c[0]}}); err != nil {
 			t.Fatal(err)
 		}
 		if s.Match("GET", c[1]).Local == nil || !s.MayAnswer("api.test") {
@@ -148,8 +155,8 @@ func TestOneRuleDecides(t *testing.T) {
 	var s Set
 	err := s.Replace([]Rule{
 		{On: true, Kind: Slow, URL: "*", Delay: 1}, {On: true, Kind: Slow, URL: "*", Delay: 2},
-		{Kind: MapLocal, URL: "*", File: "/off"},
-		{On: true, Kind: Block, URL: "*/b"}, {On: true, Kind: MapRemote, URL: "*", To: "c.test"}, {On: true, Kind: MapLocal, URL: "*", File: "/f"},
+		{Kind: MapLocal, URL: "*", File: full("off")},
+		{On: true, Kind: Block, URL: "*/b"}, {On: true, Kind: MapRemote, URL: "*", To: "c.test"}, {On: true, Kind: MapLocal, URL: "*", File: full("f")},
 		{On: true, Kind: NoCache, URL: "*"},
 	})
 	if err != nil {
