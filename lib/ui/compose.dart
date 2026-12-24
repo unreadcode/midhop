@@ -6,6 +6,7 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../engine/check.dart';
 import '../engine/client.dart';
 import '../engine/curl.dart';
 import '../engine/environments.dart';
@@ -18,6 +19,7 @@ import '../engine/take.dart';
 import '../engine/upload.dart';
 import '../engine/written.dart';
 import '../l10n/app_localizations.dart';
+import 'checks.dart';
 import 'choice.dart';
 import 'commands.dart';
 import 'detail.dart';
@@ -82,7 +84,7 @@ String? editableBody(BodyInfo info, BodyData? data) {
   }
 }
 
-enum _Part { query, auth, headers, body, takes }
+enum _Part { query, auth, headers, body, takes, checks }
 
 enum _BodyKind {
   none(''),
@@ -168,6 +170,9 @@ class _ComposePageState extends State<ComposePage> {
   ];
   final _removed = <TakeFields>[]; // still shown until the next frame
 
+  /// What the answer has to be like.
+  late final _checks = CheckRows(widget.draft.written?.checks ?? widget.draft.saved?.checks ?? const [], _typed);
+
   bool get _socket => isSocketUrl(_url.text);
   bool get _connected => _answer?.id == _sent && (_answer?.writable ?? false);
 
@@ -216,6 +221,7 @@ class _ComposePageState extends State<ComposePage> {
     for (final take in [..._takes, ..._removed]) {
       take.dispose();
     }
+    _checks.dispose();
     if (_connected) unawaited(_disconnect(_sent!));
     super.dispose();
   }
@@ -255,6 +261,7 @@ class _ComposePageState extends State<ComposePage> {
     kind: _bodyKind.name,
     http1: _http1,
     takes: _now.takes,
+    checks: _now.checks,
     query: _withOff(_queryPairs),
     fields: _withOff(_headerPairs),
     form: _withOff(_formPairs),
@@ -516,6 +523,7 @@ class _ComposePageState extends State<ComposePage> {
         for (final take in _takes)
           if (!take.blank) take.value,
       ],
+      checks: _checks.values,
       files: !_literal || _bodyKind == _BodyKind.multipart || _bodyKind == _BodyKind.file,
     );
   }
@@ -525,6 +533,14 @@ class _ComposePageState extends State<ComposePage> {
     final bad = takes.where((take) => !take.valid).firstOrNull;
     if (bad == null) return false;
     setState(() => _error = Environments.isVariable(bad.name) ? t.badTake(bad.path) : t.badVariable(bad.name));
+    return true;
+  }
+
+  /// The same for the checks.
+  bool _badCheck(AppLocalizations t, List<Check> checks) {
+    final bad = checks.where((c) => !c.valid).firstOrNull;
+    if (bad == null) return false;
+    setState(() => _error = badCheckText(t, bad));
     return true;
   }
 
@@ -551,7 +567,7 @@ class _ComposePageState extends State<ComposePage> {
     final now = _now;
     if (_source != null && _saved!.same(now)) return;
     if (_keepBody) return setState(() => _error = t.notText);
-    if (_badTake(t, now.takes)) return;
+    if (_badTake(t, now.takes) || _badCheck(t, now.checks)) return;
     setState(() => _error = '');
     try {
       if (_bodyKind == _BodyKind.multipart && misread(_formPairs)) throw NotStorable();
@@ -634,7 +650,7 @@ class _ComposePageState extends State<ComposePage> {
     await _catchUp();
     if (!mounted) return;
     final now = _now;
-    if (_source != null && _badTake(t, now.takes)) {
+    if (_source != null && (_badTake(t, now.takes) || _badCheck(t, now.checks))) {
       _sending = false;
       return;
     }
@@ -686,6 +702,7 @@ class _ComposePageState extends State<ComposePage> {
       setState(() {
         _sent = id;
         _answer = null;
+        _checks.sent(id, _source == null || isSocketUrl(url) ? const [] : now.checks);
       });
     } on EngineError catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -1014,11 +1031,16 @@ class _ComposePageState extends State<ComposePage> {
       (_Part.headers, t.headers),
       if (!_socket) (_Part.body, t.body),
       if (!_socket && _source != null) (_Part.takes, t.takes),
+      if (!_socket && _source != null) (_Part.checks, '${t.checks}${_checks.outcome}'),
     ];
     final part = parts.any((o) => o.$1 == _part) ? _part : _Part.query;
     int count(List<Pair> pairs) => pairs.where((e) => e.on && !e.blank).length;
-    final counts = {_Part.query: count(_queryPairs), _Part.headers: count(_headerPairs), _Part.takes: _takes.length}
-      ..removeWhere((_, n) => n == 0);
+    final counts = {
+      _Part.query: count(_queryPairs),
+      _Part.headers: count(_headerPairs),
+      _Part.takes: _takes.length,
+      _Part.checks: _checks.outcome.isEmpty ? _checks.rows.length : 0,
+    }..removeWhere((_, n) => n == 0);
     void run(Future<void> f) => unawaited(f);
     // The tab lies above, and may only change between two frames.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1082,6 +1104,7 @@ class _ComposePageState extends State<ComposePage> {
             ),
             _Part.body => _bodyView(t, p),
             _Part.takes => _takesView(t, p),
+            _Part.checks => ChecksView(rows: _checks),
           },
         ),
       ],
@@ -1165,7 +1188,9 @@ class _ComposePageState extends State<ComposePage> {
                                   session: widget.session,
                                   id: sent,
                                   onAnswer: (d) {
-                                    if (mounted && d.id == _sent) setState(() => _answer = d);
+                                    if (!mounted || d.id != _sent) return;
+                                    setState(() => _answer = d);
+                                    if (widget.session.client case final client?) run(_checks.compare(client, d));
                                   },
                                 ),
                               ),

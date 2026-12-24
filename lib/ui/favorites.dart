@@ -107,6 +107,7 @@ class _KeepState extends State<_Keep> {
           body: r.body,
           http1: r.http1,
           takes: r.takes,
+          checks: r.checks,
           files: r.files,
         ),
       );

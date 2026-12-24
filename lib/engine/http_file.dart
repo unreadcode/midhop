@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart' show ValueNotifier, listEquals;
 
+import 'check.dart';
 import 'environments.dart';
 import 'request_parts.dart';
 import 'take.dart';
@@ -19,6 +20,7 @@ class Saved {
     this.body = '',
     this.http1 = false,
     this.takes = const [],
+    this.checks = const [],
     this.files = false,
   });
 
@@ -34,6 +36,9 @@ class Saved {
   /// What becomes a variable when the answer is there.
   final List<Take> takes;
 
+  /// What the answer has to be like.
+  final List<Check> checks;
+
   /// Whether a line such as "< ./photo.png" stands for that file. In what was
   /// captured it is only text.
   final bool files;
@@ -47,6 +52,7 @@ class Saved {
     body: body,
     http1: http1,
     takes: takes,
+    checks: checks,
     files: files,
   );
 
@@ -58,6 +64,19 @@ class Saved {
     body: body,
     http1: http1,
     takes: takes,
+    checks: checks,
+    files: files,
+  );
+
+  Saved checking(List<Check> checks) => Saved(
+    name: name,
+    method: method,
+    url: url,
+    headers: headers,
+    body: body,
+    http1: http1,
+    takes: takes,
+    checks: checks,
     files: files,
   );
 
@@ -68,7 +87,8 @@ class Saved {
       headers == o.headers &&
       body == o.body &&
       http1 == o.http1 &&
-      listEquals(takes, o.takes);
+      listEquals(takes, o.takes) &&
+      listEquals(checks, o.checks);
 }
 
 /// A request with its variables filled in.
@@ -197,6 +217,10 @@ class HttpFile {
           for (final block in _handler.allMatches(_lines.sublist(end, to).join('\n')))
             for (final (take, _, _) in takesIn(block[1]!)) take,
         ],
+        checks: [
+          for (final block in _handler.allMatches(_lines.sublist(end, to).join('\n')))
+            for (final (check, _, _) in checksIn(block[1]!)) check,
+        ],
         files: true,
       ),
     );
@@ -206,34 +230,102 @@ class HttpFile {
   /// A script for the answer.
   static final _handler = RegExp(r'^> \{%(.*?)%\}', multiLine: true, dotAll: true);
 
-  static List<String> _script(List<Take> takes) => [
-    if (takes.isNotEmpty) ...['', '> {%', for (final t in takes) '    ${t.script}', '%}'],
+  static List<String> _script(List<Take> takes, List<Check> checks) => [
+    if (takes.isNotEmpty || checks.isNotEmpty) ...[
+      '',
+      '> {%',
+      for (final t in takes) '    ${t.script}',
+      for (final c in checks) '    ${c.script}',
+      '%}',
+    ],
   ];
 
   /// What follows a request, with other values to take from the answer. The
   /// rest of a script stays.
   static List<String> _retake(List<String> after, List<Take> takes) {
-    var text = after.join('\n'), first = true;
-    text = text.replaceAllMapped(_handler, (m) {
-      var script = m[1]!;
+    if (!_handler.hasMatch(after.join('\n'))) return [..._script(takes, const []), ...after];
+    return _rescript(after, (i, script) {
       for (final (_, from, to) in takesIn(script).reversed) {
-        // With its line, if there is nothing else in it.
-        final start = script.substring(0, from).trimRight().length;
-        final own = script.substring(start, from).contains('\n');
-        script = script.replaceRange(own ? start : from, to, '');
+        script = _cut(script, from, to);
       }
-      if (first) {
-        first = false;
-        script = [script.trimRight(), for (final t in takes) '    ${t.script}'].join('\n');
-        if (takes.isNotEmpty) script += '\n';
+      return i == 0 ? _append(script, [for (final t in takes) t.script]) : script;
+    });
+  }
+
+  /// The same with other checks. Those that stay keep their wording and place.
+  static List<String> _recheck(List<String> after, List<Check> checks) {
+    final blocks = [for (final m in _handler.allMatches(after.join('\n'))) checksIn(m[1]!)];
+    if (blocks.isEmpty) return [..._script(const [], checks), ...after];
+    // New ones go to the end of the script with the last one.
+    final last = max(0, blocks.lastIndexWhere((b) => b.isNotEmpty));
+    final edits = [for (final _ in blocks) <(int, int, String)>[]];
+    const line = '\n    ';
+    var next = 0; // of the new ones
+    final gone = <(int, int, int)>[]; // since the last that stays
+    void change(int to) {
+      final scripts = [for (final c in checks.sublist(next, to)) c.script];
+      for (final (i, (block, from, end)) in gone.indexed) {
+        final here = i == gone.length - 1 ? scripts.skip(i) : scripts.skip(i).take(1);
+        edits[block].add((from, end, here.join(line)));
       }
+    }
+
+    for (final (block, old) in blocks.indexed) {
+      for (final (check, from, end) in old) {
+        final at = checks.indexOf(check, next);
+        if (at < 0) {
+          gone.add((block, from, end));
+          continue;
+        }
+        if (gone.isEmpty) {
+          if (at > next) {
+            edits[block].add((from, from, [for (final c in checks.sublist(next, at)) '${c.script}$line'].join()));
+          }
+        } else {
+          change(at);
+          gone.clear();
+        }
+        next = at + 1;
+      }
+    }
+    final more = gone.isEmpty ? [for (final c in checks.skip(next)) c.script] : const <String>[];
+    change(checks.length);
+    return _rescript(after, (i, script) {
+      for (final (from, to, text) in edits[i].reversed) {
+        script = text.isEmpty ? _cut(script, from, to) : script.replaceRange(from, to, text);
+      }
+      return i == last ? _append(script, more) : script;
+    });
+  }
+
+  /// A script without a statement, and without its line if there is nothing
+  /// else in it.
+  static String _cut(String script, int from, int to) {
+    final start = script.substring(0, from).trimRight().length, end = script.indexOf('\n', to);
+    final own =
+        script.substring(start, from).contains('\n') &&
+        script.substring(to, end < 0 ? script.length : end).trim().isEmpty;
+    return script.replaceRange(own ? start : from, to, '');
+  }
+
+  static String _append(String script, List<String> statements) =>
+      statements.isEmpty ? script : [script.trimRight(), for (final s in statements) '    $s', ''].join('\n');
+
+  /// Changes the scripts in what follows a request. One that becomes empty goes.
+  static List<String> _rescript(List<String> after, String Function(int i, String script) change) {
+    var i = 0;
+    final text = after.join('\n').replaceAllMapped(_handler, (m) {
+      final script = change(i++, m[1]!);
+      if (script == m[1]) return m[0]!;
       return script.trim().isEmpty
           ? '\x00'
           : '> {%$script${script.endsWith('\n') || script.endsWith(' ') ? '' : ' '}%}';
     });
-    if (first) return [..._script(takes), ...after];
     // Without the empty line before a script that is gone.
-    return text.replaceAll(RegExp(r'\n?\x00'), '').split('\n');
+    return text
+        .replaceAllMapped(RegExp(r'(^|\n)\n\x00\n'), (m) => m[1]!)
+        .replaceAll(RegExp(r'\n?\x00'), '')
+        .split('\n');
   }
 
   /// Fails if the text would be read as something else.
@@ -265,7 +357,7 @@ class HttpFile {
 
   /// The file with one more request at its end.
   String add(Saved r) {
-    if (r.takes.any((t) => !t.valid)) throw NotStorable();
+    if (r.takes.any((t) => !t.valid) || r.checks.any((c) => !c.valid)) throw NotStorable();
     final files = filesIn(r.headers, r.body);
     // Meant literally, or as seen from another file.
     if (files.isNotEmpty && !r.files || files.any((f) => !isAbsolutePath(f))) throw NotStorable();
@@ -273,7 +365,14 @@ class HttpFile {
     while (before.isNotEmpty && before.last.trim().isEmpty) {
       before.removeLast();
     }
-    return _text([...before, if (before.isNotEmpty) '', _title(r.name), ..._write(r), ..._script(r.takes), '']);
+    return _text([
+      ...before,
+      if (before.isNotEmpty) '',
+      _title(r.name),
+      ..._write(r),
+      ..._script(r.takes, r.checks),
+      '',
+    ]);
   }
 
   /// The file with the request at [index] changed.
@@ -282,14 +381,23 @@ class HttpFile {
     final after = _lines.sublist(p.end, p.to);
     if (!r.files && filesIn(r.headers, r.body).isNotEmpty) throw NotStorable();
     if (!listEquals(r.takes, old.takes) && r.takes.any((t) => !t.valid)) throw NotStorable();
-    return _text([
+    final recheck = !listEquals(r.checks, old.checks);
+    if (recheck && r.checks.any((c) => !c.valid)) throw NotStorable();
+    final script = listEquals(r.takes, old.takes) ? after : _retake(after, r.takes);
+    final text = _text([
       ..._lines.sublist(0, p.title >= 0 ? p.title : p.start),
       if (named) _title(r.name) else if (p.title >= 0) _lines[p.title],
       if (p.title >= 0) ..._lines.sublist(p.title + 1, p.start),
       ..._write(r),
-      ...listEquals(r.takes, old.takes) ? after : _retake(after, r.takes),
+      ...recheck ? _recheck(script, r.checks) : script,
       ..._lines.sublist(p.to),
     ]);
+    // The end of a script of one's own may be such that nothing can follow.
+    if (recheck) {
+      final back = HttpFile.parse(text).requests[index];
+      if (!listEquals(back.checks, r.checks) || back.takes.length != r.takes.length) throw NotStorable();
+    }
+    return text;
   }
 
   /// The file without the request at [index]. Variables stay, because others

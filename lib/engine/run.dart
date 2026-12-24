@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'check.dart';
 import 'http_file.dart';
 import 'models.dart';
 import 'request_parts.dart';
@@ -40,10 +41,14 @@ class RunItem {
   /// What should have been in the answer.
   List<Take> missing = const [];
 
+  /// The checks that do not hold, with what was there instead.
+  List<Checked> broken = const [];
+
   void _clear() {
     state = RunState.waiting;
     id = detail = problem = null;
     missing = const [];
+    broken = const [];
   }
 }
 
@@ -151,9 +156,9 @@ class GroupRun extends ChangeNotifier {
         i.missing.isEmpty &&
         d != null &&
         d.error.isEmpty &&
-        d.fault == null &&
         d.status > 0 &&
-        d.status < 400;
+        // Who says what the answer has to be like may well expect a 404.
+        (i.request.checks.isEmpty ? d.fault == null && d.status < 400 : i.broken.isEmpty);
   }
 
   Future<void> _send(RunItem item, String environment) async {
@@ -179,6 +184,12 @@ class GroupRun extends ChangeNotifier {
       if (item.detail!.done || _stopped) break;
       if (waited.elapsed > patience) throw TookTooLong();
       await Future<void>.delayed(Duration(milliseconds: pause));
+    }
+    if (item.detail!.done && r.checks.isNotEmpty) {
+      item.broken = [
+        for (final c in await checkAnswer(client, item.detail!, r.checks))
+          if (!c.held) c,
+      ];
     }
     if (item.detail!.done && r.takes.isNotEmpty) {
       item.missing = await takeAll(client, id, r.takes, source: path, environment: environment);
