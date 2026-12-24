@@ -22,9 +22,13 @@ go -C engine build -o ../bin/tapira ./cmd/tapira
 bin/tapira run -- curl https://example.com
 bin/tapira ls
 bin/tapira show 1
+bin/tapira ls --failed --since 10m
+bin/tapira export -o run.har --host '*.example.com' --redact
 ```
 
 `tapira run` captures a single program. It does not change system settings and does not need its certificate in your trust store.
+
+In scripts and CI, follow `tapira run -- npm test` with `tapira export -o run.har`. `ls` and `export` take the same filters; `tapira export -h` lists them. `ls --json` prints one object per line. `export` exits with 1 if nothing matches, and with 2 for a mistake in a filter. `--redact` covers the usual headers, not bodies and addresses.
 
 To run the app on macOS (needs Flutter and Xcode), build the engine as above, then:
 

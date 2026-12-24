@@ -415,6 +415,11 @@ CLI 目前仍直接读取会话文件，后续改走同一接口；引擎未运�
   - 导入的内容等待磁盘，不像抓包那样队列满就丢；同时最多占用一半队列，把余量留给正在经过的流量。
   - HAR 里的正文已解压，头信息仍写着原来的 `Content-Encoding`，所以存储时标记 `plain`，查看、查找和重放都不再解压。
   - WebSocket 消息用 Chrome 的 `_webSocketMessages` 读写。`data:` 等不经过网络的地址跳过。实现见 `engine/internal/control/harimport.go`。
+- **命令行导出：** `tapira export [-o 文件] [过滤条件] [编号…] [会话目录]` 把请求写成 HAR 1.2，`tapira ls` 使用同一套过滤条件，`ls --json` 每行输出一个 JSON 对象，便于脚本和 CI 在 `tapira run` 之后取结果。实现见 `engine/cmd/tapira/export.go` 和 `pick.go`，HAR 的写法与 `GET /har` 共用。
+  - 条件有 `--host`、`--status`、`--method`、`--url`、`--app`、`--failed`、`--since`、`--last`，须同时满足；前六个直接转成界面所用的条件，不另写匹配。空值、重复或写错的条件报错并以 2 退出；导出时没有匹配则以 1 退出，不生成文件。
+  - 会话以只读方式打开（`capture.View`），引擎运行时也可用，但只含已结束的请求；隧道和握手失败的记录不进 HAR。
+  - 先写临时文件，完成后改名，权限 600，已存在时须加 `--force`；中断不留残件。请求逐条写出，正文不会同时进内存。
+  - `--redact` 替换 Authorization、Proxy-Authorization、Cookie、Set-Cookie 和 X-Api-Key 的值，不查找正文和地址里的密钥。
 - **复制为代码：** JavaScript（fetch）、Python（requests）、Go、PHP、Swift，生成可直接运行的完整程序。同名 Header 合并为一个（Cookie 用分号），不写 `Accept-Encoding`，由各语言自己协商压缩；二进制内容从 `body.bin` 读取。`test/code_test.dart` 会真正运行生成的程序，核对服务器收到的内容；没装的语言跳过。
 - **看懂令牌和 Cookie：** 总览里多出三组，没有内容就不显示。全部在本地解读，不联网。
   - 令牌：在请求头、响应头、Cookie 和地址参数里找 JWT，列出签名算法、各项内容和是否过期，以请求发送的时刻为准，另说明现在是否已过期；同一个令牌出现在多处只列一次。**不验证签名。** `Basic` 认证显示用户名和密码。Body 里的令牌暂不解读。

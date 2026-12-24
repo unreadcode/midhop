@@ -39,7 +39,9 @@ import (
 const usage = `Usage:
   tapira run [flags] -- command [args]   capture one program, system settings untouched
   tapira serve [flags]                   run the proxy; --system-proxy takes over the system proxy
-  tapira ls [session]                    list captured requests of the latest session
+  tapira ls [flags] [ID ...] [session]   list captured requests of the latest session
+  tapira export [flags] [ID ...] [session]
+                                         write captured requests as a HAR file
   tapira show ID [session]               print one captured request
   tapira ca info|install|uninstall       manage the local root certificate
   tapira status                          show the system proxy and any pending takeover
@@ -47,7 +49,7 @@ const usage = `Usage:
   tapira login install|uninstall         run "recover" at every login
   tapira version                         print the version
 
-Run "tapira serve -h" for flags.
+Run "tapira serve -h", "tapira ls -h" or "tapira export -h" for flags.
 `
 
 // version is set by the release build.
@@ -68,7 +70,9 @@ func main() {
 	case "guardian":
 		err = guardian(args)
 	case "ls":
-		err = list(args)
+		code, err = list(args)
+	case "export":
+		code, err = export(args)
 	case "show":
 		err = show(args)
 	case "ca":
@@ -684,32 +688,6 @@ func session(args []string) (string, error) {
 		return "", err
 	}
 	return capture.Latest(filepath.Join(dir, "sessions"))
-}
-
-func list(args []string) error {
-	dir, err := session(args)
-	if err != nil {
-		return err
-	}
-	rs, err := capture.Read(dir)
-	if err != nil {
-		return err
-	}
-	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(w, "ID\tKIND\tSTATUS\tMETHOD\tPROTO\tREQ\tRESP\tTTFB\tTIME\tURL")
-	for _, r := range rs {
-		fmt.Fprintf(w, "%d\t%s\t%d\t%s\t%s\t%d\t%d\t%.1fms\t%.1fms\t%s\n", r.ID, r.Kind, r.Status, r.Method, r.Proto,
-			r.Req.Size, r.Resp.Size, float64(r.FirstByte)/1000, float64(r.Duration)/1000, strings.TrimSpace(r.URL+"  "+r.Op))
-		if r.Error != "" {
-			fmt.Fprintf(w, "\t\t\t\t\t\t\t\t\t  %s\n", r.Error)
-		}
-		if r.Fault != nil {
-			for _, e := range r.Fault.Errors {
-				fmt.Fprintf(w, "\t\t\t\t\t\t\t\t\t  %s: %q\n", r.Fault.Kind, e.Message) // the server chose it
-			}
-		}
-	}
-	return w.Flush()
 }
 
 func show(args []string) error {
