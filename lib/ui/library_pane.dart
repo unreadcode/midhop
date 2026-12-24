@@ -20,6 +20,7 @@ import 'context_menu.dart';
 import 'drafts.dart';
 import 'environments.dart';
 import 'favorites.dart';
+import 'kept_menu.dart';
 import 'palette.dart';
 import 'panel.dart';
 import 'run_group.dart';
@@ -258,6 +259,7 @@ class _LibraryPaneState extends State<LibraryPane> {
 
   List<Widget> _requestMenu(AppLocalizations t, HttpSource source, Saved r) => [
     _item(t.renameThis, () => _rename(t, source, r)),
+    ...keptCopies(context, _session, source, r, _try),
     SubmenuButton(
       menuChildren: [
         for (final path in [

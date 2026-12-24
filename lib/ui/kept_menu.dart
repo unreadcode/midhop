@@ -1,0 +1,50 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../engine/code.dart';
+import '../engine/copy_as.dart';
+import '../engine/http_file.dart';
+import '../engine/session.dart';
+import '../l10n/app_localizations.dart';
+import 'actions.dart';
+import 'compose.dart';
+
+/// The items that make another one of a kept request: in its file, or as text
+/// to paste elsewhere. [attempt] shows what goes wrong.
+List<Widget> keptCopies(
+  BuildContext context,
+  EngineSession session,
+  HttpSource source,
+  Saved r,
+  Future<void> Function(Future<void> Function()) attempt,
+) {
+  final t = AppLocalizations.of(context), say = RequestActions(context, session).say;
+  Widget item(String label, Future<void> Function() run) =>
+      MenuItemButton(onPressed: () => unawaited(attempt(run)), child: Text(label));
+  Widget copy(String label, String Function(Ready) write) => item(label, () async {
+    final ready = await source.ready(r, session.prefs.environment.value);
+    await Clipboard.setData(ClipboardData(text: write(ready)));
+    // Such as a token, which the request itself does not show.
+    say('${r.url}\n${r.headers}\n${r.body}'.contains('{{') ? t.copiedWithValues : t.copied);
+  });
+  return [
+    item(t.duplicate, () async {
+      final (now, copy) = await source.duplicate(r);
+      compose(session, source: now, saved: copy);
+    }),
+    if (canBeCurl(r))
+      SubmenuButton(
+        menuChildren: [
+          copy(t.copyCurl, curlFrom),
+          if (canBeCode(r))
+            SubmenuButton(
+              menuChildren: [for (final l in Language.values) copy(l.title, (ready) => codeFrom(l, ready))],
+              child: Text(t.copyCode),
+            ),
+        ],
+        child: Text(t.copy),
+      ),
+  ];
+}

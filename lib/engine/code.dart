@@ -13,15 +13,16 @@ enum Language {
 }
 
 /// Writes a program that sends a request and prints the answer. [body] is null
-/// if it is not text; the program then reads it from "body.bin".
+/// if it is not text; the program then reads it from [file].
 String toCode(
   Language language, {
   required String method,
   required String url,
   required List<(String, String)> headers,
   required String? body,
+  String file = 'body.bin',
 }) {
-  final r = _Request(method, url, _merged(headers), body);
+  final r = _Request(method, url, _merged(headers), body, file);
   return switch (language) {
     Language.javascript => _javascript(r),
     Language.python => _python(r),
@@ -32,8 +33,8 @@ String toCode(
 }
 
 class _Request {
-  _Request(this.method, this.url, this.headers, this.body);
-  final String method, url;
+  _Request(this.method, this.url, this.headers, this.body, this.file);
+  final String method, url, file;
   final List<(String, String)> headers;
   final String? body;
 
@@ -97,7 +98,7 @@ String _javascript(_Request r) {
       for (final (name, value) in r.headers) '    ${_script(name)}: ${bytes(value)},',
       '  },',
     ],
-    if (r.hasBody && !bare) "  body: ${r.body == null ? "await readFile('body.bin')" : _script(r.body!)},",
+    if (r.hasBody && !bare) "  body: ${r.body == null ? "await readFile(${_script(r.file)})" : _script(r.body!)},",
   ];
   return [
     if (r.body == null && !bare) ...["import { readFile } from 'node:fs/promises';", ''],
@@ -130,7 +131,7 @@ String _python(_Request r) {
       for (final (name, v) in r.headers) '        ${_script(name)}: ${value(v)},',
       '    },',
     ],
-    if (r.body == null) "    data=open('body.bin', 'rb')," else if (r.hasBody) '    data=${value(r.body!)},',
+    if (r.body == null) "    data=open(${_script(r.file)}, 'rb')," else if (r.hasBody) '    data=${value(r.body!)},',
     ')',
     'print(response.status_code, response.text)',
     '',
@@ -158,7 +159,7 @@ String _go(_Request r) {
     '',
     'func main() {',
     if (r.body == null) ...[
-      '\tbody, err := os.Open("body.bin")',
+      '\tbody, err := os.Open(${text(r.file)})',
       '\tif err != nil {',
       '\t\tpanic(err)',
       '\t}',
@@ -208,7 +209,7 @@ String _php(_Request r) {
       '    ],',
     ],
     if (r.body == null)
-      "    CURLOPT_POSTFIELDS => file_get_contents('body.bin'),"
+      '    CURLOPT_POSTFIELDS => file_get_contents(${text(r.file)}),'
     else if (r.hasBody)
       '    CURLOPT_POSTFIELDS => ${text(r.body!)},',
     "    CURLOPT_ENCODING => '',",
@@ -236,7 +237,7 @@ String _swift(_Request r) {
     if (r.hasBody && r.method == 'GET')
       '// The original has a body, which URLSession does not send with GET.'
     else if (r.body == null)
-      'request.httpBody = try Data(contentsOf: URL(fileURLWithPath: "body.bin"))'
+      'request.httpBody = try Data(contentsOf: URL(fileURLWithPath: ${text(r.file)}))'
     else if (r.hasBody)
       'request.httpBody = Data(${text(r.body!)}.utf8)',
     '',
