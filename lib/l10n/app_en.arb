@@ -851,6 +851,7 @@
   "cookieSize": "Browsers may refuse it: longer than 4096 bytes",
   "copyValue": "Copy value",
   "keepValue": "Save as a variable",
+  "cookies": "Cookies",
   "keepValueHelp": "Requests kept here can use it as a variable. It is stored as readable text in {file}.",
   "@keepValueHelp": {
     "placeholders": {

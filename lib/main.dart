@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 
+import 'engine/cookies.dart';
 import 'engine/launcher.dart';
 import 'engine/session.dart';
 import 'l10n/app_localizations.dart';
@@ -40,6 +41,7 @@ class _TapiraAppState extends State<TapiraApp> {
       // it is enough that it got the message.
       onExitRequested: () async {
         Drafts.of(widget.session).saveNow();
+        Cookies.of(widget.session).saveNow();
         await widget.session.quit();
         return AppExitResponse.exit;
       },

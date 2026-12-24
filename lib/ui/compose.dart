@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../engine/client.dart';
+import '../engine/cookies.dart';
 import '../engine/curl.dart';
 import '../engine/environments.dart';
 import '../engine/format.dart';
@@ -146,6 +147,7 @@ class _ComposePageState extends State<ComposePage> {
   _Part _part = _Part.query;
   double _share = .45; // of the height, for the request
   bool _sending = false;
+  bool _withCookies = true; // as long as the tab is open
   String _error = '';
 
   /// The record of what was sent last, and what is known of it.
@@ -194,6 +196,7 @@ class _ComposePageState extends State<ComposePage> {
     for (final c in [_token, _user, _password]) {
       c.addListener(_authTyped);
     }
+    _cookies?.addListener(_typed);
     Environments.saved.addListener(_readEnvironments);
     widget.session.prefs.environment.addListener(_readEnvironments);
     widget.draft.addListener(_keptElsewhere);
@@ -208,6 +211,7 @@ class _ComposePageState extends State<ComposePage> {
   void dispose() {
     _urlFocus.dispose();
     widget.draft.removeListener(_keptElsewhere);
+    _cookies?.removeListener(_typed);
     Environments.saved.removeListener(_readEnvironments);
     widget.session.prefs.environment.removeListener(_readEnvironments);
     for (final c in [_method, _url, _headers, _body, _file, _token, _user, _password]) {
@@ -500,6 +504,47 @@ class _ComposePageState extends State<ComposePage> {
     );
   }
 
+  /// Those that go along. A captured request is sent as it was.
+  late final Cookies? _cookies = widget.draft.captured ? null : Cookies.of(widget.session);
+
+  /// What will be added to the headers, and a way to leave it out.
+  Widget _cookieLine(AppLocalizations t, Palette p) {
+    final environment = widget.session.prefs.environment.value;
+    var url = _url.text;
+    if ((_home, _environments) case (final source?, final all?)) {
+      url = source.file.fill(url, {}, chosen: all.values(environment), shared: all.values(Environments.shared));
+    }
+    final text = Cookies.has(_headerPairs) ? '' : _cookies?.header(url, environment) ?? '';
+    if (text.isEmpty) return const SizedBox();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 26,
+            height: Sizes.control,
+            child: Tooltip(
+              message: t.sendThis,
+              child: Checkbox(value: _withCookies, onChanged: (on) => setState(() => _withCookies = on!)),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Opacity(
+              opacity: _withCookies ? 1 : .5,
+              child: Text(
+                'Cookie: $text',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Type.mono.copyWith(color: p.faint),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   bool get _http1 =>
       _saved?.http1 ?? widget.draft.from?.proto.startsWith('HTTP/1') ?? widget.draft.written?.http1 ?? false;
 
@@ -633,6 +678,7 @@ class _ComposePageState extends State<ComposePage> {
     _sending = true;
     await _catchUp();
     if (!mounted) return;
+    final environment = session.prefs.environment.value, cookies = _cookies;
     final now = _now;
     if (_source != null && _badTake(t, now.takes)) {
       _sending = false;
@@ -657,10 +703,7 @@ class _ComposePageState extends State<ComposePage> {
     try {
       if (!keep && _bodyKind == _BodyKind.multipart && misread(_formPairs)) throw NotStorable();
       if (_home case final file?) {
-        final ready = await file.ready(
-          Saved(url: url, headers: headers, body: body, files: now.files),
-          session.prefs.environment.value,
-        );
+        final ready = await file.ready(Saved(url: url, headers: headers, body: body, files: now.files), environment);
         (url, headers, body, pieces) = (ready.url, ready.headers, ready.body, ready.pieces);
       } else {
         headers = encodeBasic(headers);
@@ -669,7 +712,9 @@ class _ComposePageState extends State<ComposePage> {
           (headers, body, pieces) = (out.headers, textOf(out.pieces), piecesWithFiles(out.pieces));
         }
       }
-      final id = await session.connected.replay(
+      if (cookies != null && _withCookies) headers = cookies.add(headers, url, environment);
+      final client = session.connected;
+      final id = await client.replay(
         method: now.method,
         url: url,
         headers: headers,
@@ -678,6 +723,7 @@ class _ComposePageState extends State<ComposePage> {
         bodyFrom: keep ? d.id : 0,
         http1: _http1,
       );
+      if (cookies != null) unawaited(cookies.follow(session, client, id, url, environment));
       if (d != null && isSocket(d) && isSocketUrl(url)) session.reopened[id] = d.id;
       if (_source case final source? when !isSocketUrl(url)) {
         followUp(t, session, id, source, saved: _saved!.same(now) ? _saved : null, takes: now.takes);
@@ -1073,12 +1119,19 @@ class _ComposePageState extends State<ComposePage> {
           child: switch (part) {
             _Part.query => PairTable(pairs: _queryPairs, onChanged: _setQuery),
             _Part.auth => _authView(t, p),
-            _Part.headers => _pairsView(
-              t,
-              pairs: _headerPairs,
-              onChanged: _setHeaders,
-              text: _headers,
-              hint: 'Accept: application/json',
+            _Part.headers => Column(
+              children: [
+                Expanded(
+                  child: _pairsView(
+                    t,
+                    pairs: _headerPairs,
+                    onChanged: _setHeaders,
+                    text: _headers,
+                    hint: 'Accept: application/json',
+                  ),
+                ),
+                _cookieLine(t, p),
+              ],
             ),
             _Part.body => _bodyView(t, p),
             _Part.takes => _takesView(t, p),
