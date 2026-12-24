@@ -180,13 +180,13 @@ String multipartText(List<Pair> pairs, String boundary) {
   return parts.isEmpty ? '' : [for (final p in parts) '--$boundary\n$p\n', '--$boundary--'].join();
 }
 
-/// A part as it is written, a text maybe with a [type].
+/// A part as it is written, maybe with a [type] of its own.
 String partText(Pair p, {String type = ''}) {
   final about = 'Content-Disposition: form-data; name="${_quote(p.name)}"';
   if (!p.file) return '$about${type.isEmpty ? '' : '\nContent-Type: $type'}\n\n${p.value.replaceAll('\r\n', '\n')}';
   final path = p.value.trim(), name = path.split(RegExp(r'[/\\]')).last;
   // Without a path yet, it is only an empty one.
-  return '$about; filename="${_quote(name)}"\nContent-Type: ${typeOfFile(path)}\n\n${bodyOfFile(path)}';
+  return '$about; filename="${_quote(name)}"\nContent-Type: ${type.isEmpty ? typeOfFile(path) : type}\n\n${bodyOfFile(path)}';
 }
 
 /// What a file is, as far as its name tells.
