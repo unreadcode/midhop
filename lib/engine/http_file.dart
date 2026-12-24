@@ -206,6 +206,24 @@ class HttpFile {
   /// A script for the answer.
   static final _handler = RegExp(r'^> \{%(.*?)%\}', multiLine: true, dotAll: true);
 
+  /// Whether the request at [index] has scripts that do more than take values.
+  bool scripted(int index) {
+    final p = _places[index];
+    if (_lines.sublist(p.from, p.start).any((l) => l.trim().startsWith('< {%'))) return true;
+    var more = false;
+    final rest = _lines.sublist(p.end, p.to).join('\n').replaceAllMapped(_handler, (m) {
+      var script = m[1]!;
+      for (final (_, from, to) in takesIn(script).reversed) {
+        script = script.replaceRange(from, to, '');
+      }
+      // Comments do nothing.
+      script = script.replaceAll(RegExp(r'/\*.*?\*/|^\s*//[^\n]*$', multiLine: true, dotAll: true), '');
+      if (script.trim().isNotEmpty) more = true;
+      return '';
+    });
+    return more || RegExp(r'^> (\{%|\S+\.js\s*$)', multiLine: true).hasMatch(rest);
+  }
+
   static List<String> _script(List<Take> takes) => [
     if (takes.isNotEmpty) ...['', '> {%', for (final t in takes) '    ${t.script}', '%}'],
   ];

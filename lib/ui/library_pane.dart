@@ -11,6 +11,7 @@ import '../engine/library.dart';
 import '../engine/imported.dart';
 import '../engine/openapi.dart';
 import '../engine/postman.dart';
+import '../engine/postman_export.dart';
 import '../engine/session.dart';
 import '../l10n/app_localizations.dart';
 import 'commands.dart';
@@ -172,8 +173,39 @@ class _LibraryPaneState extends State<LibraryPane> {
     prefs.save();
     if (mounted) setState(() {});
     if (mounted && from.left.isNotEmpty) {
-      await showDialog<void>(context: context, builder: (_) => _LeftOut(from));
+      final t = AppLocalizations.of(context);
+      final title = from.isEnvironment ? t.leftOut : '${t.imported(from.count)} · ${t.leftOut}';
+      await showDialog<void>(
+        context: context,
+        builder: (_) => _LeftOut(title: title, left: from.left),
+      );
     }
+  });
+
+  /// Writes a group as it is in its file.
+  Future<void> _export(AppLocalizations t, HttpSource g) => _try(() async {
+    final name = _library.isOwn(g.path) ? Library.nameOf(g.path) : g.path.split(Platform.pathSeparator).last;
+    final path = await pickSave('${name.replaceAll(RegExp(r'[/\\:*?"<>|\x00-\x1f]'), '-')}.postman_collection.json');
+    if (path == null) return;
+    final now = await HttpSource.load(g.path);
+    if (now.error.isNotEmpty) throw FileSystemException(now.error, g.path);
+    final to = PostmanExport.of(name, now.file, directory: File(g.path).absolute.parent.path);
+    await to.save(path);
+    if (!mounted) return;
+    if (to.left.isEmpty && to.needed.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t.exported(path))));
+      return;
+    }
+    final saved = t.exported(path.split(Platform.pathSeparator).last);
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _LeftOut(
+        title: to.left.isEmpty ? saved : '$saved · ${t.leftOut}',
+        left: to.left,
+        requests: t.exportSockets,
+        needed: to.needed,
+      ),
+    );
   });
 
   /// The file itself stays.
@@ -212,6 +244,8 @@ class _LibraryPaneState extends State<LibraryPane> {
   List<Widget> _groupMenu(AppLocalizations t, HttpSource g) => [
     if (g.error.isEmpty) _item(t.compose, () => compose(_session, group: g.path)),
     if (g.file.requests.isNotEmpty) _item(t.runGroup, () => unawaited(showRun(context, _session, g.path))),
+    if (hasFileDialogs && g.error.isEmpty && g.file.requests.isNotEmpty)
+      _item(t.exportPostman, () => unawaited(_export(t, g))),
     if (_library.isOwn(g.path)) ...[
       _item(t.renameThis, () => _renameGroup(t, g)),
       const Divider(height: 9),
@@ -520,27 +554,35 @@ class _Request extends StatelessWidget {
   }
 }
 
-/// Tells what an import could not bring along.
+/// Tells what an import or an export could not bring along.
 class _LeftOut extends StatelessWidget {
-  const _LeftOut(this.from);
+  const _LeftOut({required this.title, required this.left, this.requests, this.needed = const {}});
 
-  final Imported from;
+  final String title;
+  final Map<LeftOut, Set<String>> left;
+
+  /// What the requests are that are missing, if not those of an import.
+  final String? requests;
+
+  /// Variables that the other program has to be given.
+  final Set<String> needed;
 
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context), p = Palette.of(context);
     return AlertDialog(
-      title: Text(from.isEnvironment ? t.leftOut : '${t.imported(from.count)} · ${t.leftOut}', style: Type.heading),
+      title: Text(title, style: Type.heading),
       content: SizedBox(
         width: 420,
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (final what in LeftOut.values)
-                if (from.left[what] case final names?) ...[
+              for (final what in [...LeftOut.values, null])
+                if (what == null ? needed : left[what] case final names? when names.isNotEmpty) ...[
                   Text(switch (what) {
-                    LeftOut.request => t.leftRequests,
+                    null => t.exportNeeds,
+                    LeftOut.request => requests ?? t.leftRequests,
                     LeftOut.auth => t.authorization,
                     LeftOut.script => t.leftScripts,
                     LeftOut.body => t.leftBodies,

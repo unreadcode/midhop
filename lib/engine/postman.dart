@@ -116,7 +116,11 @@ class Postman extends Imported {
     };
     final (type, body, files) = _body(name, r['body'], directory);
     // Several parts only make sense with their boundary.
-    if (isMultipart(type) || type.isNotEmpty && headerOf(headers, 'Content-Type').isEmpty) {
+    final behavior = item['protocolProfileBehavior'];
+    final untyped = behavior is Map && behavior['disabledSystemHeaders'] is Map
+        ? behavior['disabledSystemHeaders']['content-type'] == true
+        : false;
+    if (isMultipart(type) || type.isNotEmpty && !untyped && headerOf(headers, 'Content-Type').isEmpty) {
       headers = setHeader(headers, 'Content-Type', type);
     }
     if (r['auth'] case final Map<String, dynamic> own) auth = own;
@@ -125,12 +129,14 @@ class Postman extends Imported {
     if (more) miss(LeftOut.script, name);
     final method = _text(r['method']).trim().toUpperCase();
     return Saved(
-      name: name,
+      // The address is shown anyway if there is none.
+      name: name == _known(_text(r['url'] is Map ? r['url']['raw'] : r['url'])).trim() ? '' : name,
       method: method.isEmpty ? 'GET' : method,
       url: url,
       headers: headerLines(headers),
       body: body,
       files: files,
+      http1: behavior is Map && behavior['protocolVersion'] == 'http1',
       takes: takes,
     );
   }
@@ -229,7 +235,8 @@ class Postman extends Imported {
           if (p['type'] == 'file') {
             final all = p['src'] is List && (p['src'] as List).length > 1 ? p['src'] as List : [p['src']];
             for (final one in all) {
-              pairs.add(Pair(key, file(one is List ? one.firstOrNull : one), file: true));
+              final pair = Pair(key, file(one is List ? one.firstOrNull : one), file: true);
+              pairs.add(type.isEmpty ? pair : Pair.part(key, pair.value, partText(pair, type: type), file: true));
             }
           } else {
             final pair = Pair(key, _known(_text(p['value'])));
@@ -285,7 +292,7 @@ class Postman extends Imported {
     r'(?:var|let|const)\s+(\w+)\s*=\s*(?:pm\.response\.json\(\)|JSON\.parse\(\s*responseBody\s*\))\s*;?',
   );
   static final _set = RegExp(
-    r'''(?:pm\.(?:environment|globals|collectionVariables|variables)\.set|postman\.set(?:Environment|Global)Variable)\(\s*["']([^"']+)["']\s*,\s*(pm\.response\.json\(\)|\w+)\.([\w.\[\]]+)\s*\)\s*;?''',
+    r'''(?:pm\.(?:environment|globals|collectionVariables|variables)\.set|postman\.set(?:Environment|Global)Variable)\(\s*("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')\s*,\s*(pm\.response\.json\(\)|\w+)((?:\.[A-Za-z_$][\w$]*|\[\s*(?:\d+|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')\s*\])*)\s*\)\s*;?''',
   );
 
   /// The values that a script takes from the answer, and whether it does more.
@@ -299,9 +306,10 @@ class Postman extends Imported {
       if (e['listen'] == 'test' && item['request'] != null) {
         final names = {for (final m in _json.allMatches(text)) m[1]!};
         text = text.replaceAllMapped(_set, (m) {
-          final take = Take(Imported.variableName(m[1]!), m[3]!);
-          if (!take.valid || m[2]!.startsWith('pm.') == false && !names.contains(m[2])) return m[0]!;
-          takes.add(take);
+          // The same as in a .http file, but for the names.
+          final take = takesIn('client.global.set(${Imported.variableName(m[1]!)}, response.body${m[3]})').firstOrNull;
+          if (take == null || !m[2]!.startsWith('pm.') && !names.contains(m[2])) return m[0]!;
+          takes.add(take.$1);
           return '';
         });
         if (takes.isNotEmpty) text = text.replaceAll(_json, '');
