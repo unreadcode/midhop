@@ -560,7 +560,8 @@ func (s *Store) Touch() { s.version.Add(1) }
 var ErrNoRecord = errors.New("no such record")
 
 // Get returns a record. While the transaction runs, it is what is known so
-// far. done tells the two apart.
+// far. done tells the two apart: the body is stored then, and errors in it are
+// known.
 func (s *Store) Get(id int64) (r Record, done bool, err error) {
 	ss := s.all()
 	if id < 1 || id > int64(len(ss)) {
@@ -568,8 +569,10 @@ func (s *Store) Get(id int64) (r Record, done bool, err error) {
 	}
 	st := ss[id-1].state.Load()
 	if st.tx != nil {
-		sum := st.tx.summary()
-		return st.tx.snapshot(), sum.Done, nil
+		st.tx.mu.Lock()
+		done = st.tx.whole
+		st.tx.mu.Unlock()
+		return st.tx.snapshot(), done, nil
 	}
 	if st.gone {
 		return r, true, ErrNoRecord

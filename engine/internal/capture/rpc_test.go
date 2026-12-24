@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func frame(flags byte, content string) string {
@@ -254,4 +255,35 @@ func FuzzCall(f *testing.F) {
 		r := a.record()
 		r.callIn(strings.NewReader(body))
 	})
+}
+
+// Whoever waits for the end of a record must see what went wrong with it.
+func TestDoneWhenJudged(t *testing.T) {
+	s, err := Open(t.TempDir(), DefaultLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.Delay = 20 * time.Millisecond
+	x := s.Begin("http", "", "POST", "https://a.test/x")
+	x.Edit(func(r *Record) {
+		r.Status, r.RespHeader = 200, "HTTP/1.1 200 OK\r\nContent-Type: application/grpc-web\r\n\r\n"
+	})
+	_, _ = x.RespBody().Write([]byte(frame(0x80, "grpc-status: 5\r\n")))
+	x.End(nil)
+	for until := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		r, done, err := s.Get(1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if done {
+			if r.Call == nil || r.Call.Code != 5 {
+				t.Fatalf("done, but the call is %+v", r.Call)
+			}
+			return
+		}
+		if time.Now().After(until) {
+			t.Fatal("never done")
+		}
+	}
 }

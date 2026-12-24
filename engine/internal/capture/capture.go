@@ -226,6 +226,7 @@ type Tx struct {
 	mu    sync.Mutex
 	r     Record
 	ended bool
+	whole bool // all of it is stored, and the writer has looked for errors
 	from  *proc.Origin
 	acct  [2]struct {
 		sent int64
@@ -467,6 +468,7 @@ func (s *Store) loop() {
 		it.tx.settle()
 		it.tx.conclude()
 		it.tx.inspect()
+		it.tx.complete()
 		r := it.tx.snapshot()
 		line, err := json.Marshal(r)
 		if err == nil {
@@ -486,6 +488,14 @@ func (s *Store) loop() {
 	flush()
 	s.note(s.index.Close())
 	s.note(s.seg.Close())
+}
+
+// complete lets those know who wait for the record.
+func (t *Tx) complete() {
+	t.mu.Lock()
+	t.whole = true
+	t.mu.Unlock()
+	t.s.version.Add(1)
 }
 
 // settle gives the search for the program a moment to end. Only the writer
