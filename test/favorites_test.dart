@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tapira/ui/library_pane.dart';
-import 'package:tapira/ui/sheet.dart';
 
 import 'fakes.dart';
 
@@ -225,31 +224,22 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tester.enterText(hinted('Name'), 'host');
-    await tester.enterText(hinted('Value'), 'http://localhost:3000');
-    await tap(find.text('Add a variable'));
+    await tester.enterText(hinted('Name').at(1), 'host');
+    await tester.pumpAndSettle();
+    await tester.enterText(hinted('Value').first, 'http://localhost:3000');
+    await tester.pumpAndSettle();
     await tester.enterText(hinted('Name').last, 'token');
-    await tester.enterText(hinted('Value').last, 'dev-token');
-    await tap(tip('Kept in the file that can be shared. Click to keep it private.').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(hinted('Value').at(1), 'dev-token');
+    await tap(find.byIcon(CupertinoIcons.lock_open).last);
 
     // Another one starts with the same names.
-    await tap(tip('Add an environment'));
+    await tap(find.text('Add an environment'));
     await tester.enterText(hinted('Value').first, 'https://api.test');
-    await tester.enterText(hinted('Value').last, 'live-token');
+    await tester.enterText(hinted('Value').at(1), 'live-token');
     await tap(find.widgetWithText(FilledButton, 'Save'));
     expect(find.text('An environment has no name.'), findsOneWidget);
-    await tester.enterText(
-      find
-          .descendant(
-            of: find.descendant(
-              of: find.byType(Dialog),
-              matching: find.ancestor(of: find.text('Name'), matching: find.byType(Field)),
-            ),
-            matching: find.byType(TextField),
-          )
-          .first,
-      'prod',
-    );
+    await tester.enterText(hinted('Name').first, 'prod');
     await tap(find.widgetWithText(FilledButton, 'Save'));
     expect(find.byType(Dialog), findsNothing);
     expect(File('${home.path}/http-client.env.json').readAsStringSync(), isNot(contains('token')));
@@ -271,7 +261,7 @@ void main() {
 
     // Removing the one in use leaves none.
     await tap(tip('Edit environments'));
-    await tap(find.text('Remove this environment'));
+    await tap(tip('Remove this environment'));
     await tap(find.widgetWithText(FilledButton, 'Save'));
     expect(s.prefs.environment.value, isEmpty);
     await tester.tap(find.widgetWithText(FilledButton, 'Send'));

@@ -686,12 +686,6 @@
   "noEnvironment": "No environment",
   "environments": "Environments",
   "editEnvironments": "Edit environments",
-  "environmentsHelp": "Write {example} in a request, and it gets the value from the environment you choose.",
-  "@environmentsHelp": {
-    "placeholders": {
-      "example": {"type": "String"}
-    }
-  },
   "allEnvironments": "All environments",
   "allEnvironmentsHelp": "These values are used where an environment or the file has none of its own.",
   "newEnvironment": "New environment",
@@ -711,18 +705,13 @@
       "name": {"type": "String"}
     }
   },
-  "addVariable": "Add a variable",
   "removeVariable": "Remove this variable",
   "variableName": "Name",
   "variableValue": "Value",
-  "variablePublic": "Kept in the file that can be shared. Click to keep it private.",
-  "variablePrivate": "Kept in the private file. Click to keep it with the others.",
-  "environmentFiles": "Values with a closed lock are kept as readable text in {file}. Leave that file out of Git. JetBrains editors use the same files.",
-  "@environmentFiles": {
-    "placeholders": {
-      "file": {"type": "String"}
-    }
-  },
+  "variablePublic": "Kept in {file}, which can be shared. Click to keep it private.",
+  "@variablePublic": {"placeholders": {"file": {"type": "String"}}},
+  "variablePrivate": "Kept as readable text in {file}. Do not commit that file to Git. Click to share it.",
+  "@variablePrivate": {"placeholders": {"file": {"type": "String"}}},
   "environmentsBad": "{path} cannot be read as JSON with environments. Correct it in an editor.",
   "@environmentsBad": {
     "placeholders": {

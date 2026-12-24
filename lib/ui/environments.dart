@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
@@ -91,7 +90,14 @@ class _Fields {
   _Fields(Environment e)
     : was = e.was,
       name = TextEditingController(text: e.name),
-      variables = [for (final v in e.values) _Variable(v)];
+      variables = [for (final v in e.values) _Variable(v)] {
+    grow();
+  }
+
+  /// There is always an empty row at the end.
+  void grow() {
+    if (variables.isEmpty || !variables.last.blank) variables.add(_Variable(EnvironmentValue('', '')));
+  }
 
   final String? was;
   final TextEditingController name;
@@ -137,7 +143,7 @@ class _EditorState extends State<_Editor> {
     _shown = _all.where((e) => e.was == chosen).firstOrNull ?? _all[1];
   }
 
-  static _Fields _blank(String name) => _Fields(Environment(name, [EnvironmentValue('', '')]));
+  static _Fields _blank(String name) => _Fields(Environment(name, []));
 
   @override
   void dispose() {
@@ -153,12 +159,7 @@ class _EditorState extends State<_Editor> {
   void _add() => setState(() {
     // With the names that the one shown has, as their values are what differs.
     final like = _shown == _all.first ? const <_Variable>[] : _shown.variables.where((v) => !v.blank);
-    _shown = _Fields(
-      Environment('', [
-        for (final v in like) EnvironmentValue(v.name.text, '', private: v.private),
-        if (like.isEmpty) EnvironmentValue('', ''),
-      ]),
-    );
+    _shown = _Fields(Environment('', [for (final v in like) EnvironmentValue(v.name.text, '', private: v.private)]));
     _all.add(_shown);
   });
 
@@ -205,132 +206,191 @@ class _EditorState extends State<_Editor> {
     if (all.bad.isNotEmpty) {
       return Sheet(
         title: t.environments,
-        width: 640,
-        height: 520,
+        width: 680,
+        height: 460,
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: SelectableText(t.environmentsBad(all.bad), style: TextStyle(color: p.warning)),
         ),
       );
     }
-    final common = _shown == _all.first;
-    final small = Type.small.copyWith(color: p.faint);
     return Sheet(
       title: t.environments,
-      width: 640,
-      height: 520,
+      width: 680,
+      height: 460,
       error: _error,
       actions: [
         TextButton(onPressed: () => closeSheet(context), child: Text(t.cancel)),
         FilledButton(onPressed: _save, child: Text(t.save)),
       ],
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(t.environmentsHelp('{{host}}'), style: small),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            width: 176,
+            decoration: BoxDecoration(
+              color: p.band,
+              border: Border(right: BorderSide(color: p.line)),
+            ),
+            child: ListView(
+              padding: const EdgeInsets.all(6),
               children: [
                 for (final e in _all)
                   ListenableBuilder(
                     listenable: e.name,
-                    builder: (context, _) => ChoiceChip(
-                      label: Text(
-                        e == _all.first
-                            ? t.allEnvironments
-                            : e.name.text.trim().isEmpty
-                            ? t.newEnvironment
-                            : e.name.text.trim(),
-                      ),
-                      showCheckmark: false,
-                      selected: e == _shown,
-                      onSelected: (_) => setState(() => _shown = e),
-                    ),
+                    builder: (context, _) {
+                      final name = e.name.text.trim();
+                      return _Item(
+                        icon: e == _all.first ? CupertinoIcons.globe : CupertinoIcons.cube,
+                        label: e == _all.first ? t.allEnvironments : (name.isEmpty ? t.newEnvironment : name),
+                        tooltip: e == _all.first ? t.allEnvironmentsHelp : '',
+                        selected: e == _shown,
+                        onTap: () => setState(() => _shown = e),
+                      );
+                    },
                   ),
-                IconButton(tooltip: t.addEnvironment, icon: const Icon(CupertinoIcons.plus, size: 13), onPressed: _add),
+                _Item(icon: CupertinoIcons.plus, label: t.addEnvironment, faint: true, onTap: _add),
               ],
             ),
-            const SizedBox(height: 16),
-            if (common)
-              Text(t.allEnvironmentsHelp, style: small)
-            else
-              Row(
-                key: ObjectKey(_shown),
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  SizedBox(
-                    width: 180,
-                    child: Field(
-                      label: t.environmentName,
-                      controller: _shown.name,
-                      autofocus: _shown.name.text.isEmpty,
-                    ),
+          ),
+          Expanded(
+            child: ListView(
+              key: ObjectKey(_shown),
+              padding: const EdgeInsets.fromLTRB(16, 14, 10, 14),
+              children: [
+                if (_shown != _all.first) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Field(
+                          controller: _shown.name,
+                          hint: t.environmentName,
+                          autofocus: _shown.name.text.isEmpty,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      IconButton(
+                        tooltip: t.removeEnvironment,
+                        icon: Icon(CupertinoIcons.trash, size: 14, color: p.faint),
+                        onPressed: _remove,
+                      ),
+                    ],
                   ),
-                  const Spacer(),
-                  TextButton(onPressed: _remove, child: Text(t.removeEnvironment)),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14, bottom: 14, right: 6),
+                    child: Divider(height: 1, thickness: 1, color: p.line),
+                  ),
                 ],
-              ),
-            const SizedBox(height: 16),
-            for (final v in _shown.variables) _row(t, p, v),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton(
-                onPressed: () => setState(() => _shown.variables.add(_Variable(EnvironmentValue('', '')))),
-                child: Text(t.addVariable),
-              ),
+                for (final v in _shown.variables) _row(t, p, v),
+              ],
             ),
-            const SizedBox(height: 20),
-            Text(t.environmentFiles(Environments.privateName), style: small),
-            const SizedBox(height: 4),
-            SelectableText(
-              File(all.path).parent.path == File(all.privatePath).parent.path
-                  ? File(all.path).parent.path
-                  : '${all.path}\n${all.privatePath}',
-              style: Type.mono.copyWith(color: p.faint),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _row(AppLocalizations t, Palette p, _Variable v) => Padding(
-    key: ObjectKey(v),
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Row(
-      children: [
-        SizedBox(
-          width: 180,
-          child: Field(controller: v.name, hint: t.variableName, mono: true),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Field(controller: v.value, hint: t.variableValue, mono: true),
-        ),
-        const SizedBox(width: 4),
-        IconButton(
-          tooltip: v.private ? t.variablePrivate : t.variablePublic,
-          icon: Icon(
-            v.private ? CupertinoIcons.lock_fill : CupertinoIcons.lock_open,
-            size: 14,
-            color: v.private ? p.accent : p.faint,
+  Widget _row(AppLocalizations t, Palette p, _Variable v) {
+    void typed(String _) => setState(_shown.grow);
+    final last = v == _shown.variables.last;
+    Widget tool(Widget child) => SizedBox.square(dimension: Sizes.control, child: last ? null : child);
+    return Padding(
+      key: ObjectKey(v),
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 2,
+            child: Field(controller: v.name, hint: t.variableName, mono: true, onChanged: typed),
           ),
-          onPressed: () => setState(() => v.private = !v.private),
+          const SizedBox(width: 6),
+          Expanded(
+            flex: 3,
+            child: Field(controller: v.value, hint: t.variableValue, mono: true, onChanged: typed),
+          ),
+          const SizedBox(width: 4),
+          tool(
+            IconButton(
+              tooltip: v.private
+                  ? t.variablePrivate(widget.environments.privatePath)
+                  : t.variablePublic(widget.environments.path),
+              icon: Icon(
+                v.private ? CupertinoIcons.lock_fill : CupertinoIcons.lock_open,
+                size: 13,
+                color: v.private ? p.accent : p.faint,
+              ),
+              onPressed: () => setState(() => v.private = !v.private),
+            ),
+          ),
+          tool(
+            IconButton(
+              tooltip: t.removeVariable,
+              icon: Icon(CupertinoIcons.minus, size: 13, color: p.faint),
+              onPressed: () => setState(() {
+                _shown.variables.remove(v);
+                _gone.add(v.dispose);
+              }),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// An environment in the list at the side.
+class _Item extends StatelessWidget {
+  const _Item({
+    required this.icon,
+    required this.label,
+    this.tooltip = '',
+    this.selected = false,
+    this.faint = false,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label, tooltip;
+  final bool selected, faint;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context), ink = selected ? p.onSelection : (faint ? p.faint : p.ink);
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        selected: selected,
+        button: true,
+        child: Material(
+          color: selected ? p.selection : Colors.transparent,
+          borderRadius: Sizes.innerRadius,
+          child: InkWell(
+            onTap: onTap,
+            hoverColor: p.hover,
+            borderRadius: Sizes.innerRadius,
+            mouseCursor: SystemMouseCursors.basic,
+            child: Container(
+              height: Sizes.row,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(
+                children: [
+                  Icon(icon, size: 13, color: ink),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: ink),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
-        IconButton(
-          tooltip: t.removeVariable,
-          icon: const Icon(CupertinoIcons.minus, size: 13),
-          onPressed: () => setState(() {
-            _shown.variables.remove(v);
-            _gone.add(v.dispose);
-          }),
-        ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
