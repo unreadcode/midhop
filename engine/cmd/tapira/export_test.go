@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -314,6 +315,75 @@ func TestExportCutBody(t *testing.T) {
 		t.Error(code, stderr, out)
 	}
 	imported(t, out)
+}
+
+// What unpacks to more than is kept in memory is cut, and says so.
+func TestExportLargeCompressed(t *testing.T) {
+	for _, n := range []int{100, 340000} {
+		var packed bytes.Buffer
+		text := "[0" + strings.Repeat(`,{"id":1,"name":"some item with a name","ok":true}`, n) + "]"
+		w := gzip.NewWriter(&packed)
+		_, _ = w.Write([]byte(text))
+		_ = w.Close()
+		home, s := newSession(t, capture.DefaultLimits)
+		tx := s.Begin("http", "c", "GET", "https://a.test/list")
+		tx.Edit(func(r *capture.Record) {
+			r.Status, r.Proto = 200, "HTTP/1.1"
+			r.ReqHeader = "GET /list HTTP/1.1\r\n\r\n"
+			r.RespHeader = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Encoding: gzip\r\n\r\n"
+		})
+		_, _ = tx.RespBody().Write(packed.Bytes())
+		tx.End(nil)
+		s.Close()
+		out, stderr, _ := tapira(t, home, "export", "-o", "-")
+		var har struct {
+			Log struct {
+				Entries []struct {
+					Response struct {
+						BodySize int64
+						Content  struct {
+							Size          int64
+							Text, Comment string
+						}
+					}
+				}
+			}
+		}
+		if err := json.Unmarshal([]byte(out), &har); err != nil {
+			t.Fatal(err)
+		}
+		resp := har.Log.Entries[0].Response
+		c := resp.Content
+		whole := len(c.Text) == len(text)
+		if whole != (n == 100) || whole == strings.Contains(stderr, "not kept completely") || whole != (c.Comment == "") {
+			t.Errorf("%d of %d bytes, comment %q, %q", len(c.Text), len(text), c.Comment, stderr)
+		}
+		if c.Size != int64(len(c.Text)) || resp.BodySize != int64(packed.Len()) {
+			t.Errorf("size %d, text %d; body %d, packed %d", c.Size, len(c.Text), resp.BodySize, packed.Len())
+		}
+	}
+}
+
+// Names and errors come from the other side, and must not steer the terminal.
+func TestListEscapes(t *testing.T) {
+	home, s := newSession(t, capture.DefaultLimits)
+	tx := s.Begin("http", "c", "POST", "https://a.test/注文")
+	tx.Edit(func(r *capture.Record) {
+		r.Status, r.Proto = 200, "HTTP/1.1"
+		r.ReqHeader = "POST /rpc HTTP/1.1\r\nContent-Type: application/json\r\n\r\n"
+		r.RespHeader = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n"
+	})
+	_, _ = tx.ReqBody().Write([]byte(`{"jsonrpc":"2.0","id":1,"method":"\u001b]0;pwned\u0007\u001b[2J\nfake line"}`))
+	_, _ = tx.RespBody().Write([]byte(`{"jsonrpc":"2.0","id":1,"result":1}`))
+	tx.End(errors.New("\x1b[31mred\nfake line"))
+	s.Close()
+	out, _, _ := tapira(t, home, "ls")
+	if strings.ContainsAny(out, "\x1b\a") || strings.Count(out, "\n") != 3 {
+		t.Errorf("%q", out)
+	}
+	if !strings.Contains(out, "https://a.test/注文  \"") {
+		t.Errorf("plain text is quoted: %q", out)
+	}
 }
 
 func TestExportNothing(t *testing.T) {

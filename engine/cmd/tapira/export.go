@@ -11,8 +11,11 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"text/tabwriter"
+	"unicode"
+	"unicode/utf8"
 
 	"tapira/internal/control"
 	"tapira/internal/home"
@@ -54,10 +57,10 @@ func list(args []string) (int, error) {
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(w, "ID\tKIND\tSTATUS\tMETHOD\tPROTO\tREQ\tRESP\tTTFB\tTIME\tURL")
 	for _, r := range rs {
-		fmt.Fprintf(w, "%d\t%s\t%d\t%s\t%s\t%d\t%d\t%.1fms\t%.1fms\t%s\n", r.ID, r.Kind, r.Status, r.Method, r.Proto,
-			r.ReqSize, r.RespSize, float64(r.FirstByte)/1000, float64(r.Duration)/1000, strings.TrimSpace(r.URL+"  "+r.Op))
+		fmt.Fprintf(w, "%d\t%s\t%d\t%s\t%s\t%d\t%d\t%.1fms\t%.1fms\t%s\n", r.ID, r.Kind, r.Status, printable(r.Method), printable(r.Proto),
+			r.ReqSize, r.RespSize, float64(r.FirstByte)/1000, float64(r.Duration)/1000, strings.TrimSpace(printable(r.URL)+"  "+printable(r.Op)))
 		if r.Error != "" {
-			fmt.Fprintf(w, "\t\t\t\t\t\t\t\t\t  %s\n", r.Error)
+			fmt.Fprintf(w, "\t\t\t\t\t\t\t\t\t  %s\n", printable(r.Error))
 		}
 		if r.Fault == "" && r.GRPC == 0 {
 			continue
@@ -76,6 +79,15 @@ func list(args []string) (int, error) {
 		}
 	}
 	return 0, w.Flush()
+}
+
+// printable quotes a text that could steer the terminal, because the other side
+// chose it.
+func printable(s string) string {
+	if utf8.ValidString(s) && !strings.ContainsFunc(s, func(r rune) bool { return !unicode.IsPrint(r) }) {
+		return s
+	}
+	return strconv.Quote(s)
 }
 
 // usageCode is 2 for a mistake on the command line, and 0 for a call for help.

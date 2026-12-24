@@ -4,7 +4,6 @@ package control
 
 import (
 	"bufio"
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -486,25 +485,6 @@ func (e *Engine) body(w http.ResponseWriter, r *http.Request, resp bool) {
 	}
 	// A cut or still growing body ends early; what was decoded is still good.
 	_, _ = io.Copy(w, io.LimitReader(br, limit))
-}
-
-// decoded reads up to limit bytes of a body and names the encoding that is
-// left, if any.
-func (e *Engine) decoded(b *capture.Body, header string, limit int64) ([]byte, string, error) {
-	data, err := e.load(b)
-	if err != nil {
-		return nil, "", err
-	}
-	enc := b.Encoding(header)
-	if enc == "" {
-		return data, "", nil
-	}
-	d := content.Decoder(enc, bytes.NewReader(data))
-	if d == nil {
-		return data, enc, nil
-	}
-	data, _ = io.ReadAll(io.LimitReader(d, limit)) // a cut body still has its start
-	return data, "", nil
 }
 
 // events tells the UI that something changed, at most ten times a second. It

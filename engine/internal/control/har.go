@@ -1,6 +1,7 @@
 package control
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"tapira/internal/capture"
+	"tapira/internal/content"
 )
 
 type harPair struct {
@@ -234,6 +236,7 @@ func (e *Engine) harEntry(rec *capture.Record) (h harEntry) {
 		Headers: harHeaders(rec.ReqHeader), QueryString: &query, HeadersSize: -1, BodySize: rec.Req.Size}
 	if rec.Req.Size > 0 {
 		h.Request.PostData = e.harBody(&rec.Req, rec.ReqHeader)
+		h.Request.PostData.Size = nil // only an answer has one
 	}
 	h.Response = harMessage{Status: &rec.Status, StatusText: &text, HTTPVersion: rec.Proto, Cookies: []harPair{},
 		Headers: harHeaders(rec.RespHeader + rec.RespTrail), RedirectURL: &empty, HeadersSize: -1, BodySize: rec.Resp.Size}
@@ -259,7 +262,9 @@ func (e *Engine) harEntry(rec *capture.Record) (h harEntry) {
 	} else {
 		h.Response.Content = e.harBody(&rec.Resp, rec.RespHeader)
 	}
-	h.Response.Content.Size = &size
+	if h.Response.Content.Size == nil {
+		h.Response.Content.Size = &size
+	}
 	return h
 }
 
@@ -296,10 +301,18 @@ func (e *Engine) harBody(b *capture.Body, header string) *harBody {
 	if b.Truncated != "" {
 		out.Comment = "not kept completely"
 	}
-	data, _, err := e.decoded(b, header, maxInflated)
+	data, err := e.load(b)
 	if err != nil {
 		out.Comment = err.Error()
 		return out
+	}
+	if d := content.Decoder(b.Encoding(header), bytes.NewReader(data)); d != nil {
+		data, _ = io.ReadAll(io.LimitReader(d, maxInflated+1)) // a cut body still has its start
+		if len(data) > maxInflated {
+			data, out.Comment = data[:maxInflated], "not kept completely"
+		}
+		n := int64(len(data))
+		out.Size = &n
 	}
 	if utf8.Valid(data) {
 		out.Text = string(data)
