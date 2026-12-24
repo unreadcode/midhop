@@ -183,8 +183,14 @@ class FakeClient extends EngineClient {
       ? BodyData(Uint8List.fromList([0, 0, 0, 0, 6, 8, 1, 0x12, 2, 104, 105]), '')
       : BodyData(utf8.encode(response ? _json : (id == 2 ? 'name=Ada+L&city=Z%C3%BCrich&x' : '')), '');
 
+  /// Messages in place of the usual ones.
+  List<Message>? talk;
+
   @override
-  Future<(int, List<Message>)> messages(int id, {required int offset, required int limit}) async => (
+  Future<(int, List<Message>)> messages(int id, {required int offset, required int limit}) async =>
+      talk == null ? _messages(id, offset, limit) : (talk!.length, talk!.skip(offset).take(limit).toList());
+
+  (int, List<Message>) _messages(int id, int offset, int limit) => (
     200,
     [
       for (var i = offset; i < 200 && i < offset + limit; i++)

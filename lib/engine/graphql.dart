@@ -14,6 +14,59 @@ String? readGraphQL(String body) {
   } on FormatException {
     return null;
   }
+  return _write(json);
+}
+
+/// Reads a GraphQL request that uploads files, by the fields of its form. The
+/// variables are null where the files go, so those are named there.
+String? readUpload(List<FormPart> form) {
+  FormPart? field(String name) => form.where((f) => f.name == name && f.file == null).firstOrNull;
+  final body = field('operations')?.value;
+  if (body == null || body.length > 1000000 || !body.contains('"query"')) return null;
+  final Object? json;
+  try {
+    json = jsonDecode(body);
+  } on FormatException {
+    return null;
+  }
+  Object? map;
+  try {
+    map = jsonDecode(field('map')?.value ?? '');
+  } on FormatException {
+    // The query can be read without it.
+  }
+  if (map is Map) {
+    final files = {
+      for (final f in form)
+        if (f.file case final file?) f.name: '<$file, ${formatSize(f.size)}>',
+    };
+    for (final MapEntry(:key, value: paths) in map.entries) {
+      if (files[key] case final file? when paths is List) {
+        for (final path in paths) {
+          if (path is String) _put(json, path.split('.'), file);
+        }
+      }
+    }
+  }
+  return _write(json);
+}
+
+/// Puts [value] where [path] leads, if there is nothing yet.
+void _put(Object? json, List<String> path, String value) {
+  var at = json;
+  for (final (i, step) in path.indexed) {
+    final Object? key = at is List ? int.tryParse(step) : step;
+    if (at is List ? key is! int || key < 0 || key >= at.length : at is! Map || !at.containsKey(key)) return;
+    final next = at is List ? at[key as int] : (at as Map)[key];
+    if (i < path.length - 1) {
+      at = next;
+    } else if (next == null) {
+      at is List ? at[key as int] = value : (at as Map)[key] = value;
+    }
+  }
+}
+
+String? _write(Object? json) {
   final out = <String>[];
   for (final call in json is List ? json : [json]) {
     if (call is! Map || call['query'] is! String) return null;

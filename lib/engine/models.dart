@@ -164,7 +164,8 @@ class Message {
       event = j['event'] as String? ?? '',
       id = j['id'] as String? ?? '',
       size = j['size'] as int,
-      data = base64.decode(j['data'] as String? ?? '');
+      data = base64.decode(j['data'] as String? ?? ''),
+      call = j['call'] == null ? null : Call.fromJson(j['call'] as Map<String, dynamic>);
 
   /// Since the request started; negative if unknown.
   final Duration at;
@@ -178,6 +179,9 @@ class Message {
   final int size;
   final Uint8List data;
 
+  /// Set if GraphQL is spoken over the WebSocket.
+  final Call? call;
+
   String get kind => switch (opcode) {
     0 => event.isEmpty ? 'message' : event,
     1 => 'text',
@@ -187,6 +191,25 @@ class Message {
     10 => 'pong',
     _ => '$opcode',
   };
+}
+
+/// What a message of GraphQL over a WebSocket is about.
+class Call {
+  Call.fromJson(Map<String, dynamic> j)
+    : type = j['type'] as String,
+      id = j['id'] as String? ?? '',
+      name = j['name'] as String? ?? '',
+      fault = j['fault'] == null ? null : Fault.fromJson(j['fault'] as Map<String, dynamic>);
+
+  /// Such as "subscribe" or "next".
+  final String type;
+
+  /// Of the operation. The name is like "subscription OnMessage"; it is empty
+  /// if the message that started the operation is not known.
+  final String id, name;
+
+  /// The errors that the message reports.
+  final Fault? fault;
 }
 
 /// What a rule does. The names are the engine's.

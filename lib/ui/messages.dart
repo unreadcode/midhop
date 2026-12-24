@@ -412,6 +412,26 @@ class _Line extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                 ],
+                if (m.call?.fault case final fault?) ...[
+                  Tooltip(
+                    message: [
+                      fault.partial ? t.partlyFailed : t.failed,
+                      for (final e in fault.errors)
+                        if (e.message.isNotEmpty) e.message,
+                      if (fault.count > fault.errors.length) t.moreFaults(fault.count - fault.errors.length),
+                    ].join('\n'),
+                    child: Icon(
+                      CupertinoIcons.exclamationmark_circle,
+                      size: 14,
+                      color: selected
+                          ? p.onSelection
+                          : fault.partial
+                          ? p.warning
+                          : p.danger,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 Expanded(
                   child: Text.rich(
                     TextSpan(
@@ -422,6 +442,19 @@ class _Line extends StatelessWidget {
                             text: '${m.kind}  ',
                             style: TextStyle(color: faint),
                           ),
+                        if (m.call case final call?) ...[
+                          TextSpan(
+                            text: '${call.type}  ',
+                            style: TextStyle(color: faint),
+                          ),
+                          if (call.name.isNotEmpty) TextSpan(text: '${call.name}  ', style: Type.strong),
+                          // Many clients use long random ones; the start tells them apart.
+                          if (call.id.isNotEmpty)
+                            TextSpan(
+                              text: '#${call.id.length > 8 ? '${call.id.substring(0, 8)}…' : call.id}  ',
+                              style: TextStyle(color: faint),
+                            ),
+                        ],
                         TextSpan(text: text),
                       ],
                     ),

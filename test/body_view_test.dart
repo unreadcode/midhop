@@ -83,6 +83,34 @@ void main() {
     expect(find.text('GraphQL'), findsNothing);
   });
 
+  testWidgets('a GraphQL upload shows its query, whatever is in the files', (tester) async {
+    const header = 'POST / HTTP/1.1\nContent-Type: multipart/form-data; boundary=b\n';
+    List<int> part(String name, List<int> body) => [
+      ...utf8.encode('--b\r\nContent-Disposition: form-data; name="$name"\r\n\r\n'),
+      ...body,
+      ...utf8.encode('\r\n'),
+    ];
+    for (final file in [
+      utf8.encode('text'),
+      [0, 1, 2, 3],
+    ]) {
+      await tester.pumpWidget(const SizedBox());
+      final body = Uint8List.fromList([
+        ...part('operations', utf8.encode(r'{"query":"mutation Add($f: Upload!){add(f:$f)}","variables":{"f":null}}')),
+        ...part('map', utf8.encode('{"0":["variables.f"]}')),
+        ...part('0"; filename="a.png', file),
+        ...utf8.encode('--b--\r\n'),
+      ]);
+      await showBytes(tester, body, header: header, response: false);
+      expect(line(r'mutation Add($f: Upload!) {'), findsOneWidget);
+      expect(line('"f": "<a.png, 4 B>"'), findsOneWidget);
+      expect(find.text('Text'), file.first == 0 ? findsNothing : findsOneWidget);
+      await tester.tap(find.text('Formatted'));
+      await tester.pumpAndSettle();
+      expect(find.text('operations'), findsOneWidget);
+    }
+  });
+
   testWidgets('a page is laid out, and can be read as it was sent', (tester) async {
     const page = '<div><p>One</p><script>if(a){b()}</script></div>';
     await showBytes(tester, utf8.encode(page), header: 'HTTP/1.1 200 OK\nContent-Type: text/html; charset=utf-8\n');

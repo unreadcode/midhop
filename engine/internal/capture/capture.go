@@ -239,6 +239,7 @@ type Tx struct {
 	head   []byte
 	tries  int
 	learnt bool
+	starts *starts
 }
 
 // Pause lets requests pass unrecorded, or ends that. Those already in the
@@ -458,6 +459,8 @@ func (s *Store) loop() {
 			s.write(it)
 			if !it.resp {
 				it.tx.learn(it.data)
+			} else {
+				it.tx.follow(nil)
 			}
 			s.queued.Add(-int64(len(it.data)))
 			if len(s.ch) == 0 && len(written) > 0 {

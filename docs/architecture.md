@@ -267,7 +267,7 @@ Go 与 Dart 的标准库都不直接支持 Named Pipe，Windows 通道以 C0 的
 | `GET /stats?by=&after=&where=&only=&host=&path=&app=&marked=` | 符合过滤条件的请求的统计，过滤参数同 `/records`；`by` 是 `host`、`path`（域名加不含查询的路径）、`app` 或 `type`，其他值返回 400。`total` 是合计，`rows` 是各组：条数、失败数（与 `error` 过滤同义）、收发的 body 大小、耗时的中位数、P95 与总和。未结束的请求、WebSocket、事件流和隧道只计条数，不计耗时，`timed` 是计入耗时的条数。按条数取前 500 组，`rest` 是没列出的组数。只读内存里的索引，不等磁盘；10 万条约 9 ms，每条路径都不同时约 50 ms |
 | `GET /records/{id}` | 单条记录的 Header 与元数据；`server` 是实际连接的地址，经上游代理时无从得知，改由 `via` 给出上游地址。`link` 是所在的连接：编号、时间、两侧地址，以及 `tls`：客户端提供的 SNI、ALPN 与加密算法（去掉 GREASE）、与两侧各自协商出的版本和算法、服务端证书的主要字段（不存原文） |
 | `GET /records/{id}/request`、`…/response` | 以原始字节流返回 body，支持 `offset` / `limit`；`decode=1` 解开 gzip、deflate、br 与 zstd，解不开的编码写在 `X-Encoding` |
-| `GET /records/{id}/messages?offset=&limit=` | SSE 事件或 WebSocket 消息，含到达时间；合并分片并解开 permessage-deflate，单条最多返回 64 KB |
+| `GET /records/{id}/messages?offset=&limit=` | SSE 事件或 WebSocket 消息，含到达时间；合并分片并解开 permessage-deflate，单条最多返回 64 KB。GraphQL 的 WebSocket 消息另有 `call`：类型、操作编号、操作名和错误 |
 | `GET /har?…` | 把符合过滤条件的请求，或 `ids=` 列出的请求，导出为 HAR 1.2 |
 | `POST /har?name=…` | 把 HAR 文件里的请求加入列表，请求体就是文件内容。返回条数、第一条的编号，文件中途损坏时附 `error`，损坏之前的保留 |
 | `PUT /marks` | 标记或取消标记若干请求 |
@@ -358,7 +358,10 @@ CLI 目前仍直接读取会话文件，后续改走同一接口；引擎未运�
 - **GraphQL 与 JSON-RPC：** 所有请求都发到同一个地址，所以列表在地址后面写出操作名，如 `mutation Login`、`tools/call`。没有名称的 GraphQL 查询写它要的字段（`query { user posts }`），一次发多个时逐个列出。地址放不下时先缩短地址。
   - 操作名由引擎的写盘协程从请求内容的前 64 KB（GET 则从地址）读出，存在记录的 `op` 里，不在转发路径上。可以按“操作名”过滤，写不写 `mutation` 都能匹配；“概要”也包括它。实现见 `engine/internal/capture/operation.go`。
   - 请求内容多一个 GraphQL 视图，显示查询语句和变量，可折叠、查找。压成一行的查询会排好版，本来就分行的保持原样。实现见 `lib/engine/graphql.dart`。
-  - 暂不识别：上传文件用的 multipart 请求、WebSocket 上的订阅。
+  - **上传文件：** multipart 请求的操作名从 `operations` 部分读出（同样只看前 64 KB），一次发多个时也逐个列出。GraphQL 视图按 `map` 把文件名和大小写在变量里对应的位置。
+  - **WebSocket 上的 GraphQL：** 只凭响应的 `Sec-WebSocket-Protocol` 识别（`graphql-transport-ws` 和旧的 `graphql-ws`），不猜其他连接。写盘的协程边收边读客户端的消息，连接还开着时就把启动过的操作名写进 `op`，去重后按先后列出，最多 200 字节。合并分片和解压与消息列表共用 `engine/internal/capture/joiner.go`。每个连接最多暂存 256 KB 未收完的消息；压缩消息解开后单条超过 1 MB、合计超过 32 MB 或无法解开时，不再找新的操作名，已找到的保留。
+    - 消息列表写出每条消息的类型、操作名和编号；带 `errors` 的消息显示感叹号，有部分数据时用警告色。这些错误不算作整个连接出错。实现见 `engine/internal/capture/graphqlws.go`。
+    - WebSocket 上的 JSON-RPC 没有可靠的识别依据，暂不识别。
   - **出错识别：** 出错时 HTTP 常常仍是 200，错误在响应内容里。写盘的协程在响应存完后检查，不在转发路径上，只看已识别出操作名的请求。GraphQL 看 `errors`，JSON-RPC 看 `error`。列表显示感叹号，概览写出错误信息、字段和代码（最多 5 个，另写总数），“出错”过滤也包含它。
   - 有错误但也返回了部分数据时算“部分失败”，用警告色；GraphQL 的 `data` 里至少有一个顶层字段不是 null 才算有数据。
   - 只读解压后的前 4 MB，错误在更后面时识别不到；事件流和分段（multipart）响应也不识别。实现见 `engine/internal/capture/fault.go`。

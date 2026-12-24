@@ -86,12 +86,7 @@ func (r *Record) unpacked(stored io.Reader) io.Reader {
 }
 
 // brief cuts a text that is too long for the list.
-func brief(s string) string {
-	if len(s) > faultText {
-		s = strings.ToValidUTF8(s[:faultText], "") + "…"
-	}
-	return s
-}
+func brief(s string) string { return clip(s, faultText) }
 
 // answer is one object in the body of an answer.
 type answer struct {

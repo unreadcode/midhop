@@ -87,6 +87,9 @@ class _BodyViewState extends State<BodyView> {
   bool _binary = false;
   TextBody? _body;
   List<FormPart>? _form;
+
+  /// The query of a GraphQL request that sends files along.
+  String? _upload;
   Uint8List? _reading;
 
   /// Whether the body is Protobuf, the message it is read as or "", and all
@@ -172,9 +175,11 @@ class _BodyViewState extends State<BodyView> {
     _form = widget.raw || widget.data.encoding.isNotEmpty || bytes.isEmpty ? null : parseForm(_contentType, bytes);
     _reading = null;
     _message = !widget.raw && widget.data.encoding.isEmpty && mayBeProtobuf(_contentType);
+    _upload = _request && _form != null ? readUpload(_form!) : null;
     _types = const [];
     if (_binary && !_message) {
       _body = null;
+      if (_upload != null) _show(TextBody(Uint8List(0))); // the files are no text, but the query is
     } else if (bytes.length < (_message && !(widget.protos?.schema.isEmpty ?? true) ? 20000 : 200000)) {
       // Finding the types that fit takes one try for each.
       _show(_message ? _named(_protobuf(_question)) : _text((bytes, _request, _contentType)));
@@ -243,6 +248,7 @@ class _BodyViewState extends State<BodyView> {
   }
 
   void _show(TextBody body) {
+    if (_upload case final text?) body.query = Lines(text, json: true);
     _body = body;
     _narrow();
   }
