@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 
 import 'check.dart';
 import 'http_file.dart';
+import 'kept_messages.dart';
 import 'request_parts.dart';
 import 'take.dart';
 
@@ -14,6 +15,8 @@ class Written {
     this.headers = '',
     this.body = '',
     this.kind = '',
+    this.socket = false,
+    this.messages,
     this.http1 = false,
     this.takes = const [],
     this.checks = const [],
@@ -30,6 +33,12 @@ class Written {
 
   /// How the body is edited.
   final String kind;
+
+  /// Whether it is a WebSocket as long as the address does not tell.
+  final bool socket;
+
+  /// Those that are kept with it. Without them, they are in the body.
+  final List<KeptMessage>? messages;
   final bool http1;
   final List<Take> takes;
   final List<Check> checks;
@@ -52,6 +61,8 @@ class Written {
     headers: headers,
     body: body,
     kind: kind,
+    socket: socket,
+    messages: messages,
     http1: http1,
     takes: takes,
     checks: checks,
@@ -70,6 +81,8 @@ class Written {
       headers == o.headers &&
       body == o.body &&
       kind == o.kind &&
+      socket == o.socket &&
+      listEquals(messages, o.messages) &&
       http1 == o.http1 &&
       captured == o.captured &&
       bodyKept == o.bodyKept &&
@@ -117,6 +130,11 @@ class Written {
     'headers': headers,
     'body': body,
     'kind': kind,
+    if (socket) 'socket': true,
+    if (messages case final all? when all.isNotEmpty || socket)
+      'messages': [
+        for (final m in all) [m.text, m.mark],
+      ],
     'http1': http1,
     'takes': _takes(takes),
     'checks': _checks(checks),
@@ -135,6 +153,11 @@ class Written {
     headers: j['headers'] as String? ?? '',
     body: j['body'] as String? ?? '',
     kind: j['kind'] as String? ?? '',
+    socket: j['socket'] as bool? ?? false,
+    messages: switch (j['messages']) {
+      final List all => [for (final m in all) KeptMessage((m as List)[0] as String, m[1] as String)],
+      _ => null,
+    },
     http1: j['http1'] as bool? ?? false,
     takes: _readTakes(j['takes']),
     checks: _readChecks(j['checks']),

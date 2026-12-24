@@ -205,7 +205,7 @@ func (e *Engine) Replay(r Replay) (int64, error) {
 	}
 	var sock *socket
 	if req.Header.Get("Upgrade") != "" { // which only asSocket sets
-		sock, r.HTTP1 = new(socket), true
+		sock, r.HTTP1 = &socket{cancel: cancel}, true
 	}
 	roots := x509.NewCertPool()
 	roots.AddCert(e.CA.Cert)

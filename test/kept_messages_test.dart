@@ -19,6 +19,10 @@ void main() {
     ]);
     expect(messagesIn('first\n===\nsecond'), const [KeptMessage('first'), KeptMessage('second')]);
     expect(messagesIn('===\n====\n===x'), const [KeptMessage('====\n===x')]);
+    expect(messagesIn('===\r\none\r\n=== wait-for-server\r\ntwo\r'), const [
+      KeptMessage('one'),
+      KeptMessage('two', 'wait-for-server'),
+    ]);
     expect(messagesIn(''), isEmpty);
     expect(messagesIn(' \n\n'), isEmpty);
   });
@@ -151,6 +155,201 @@ void main() {
       await tester.enterText(hinted('https://'), 'wss://a.test/');
       await settle(tester);
       expect(Drafts.of(s).current!.changed, isFalse);
+    });
+
+    Future<void> address(WidgetTester tester, String url) async {
+      await tester.enterText(
+        find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').endsWith('s://')),
+        url,
+      );
+      await settle(tester);
+    }
+
+    Future<void> save(WidgetTester tester) => tap(tester, find.widgetWithText(TextButton, 'Save'));
+
+    testWidgets('it stays a WebSocket when a variable takes the place of the server', (tester) async {
+      file('http-client.env.json').writeAsStringSync(r'{"$shared": {"ws": "wss://a.test"}}');
+      final s = await start(tester);
+      await newRequest(tester, name: 'Live');
+      await address(tester, 'wss://a.test/x');
+      await tap(tester, find.textContaining('Saved messages', findRichText: true));
+      await tap(tester, find.text('Add a message'));
+      await tester.enterText(hinted('Message'), 'hello');
+      await save(tester);
+      await address(tester, '{{ws}}/chat');
+      expect(sends, findsOneWidget);
+      await save(tester);
+      expect(file('favorites.http').readAsStringSync(), '### Live\nWEBSOCKET {{ws}}/chat\n\n===\nhello\n');
+
+      // But it can be something else, if one says so.
+      await address(tester, 'https://a.test/');
+      await tap(tester, tip('Method'));
+      await tap(tester, find.widgetWithText(MenuItemButton, 'POST'));
+      await address(tester, '{{ws}}/chat');
+      expect(Drafts.of(s).current!.method, 'POST');
+    });
+
+    testWidgets('what belongs to the other kind of address outlasts a restart', (tester) async {
+      const text =
+          '### Live\nWEBSOCKET wss://a.test/\n\n=== wait-for-server\nhi\n\n'
+          '### Post\nPOST https://a.test/\nContent-Type: application/json\n\n{"a": 1}\n';
+      file('favorites.http').writeAsStringSync(text);
+      for (final (name, there, back) in [
+        ('Live', 'https://a.test/', 'wss://a.test/'),
+        ('Post', 'wss://a.test/', 'https://a.test/'),
+      ]) {
+        await start(tester);
+        await tap(tester, find.text(name).first);
+        await address(tester, there);
+        await tester.pump(const Duration(seconds: 1));
+        final s = await start(tester);
+        expect(Drafts.of(s).current!.changed, isTrue);
+        await address(tester, back);
+        expect(Drafts.of(s).current!.changed, isFalse, reason: name);
+        Drafts.of(s).close(Drafts.of(s).current!);
+        await tester.pump(const Duration(seconds: 1));
+      }
+    });
+
+    testWidgets('a message that cannot be kept stays one', (tester) async {
+      file('favorites.http').writeAsStringSync('### Live\nWEBSOCKET wss://a.test/\n\n===\nold\n');
+      await start(tester);
+      await tap(tester, find.text('Live'));
+      await tester.enterText(hinted('Message'), 'a\n===\nb');
+      await tester.pump(const Duration(seconds: 1));
+      await start(tester);
+      expect(sends, findsOneWidget);
+      await save(tester);
+      expect(find.textContaining('.http file cannot hold'), findsOneWidget);
+    });
+
+    testWidgets('a pasted command leaves the messages', (tester) async {
+      file('favorites.http').writeAsStringSync('### Live\nWEBSOCKET wss://a.test/\n\n===\nhi\n');
+      await start(tester);
+      await tap(tester, find.text('Live'));
+      await address(tester, "curl 'wss://a.test/' -H 'A: new'");
+      expect(find.textContaining('Saved messages 1', findRichText: true), findsOneWidget);
+      await save(tester);
+      expect(file('favorites.http').readAsStringSync(), '### Live\nWEBSOCKET wss://a.test/\nA: new\n\n===\nhi\n');
+    });
+
+    testWidgets('a message is sent as it is in the field', (tester) async {
+      file('favorites.http').writeAsStringSync('### Live\nWEBSOCKET wss://a.test/\n\n===\nhi\n');
+      final s = await start(tester);
+      await tap(tester, find.text('Live'));
+      await connect(tester);
+      await tester.enterText(hinted('Message').first, 'NICK x\n');
+      await settle(tester);
+      await tap(tester, sends);
+      expect(s.fake.said, ['NICK x\n']);
+    });
+
+    testWidgets('a sent message is kept with its variables, not their values', (tester) async {
+      file('http-client.private.env.json').writeAsStringSync(r'{"$shared": {"token": "s3cret"}}');
+      file('favorites.http').writeAsStringSync('### Live\nWEBSOCKET wss://a.test/\n');
+      final s = await start(tester);
+      await tap(tester, find.text('Live'));
+      await connect(tester);
+      await tester.enterText(hinted('Message'), 'auth {{token}}');
+      await tap(tester, find.widgetWithText(FilledButton, 'Send'));
+      expect(s.fake.said, ['auth s3cret']);
+      await tester.enterText(hinted('Message'), 'auth s3cret'); // as from the list
+      await settle(tester);
+      await tap(tester, icon(CupertinoIcons.bookmark));
+      await save(tester);
+      expect(file('favorites.http').readAsStringSync(), contains('auth {{token}}'));
+    });
+
+    testWidgets('what is being written outlasts the connection', (tester) async {
+      file('favorites.http').writeAsStringSync('### Live\nWEBSOCKET wss://a.test/\n');
+      final s = await start(tester);
+      await tap(tester, find.text('Live'));
+      await connect(tester);
+      await tester.enterText(hinted('Message'), 'long text');
+      await tap(tester, find.textContaining('Response headers', findRichText: true).last);
+      await tap(tester, find.descendant(of: page, matching: find.text('Messages')));
+      expect(find.text('long text'), findsOneWidget);
+      await tap(tester, find.widgetWithText(OutlinedButton, 'Disconnect'));
+      s.changed(); // as the engine says
+      s.fake.nextSocket++;
+      await settle(tester);
+      await connect(tester);
+      expect(find.text('long text'), findsOneWidget);
+
+      // With an address of the other kind, there is no place to keep one.
+      await address(tester, 'https://a.test/');
+      expect(icon(CupertinoIcons.bookmark), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('one that is still to open can be given up, and is not opened twice', (tester) async {
+      file('favorites.http').writeAsStringSync('### Live\nWEBSOCKET wss://a.test/\n');
+      final s = await start(tester);
+      s.fake.stall = true;
+      await tap(tester, find.text('Live'));
+      await connect(tester);
+      expect(find.widgetWithText(FilledButton, 'Connect'), findsNothing);
+      await tap(tester, find.widgetWithText(OutlinedButton, 'Disconnect'));
+      expect(s.fake.opening, isNull);
+      s.changed();
+      await settle(tester);
+      await connect(tester);
+      expect(s.fake.opening, isNotNull);
+      Drafts.of(s).close(Drafts.of(s).current!);
+      await settle(tester);
+      expect(s.fake.opening, isNull);
+    });
+
+    testWidgets('another engine has no connection of the one before', (tester) async {
+      file('favorites.http').writeAsStringSync('### Live\nWEBSOCKET wss://a.test/\n');
+      final s = await start(tester);
+      await tap(tester, find.text('Live'));
+      await connect(tester);
+      s.other = FakeClient()..forgot = true;
+      s.changed();
+      await settle(tester);
+      expect(find.widgetWithText(OutlinedButton, 'Disconnect'), findsNothing);
+      await connect(tester);
+      expect(s.fake.sent.length + s.other!.sent.length, 2);
+    });
+
+    testWidgets('variables of the group count in a tab from before a restart', (tester) async {
+      file('Shop.http').writeAsStringSync('@room = 7\n');
+      await start(tester);
+      await tap(tester, tip('New request').first);
+      await tap(tester, find.descendant(of: find.byType(AlertDialog), matching: find.text('Shop')));
+      await newRequest(tester, name: 'Live', socket: true, asked: true);
+      await address(tester, 'wss://a.test/');
+      await tester.pump(const Duration(seconds: 1));
+      final s = await start(tester);
+      await connect(tester);
+      await tester.enterText(hinted('Message'), 'join {{room}}');
+      await tap(tester, find.widgetWithText(FilledButton, 'Send'));
+      expect(s.fake.said, ['join 7']);
+    });
+
+    testWidgets('a GET at a WebSocket address is not changed by a look', (tester) async {
+      file('favorites.http').writeAsStringSync('### Live\nGET wss://a.test/\n');
+      final s = await start(tester);
+      await tap(tester, find.text('Live'));
+      expect((Drafts.of(s).current!.method, Drafts.of(s).current!.changed), ('WS', false));
+    });
+
+    testWidgets('there is room for messages in the smallest window', (tester) async {
+      file('favorites.http').writeAsStringSync('### Live\nWEBSOCKET wss://a.test/\n\n===\nhi\n');
+      await start(tester);
+      tester.view.physicalSize = const Size(960, 480);
+      await settle(tester);
+      await tap(tester, find.text('Live'));
+      await connect(tester);
+      await tester.enterText(hinted('Message').last, 'a\nb\nc\nd\ne\nf');
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      await tap(tester, find.widgetWithText(FilledButton, 'Send'));
+      await tap(tester, find.textContaining('message 199', findRichText: true).last);
+      expect(tester.takeException(), isNull);
+      await tap(tester, find.textContaining('message 198', findRichText: true).last);
+      expect(tester.takeException(), isNull);
     });
   });
 }

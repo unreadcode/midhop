@@ -356,7 +356,8 @@ class Drafts extends ChangeNotifier {
           // One that is gone or was changed elsewhere can be kept anew.
           saved == null ? group = path : source = there;
         }
-        if (group != null && group != _library.own && !(_library.isOwn(group) && File(group).existsSync())) {
+        final open = _library.isOwn(group ?? '') || _session.prefs.httpFiles.contains(group);
+        if (group != null && group != _library.own && !(open && File(group).existsSync())) {
           group = null;
         }
         final placed = d['placed'] as bool? ?? false;

@@ -3,8 +3,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:midhop/engine/written.dart';
 import 'package:midhop/ui/compose.dart';
 import 'package:midhop/ui/drafts.dart';
+import 'package:midhop/ui/favorites.dart';
 
 import 'fakes.dart';
 
@@ -107,5 +109,63 @@ void main() {
     await tester.pumpAndSettle();
     await save(tester);
     expect(dialog, findsOneWidget);
+  });
+
+  testWidgets('a group that cannot be written, or was closed, is asked for again', (tester) async {
+    final shop = file('Shop.http')..writeAsStringSync('');
+    final other = Directory('${home.path}/other')..createSync();
+    final outside = File('${other.path}/mine.http')..writeAsStringSync('');
+    final s = await start(tester);
+    s.prefs.httpFiles = [outside.path];
+    await page(tester);
+    Future<void> make(String group, String name) async {
+      await tester.tap(tip('New request').first);
+      await settle(tester);
+      await tester.tap(find.descendant(of: dialog, matching: find.text(group)));
+      await newRequest(tester, name: name, asked: true);
+      await tester.enterText(hinted('https://').last, 'https://a.test/$name');
+      await tester.pumpAndSettle();
+    }
+
+    await make('mine.http', 'one');
+    s.prefs.httpFiles = [];
+    await tester.runAsync(libraryOf(s).load);
+    await settle(tester);
+    await save(tester);
+    expect(dialog, findsOneWidget);
+    expect(outside.readAsStringSync(), '');
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await settle(tester);
+
+    if (Platform.isWindows) return;
+    await make('Shop', 'two');
+    Process.runSync('chmod', ['444', shop.path]);
+    await tester.tap(find.widgetWithText(TextButton, 'Save').last);
+    await settle(tester);
+    expect(dialog, findsNothing);
+    await tester.tap(find.widgetWithText(TextButton, 'Save').last);
+    await settle(tester);
+    expect(dialog, findsOneWidget);
+  });
+
+  testWidgets('a file from elsewhere is still the group after a restart', (tester) async {
+    final other = Directory('${home.path}/other')..createSync();
+    final outside = File('${other.path}/mine.http')..writeAsStringSync('');
+    var s = await start(tester);
+    s.prefs.httpFiles = [outside.path];
+    Drafts.of(s).open(
+      RequestDraft(
+        group: outside.path,
+        placed: true,
+        written: const Written(name: 'Mine', method: 'GET', url: 'https://a.test/'),
+      ),
+    );
+    await settle(tester);
+    s.prefs
+      ..save()
+      ..saveNow();
+    await tester.pump(const Duration(seconds: 1));
+    s = await start(tester);
+    expect(Drafts.of(s).current!.group, outside.path);
   });
 }

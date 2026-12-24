@@ -94,10 +94,11 @@ class FakeClient extends EngineClient {
 
   @override
   Future<Detail> record(int id) async {
+    if (forgot && socket != id) throw EngineError(404, 'no such request');
     final (kind, method, type) = switch (id) {
       2 => ('http', 'POST', 'application/json'),
       3 => ('http', 'GET', 'text/event-stream'),
-      4 || socketId => ('websocket', 'GET', ''),
+      _ when _isSocket(id) => ('websocket', 'GET', ''),
       5 => ('event', 'TLS', ''),
       grpcId => ('http', 'POST', 'application/grpc'),
       webCallId => ('http', 'POST', 'application/grpc-web+proto'),
@@ -156,7 +157,7 @@ class FakeClient extends EngineClient {
       if (id == grpcId) 'resp_trailer': 'Grpc-Status: 5\r\nGrpc-Message: no%20such%20user\r\n',
       if (id == webCallId) 'call': {'code': 7, 'message': '100% closed'},
       'error': id == 5 ? 'client rejected the TLS handshake (consider --passthrough pinned.example.com)' : '',
-      'done': id != 3 && id != socket && !pending,
+      'done': id != 3 && id != socket && id != opening && !pending,
       'writable': id == socket,
       'first_byte_us': 80000,
       'duration_us': 250000,
@@ -197,9 +198,9 @@ class FakeClient extends EngineClient {
       for (var i = offset; i < 200 && i < offset + limit; i++)
         Message.fromJson({
           'at_us': i * 120000,
-          'op': id == 4 || id == socketId ? 1 : 0,
-          'client': (id == 4 || id == socketId) && i.isEven,
-          'event': id == 4 || id == socketId ? '' : 'delta',
+          'op': _isSocket(id) ? 1 : 0,
+          'client': _isSocket(id) && i.isEven,
+          'event': _isSocket(id) ? '' : 'delta',
           'size': 30,
           'data': base64.encode(utf8.encode('{"index":$i,"text":"message $i"}')),
         }),
@@ -227,12 +228,21 @@ class FakeClient extends EngineClient {
       'from': bodyFrom,
       if (pieces.isNotEmpty) 'pieces': pieces,
     });
-    if (url.startsWith('ws')) return socket = socketId;
+    if (url.startsWith('ws')) return stall ? opening = nextSocket : socket = nextSocket;
     return answers;
   }
 
   /// The record of what is sent.
   int answers = 1;
+
+  /// Whether servers take their time to open a WebSocket, and which one waits.
+  bool stall = false;
+  int? opening;
+  bool forgot = false; // its records
+
+  /// The record of the next WebSocket that is opened.
+  int nextSocket = socketId;
+  bool _isSocket(int id) => id == 4 || id == socketId || id == nextSocket;
 
   /// The WebSocket that is open, and what was sent over it.
   int? socket;
@@ -243,7 +253,7 @@ class FakeClient extends EngineClient {
       id == socket ? said.add(text) : throw EngineError(409, 'not open');
 
   @override
-  Future<void> closeSocket(int id) async => socket = null;
+  Future<void> closeSocket(int id) async => id == opening ? opening = null : socket = null;
 
   @override
   Future<List<Rule>> rules() async => [for (final r in kept) Rule.fromJson(r.toJson())];
@@ -357,7 +367,15 @@ class FakeSession extends EngineSession {
   final fake = FakeClient();
 
   @override
-  EngineClient? get client => fake;
+  EngineClient? get client => other ?? fake;
+
+  /// The engine after another start.
+  FakeClient? other;
+
+  void changed() {
+    tick++;
+    notifyListeners();
+  }
 
   @override
   EngineClient get connected => fake;

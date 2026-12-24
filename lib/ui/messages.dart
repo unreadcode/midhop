@@ -18,13 +18,16 @@ import 'sheet.dart';
 
 /// What the page of a request does with the messages of its WebSocket.
 class MessageTools {
-  const MessageTools({required this.ready, required this.keep});
+  const MessageTools({required this.text, required this.ready, required this.keep});
+
+  /// What is being written, which outlasts the connection.
+  final TextEditingController text;
 
   /// Puts in the values of variables.
   final String Function(String text) ready;
 
-  /// Keeps one with the request.
-  final void Function(String text) keep;
+  /// Keeps one with the request, if that is one for a WebSocket now.
+  final void Function(String text)? keep;
 }
 
 /// The messages of a WebSocket or an event stream, and the chosen one below.
@@ -58,7 +61,8 @@ class _MessagesViewState extends State<MessagesView> {
   int _total = 0, _tick = -1;
   bool _loading = false, _loaded = false, _wasRunning = true;
   int? _chosen;
-  final _scroll = ScrollController(), _text = TextEditingController();
+  final _scroll = ScrollController(), _own = TextEditingController();
+  TextEditingController get _text => widget.tools?.text ?? _own;
 
   /// The newest message stays in sight while one writes.
   bool _atEnd = true;
@@ -81,7 +85,7 @@ class _MessagesViewState extends State<MessagesView> {
   @override
   void dispose() {
     _scroll.dispose();
-    _text.dispose();
+    _own.dispose();
     super.dispose();
   }
 
@@ -137,20 +141,29 @@ class _MessagesViewState extends State<MessagesView> {
   @override
   Widget build(BuildContext context) => !widget.writable
       ? _list(context)
-      : Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: NotificationListener<ScrollUpdateNotification>(
-                onNotification: (n) {
-                  if (n.depth == 0) _atEnd = n.metrics.pixels >= n.metrics.maxScrollExtent - 4;
-                  return false;
-                },
-                child: _list(context),
+      : LayoutBuilder(
+          builder: (context, box) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: NotificationListener<ScrollUpdateNotification>(
+                  onNotification: (n) {
+                    if (n.depth == 0) _atEnd = n.metrics.pixels >= n.metrics.maxScrollExtent - 4;
+                    return false;
+                  },
+                  child: _list(context),
+                ),
               ),
-            ),
-            _Writer(session: widget.session, id: widget.id, text: _text, tools: widget.tools),
-          ],
+              _Writer(
+                session: widget.session,
+                id: widget.id,
+                text: _text,
+                tools: widget.tools,
+                // Some of the list stays in sight.
+                lines: ((box.maxHeight - 120) ~/ 20).clamp(1, 5),
+              ),
+            ],
+          ),
         );
 
   Widget _list(BuildContext context) {
@@ -188,40 +201,48 @@ class _MessagesViewState extends State<MessagesView> {
               decoration: BoxDecoration(
                 border: Border(top: BorderSide(color: p.line)),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (widget.writable && open.fromClient && _textOf(open) != null)
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
-                        child: Wrap(
-                          spacing: 6,
-                          children: [
-                            if (widget.tools case final tools?)
-                              TextButton(onPressed: () => tools.keep(_textOf(open)!), child: Text(t.saveMessage)),
-                            TextButton(onPressed: () => _text.text = _textOf(open)!, child: Text(t.editResend)),
-                          ],
+              // In a low window its text would have no room below the buttons.
+              child: LayoutBuilder(
+                builder: (_, box) => SingleChildScrollView(
+                  child: SizedBox(
+                    height: box.maxHeight < 110 ? 110 : box.maxHeight,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (widget.writable && open.fromClient && _textOf(open) != null)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+                              child: Wrap(
+                                spacing: 6,
+                                children: [
+                                  if (widget.tools?.keep case final keep?)
+                                    TextButton(onPressed: () => keep(_textOf(open)!), child: Text(t.saveMessage)),
+                                  TextButton(onPressed: () => _text.text = _textOf(open)!, child: Text(t.editResend)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        if (open.size > open.data.length)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                            child: Text(t.partKB(formatSize(open.size)), style: Type.small.copyWith(color: p.warning)),
+                          ),
+                        Expanded(
+                          child: BodyView(
+                            key: ValueKey(chosen),
+                            info: BodyInfo(size: open.size, stored: open.size),
+                            data: BodyData(open.data, ''),
+                            header: '',
+                            running: false,
+                            wrap: widget.session.prefs.wrap,
+                          ),
                         ),
-                      ),
-                    ),
-                  if (open.size > open.data.length)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                      child: Text(t.partKB(formatSize(open.size)), style: Type.small.copyWith(color: p.warning)),
-                    ),
-                  Expanded(
-                    child: BodyView(
-                      key: ValueKey(chosen),
-                      info: BodyInfo(size: open.size, stored: open.size),
-                      data: BodyData(open.data, ''),
-                      header: '',
-                      running: false,
-                      wrap: widget.session.prefs.wrap,
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -236,11 +257,12 @@ String? _textOf(Message m) =>
 
 /// Where one writes messages.
 class _Writer extends StatefulWidget {
-  const _Writer({required this.session, required this.id, required this.text, this.tools});
+  const _Writer({required this.session, required this.id, required this.text, required this.lines, this.tools});
 
   final EngineSession session;
   final int id;
   final TextEditingController text;
+  final int lines;
   final MessageTools? tools;
 
   @override
@@ -336,7 +358,12 @@ class _WriterState extends State<_Writer> {
           if (_error.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
-              child: Text(_error, style: Type.small.copyWith(color: p.danger)),
+              child: Text(
+                _error,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Type.small.copyWith(color: p.danger),
+              ),
             ),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
@@ -375,19 +402,19 @@ class _WriterState extends State<_Writer> {
                     controller: widget.text,
                     focusNode: _focus,
                     minLines: 1,
-                    maxLines: 5,
+                    maxLines: widget.lines,
                     style: Type.mono,
                     decoration: fieldDecoration(p, hint: t.messageHint, mono: true),
                   ),
                 ),
               ),
-              if (widget.tools case final tools?)
+              if (widget.tools?.keep case final keep?)
                 ValueListenableBuilder(
                   valueListenable: widget.text,
                   builder: (_, typed, _) => IconButton(
                     tooltip: t.saveMessage,
                     icon: const Icon(CupertinoIcons.bookmark, size: 14),
-                    onPressed: typed.text.trim().isEmpty ? null : () => tools.keep(typed.text),
+                    onPressed: typed.text.trim().isEmpty ? null : () => keep(typed.text),
                   ),
                 ),
               const SizedBox(width: 8),

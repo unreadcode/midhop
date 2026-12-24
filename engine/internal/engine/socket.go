@@ -25,6 +25,7 @@ type socket struct {
 	mu      sync.Mutex
 	conn    net.Conn // below TLS
 	body    io.ReadWriteCloser
+	cancel  func() // gives up while it is not open yet
 	open    bool
 	closing bool
 	ended   bool
@@ -82,6 +83,18 @@ func (s *socket) send(op byte, data []byte) error {
 	}
 	s.closing = op == 8
 	return s.write(op, data)
+}
+
+// giveUp ends a socket that is still to open, and tells whether it was one.
+func (s *socket) giveUp() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.open || s.ended || s.closing {
+		return false
+	}
+	s.closing = true
+	s.cancel()
+	return true
 }
 
 // run reads until the connection ends.
@@ -160,11 +173,16 @@ func (e *Engine) SendMessage(id int64, text string) error {
 	return ErrNoSocket
 }
 
-// CloseSocket says goodbye, and ends the connection if there is no answer.
+// CloseSocket says goodbye, and ends the connection if there is no answer. One
+// that is not open yet is given up.
 func (e *Engine) CloseSocket(id int64) error {
 	s := e.socket(id)
 	if s == nil {
 		return ErrNoSocket
+	}
+	if s.giveUp() {
+		e.Store.Touch()
+		return nil
 	}
 	if err := s.send(8, []byte{1000 >> 8, 1000 & 0xff}); err != nil {
 		return err
@@ -188,6 +206,11 @@ func (e *Engine) keep(id int64, s *socket) {
 // follow serves an open socket to its end.
 func (e *Engine) follow(s *socket, body io.ReadWriteCloser) {
 	s.mu.Lock()
+	if s.closing { // given up just now
+		s.mu.Unlock()
+		body.Close()
+		return
+	}
 	s.body, s.open = body, true
 	s.mu.Unlock()
 	e.Store.Touch()

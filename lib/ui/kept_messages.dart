@@ -28,12 +28,20 @@ class MessageRows {
   final _removed = <MessageField>[]; // still shown until the next frame
   String _body = '';
 
-  void load(String body) {
+  /// Shows what is in [body], or what was typed since.
+  void load(String body, [List<KeptMessage>? typed]) {
     _removed.addAll(rows);
+    _body = body;
     rows
       ..clear()
-      ..addAll([for (final m in messagesIn(_body = body)) MessageField(m, _changed)]);
+      ..addAll([for (final m in typed ?? messagesIn(body)) MessageField(m, _changed)]);
   }
+
+  /// As they are in the fields.
+  List<KeptMessage> get typed => [
+    for (final r in rows)
+      if (!r.value.blank) KeptMessage(r.text.text, r._mark),
+  ];
 
   List<KeptMessage> get _values => [
     for (final r in rows)
@@ -51,9 +59,9 @@ class MessageRows {
 
   /// Adds a message, unless it is there already.
   void add([String text = '']) {
-    final m = KeptMessage(messageText(text));
-    if (!m.blank && rows.any((r) => r.value.text == m.text)) return;
-    rows.add(MessageField(m, _changed));
+    final m = messageText(text);
+    if (m.isNotEmpty && rows.any((r) => r.value.text == m)) return;
+    rows.add(MessageField(KeptMessage(text), _changed));
     _changed();
   }
 
@@ -103,7 +111,7 @@ class KeptMessagesView extends StatelessWidget {
                 IconButton(
                   tooltip: t.send,
                   icon: const Icon(CupertinoIcons.paperplane, size: 14),
-                  onPressed: send == null || row.value.text.isEmpty ? null : () => send(row.value.text),
+                  onPressed: send == null || row.value.text.isEmpty ? null : () => send(row.text.text),
                 ),
                 IconButton(
                   tooltip: t.removeThis,

@@ -14,6 +14,7 @@ import '../engine/curl.dart';
 import '../engine/environments.dart';
 import '../engine/format.dart';
 import '../engine/http_file.dart';
+import '../engine/kept_messages.dart';
 import '../engine/models.dart';
 import '../engine/request_parts.dart';
 import '../engine/session.dart';
@@ -189,11 +190,34 @@ class _ComposePageState extends State<ComposePage> {
   late final _messages = MessageRows(_typed);
 
   /// The address decides once it tells. Before that, and where a variable stands
-  /// for its server, it is what was chosen.
+  /// for its server, it is what was chosen, or what the address said last.
   bool get _socket =>
-      isSocketUrl(_url.text) ||
-      _method.text == socketMethod && !RegExp(r'^\s*https?://', caseSensitive: false).hasMatch(_url.text);
+      isSocketUrl(_url.text) || _asSocket && !RegExp(r'^\s*https?://', caseSensitive: false).hasMatch(_url.text);
+  bool _asSocket = false;
+
   bool get _connected => _answer?.id == _sent && (_answer?.writable ?? false);
+
+  /// Whether what was sent last is a WebSocket that has not ended, open or not.
+  bool get _open => _connected || _sentSocket && (_answer?.id != _sent || !_answer!.done);
+  bool _sentSocket = false;
+
+  /// The engine that has it. Another one knows nothing of it.
+  EngineClient? _sentBy;
+
+  void _sessionChanged() {
+    if (_sentBy == null || widget.session.client == _sentBy) return;
+    setState(() {
+      _sentBy = _answer = null;
+      _sentSocket = false;
+    });
+  }
+
+  /// The message that is being written.
+  final _message = TextEditingController();
+
+  /// What messages said before their variables got values, which are not for a
+  /// file.
+  final _asTyped = <String, String>{};
 
   @override
   void initState() {
@@ -226,6 +250,8 @@ class _ComposePageState extends State<ComposePage> {
     Environments.saved.addListener(_readEnvironments);
     widget.session.prefs.environment.addListener(_readEnvironments);
     widget.draft.addListener(_keptElsewhere);
+    widget.session.addListener(_sessionChanged);
+    libraryOf(widget.session).addListener(_readEnvironments);
     _home = _findHome();
     _environments = _home == null ? null : Environments.near(_home!.path);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -237,10 +263,12 @@ class _ComposePageState extends State<ComposePage> {
   void dispose() {
     _urlFocus.dispose();
     widget.draft.removeListener(_keptElsewhere);
+    widget.session.removeListener(_sessionChanged);
+    libraryOf(widget.session).removeListener(_readEnvironments);
     Cookies.of(widget.session).removeListener(_typed);
     Environments.saved.removeListener(_readEnvironments);
     widget.session.prefs.environment.removeListener(_readEnvironments);
-    for (final c in [_method, _url, _headers, _body, _file, _token, _user, _password]) {
+    for (final c in [_method, _url, _headers, _body, _file, _token, _user, _password, _message]) {
       c.dispose();
     }
     for (final take in [..._takes, ..._removed]) {
@@ -248,7 +276,7 @@ class _ComposePageState extends State<ComposePage> {
     }
     _checks.dispose();
     _messages.dispose();
-    if (_connected) unawaited(_disconnect(_sent!));
+    if (_open) unawaited(_disconnect(_sent!));
     super.dispose();
   }
 
@@ -256,7 +284,8 @@ class _ComposePageState extends State<ComposePage> {
   void _goOn(Written w) {
     _queryPairs = w.query;
     _headerPairs = w.fields;
-    _load(w.method, w.url, w.headers, w.body);
+    _load(w.method, w.url, w.headers, w.body, messages: w.messages);
+    if (w.socket) _asSocket = true;
     _bodyKind = _BodyKind.values.asNameMap()[w.kind] ?? _bodyKind;
     if (_bodyKind != _BodyKind.none) {
       _group = _bodyKind._group;
@@ -283,8 +312,10 @@ class _ComposePageState extends State<ComposePage> {
     method: _method.text,
     url: _url.text,
     headers: _headers.text,
-    body: _socket ? _messages.body : _body.text,
+    body: _body.text,
     kind: _bodyKind.name,
+    socket: _asSocket,
+    messages: _messages.typed,
     http1: _http1,
     takes: _now.takes,
     checks: _now.checks,
@@ -296,12 +327,20 @@ class _ComposePageState extends State<ComposePage> {
     literal: _literal,
   );
 
-  void _load(String method, String url, String headers, String body) {
-    _method.text = method;
+  /// The body of a WebSocket has its messages, unless these [messages] are what
+  /// was typed.
+  void _load(String method, String url, String headers, String body, {List<KeptMessage>? messages}) {
+    _asSocket = method == socketMethod || isSocketUrl(url);
+    _method.text = method == socketMethod ? 'GET' : method;
     _url.text = url;
     _headers.text = headers;
-    _messages.load(_socket ? body : '');
-    if (_socket) body = '';
+    final kept = widget.draft.saved;
+    if (messages != null) {
+      _messages.load(kept != null && _isSocket(kept) ? kept.body : '', messages);
+    } else {
+      _messages.load(_socket ? body : '');
+      if (_socket) body = '';
+    }
     _body.text = body;
     _readUrl();
     _readHeaders();
@@ -323,8 +362,11 @@ class _ComposePageState extends State<ComposePage> {
     _readBody();
   }
 
+  static bool _isSocket(Saved r) => r.method == socketMethod || isSocketUrl(r.url);
+
   void _readUrl() {
     _lastUrl = _url.text;
+    if (isSocketUrl(_lastUrl)) _asSocket = true;
     _queryPairs = keepOff(_queryPairs, pairsOf(queryOf(_lastUrl)));
   }
 
@@ -596,7 +638,12 @@ class _ComposePageState extends State<ComposePage> {
     final method = _method.text.trim().toUpperCase();
     return Saved(
       name: widget.draft.name,
-      method: _socket ? socketMethod : (method.isEmpty || method == socketMethod ? 'GET' : method),
+      method: !_socket
+          ? (method.isEmpty ? 'GET' : method)
+          // Which some files call so, and it means the same.
+          : isSocketUrl(_url.text) && (_saved?.method == 'GET' && isSocketUrl(_saved!.url))
+          ? 'GET'
+          : socketMethod,
       url: _url.text.trim(),
       headers: (widget.draft.captured ? withoutEncoding(_headers.text) : _headers.text).trim(),
       body: _socket ? _messages.body : (_bodyKind == _BodyKind.none ? '' : _body.text),
@@ -641,8 +688,10 @@ class _ComposePageState extends State<ComposePage> {
         if (!mounted) return;
       } else {
         final RequestDraft(:placed, :group) = widget.draft;
-        final source = placed && group != null && now.name.isNotEmpty
-            ? await addTo(group, now)
+        final library = libraryOf(widget.session);
+        final there = group == library.own || library.groups.any((g) => g.path == group && g.error.isEmpty);
+        final source = placed && group != null && there && now.name.isNotEmpty
+            ? await _place(group, now)
             : await keepFavorite(context, widget.session, now, group: group);
         if (source == null || !mounted) return;
         // At the end, maybe under a name from the dialog.
@@ -654,6 +703,15 @@ class _ComposePageState extends State<ComposePage> {
       final problem = favoriteProblem(t, e);
       if (problem == null) rethrow;
       if (mounted) setState(() => _error = problem);
+    }
+  }
+
+  Future<HttpSource> _place(String group, Saved now) async {
+    try {
+      return await addTo(group, now);
+    } on FileSystemException {
+      widget.draft.placed = false; // the next time, another group can be chosen
+      rethrow;
     }
   }
 
@@ -686,7 +744,7 @@ class _ComposePageState extends State<ComposePage> {
         _headerPairs = [];
         _literal = !d.files;
         _others.clear();
-        _load(d.method, d.url, d.headerText, d.body);
+        _load(d.method, d.url, d.headerText, d.body, messages: _messages.typed); // of which a command knows nothing
         _keepBody = _bodyLost = false;
         _original = '';
         _error = '';
@@ -699,7 +757,7 @@ class _ComposePageState extends State<ComposePage> {
 
   Future<void> _send() async {
     final d = widget.draft.from, t = AppLocalizations.of(context), session = widget.session;
-    if (_sending || _connected) return;
+    if (_sending || _open) return;
     _sending = true;
     final environment = session.prefs.environment.value, cookies = _cookies;
     final now = _now;
@@ -759,10 +817,15 @@ class _ComposePageState extends State<ComposePage> {
           takes: now.takes,
         );
       }
-      if (!mounted) return;
+      if (!mounted) {
+        if (isSocketUrl(url)) unawaited(client.closeSocket(id).catchError((_) {}));
+        return;
+      }
       setState(() {
         _sent = id;
         _answer = null;
+        _sentBy = client;
+        _sentSocket = isSocketUrl(url);
         _checks.sent(client, id, _source == null || isSocketUrl(url) ? const [] : now.checks);
       });
     } on EngineError catch (e) {
@@ -777,7 +840,11 @@ class _ComposePageState extends State<ComposePage> {
   }
 
   /// A message with the values of its variables.
-  String _readyMessage(String text) => _home?.readyMessage(text, widget.session.prefs.environment.value) ?? text;
+  String _readyMessage(String text) {
+    final ready = _home?.readyMessage(text, widget.session.prefs.environment.value) ?? text;
+    if (ready != text) _asTyped[ready] = text;
+    return ready;
+  }
 
   Future<void> _say(String text) async {
     final t = AppLocalizations.of(context), id = _sent;
@@ -798,7 +865,7 @@ class _ComposePageState extends State<ComposePage> {
   }
 
   void _keepMessage(String text) {
-    _messages.add(text);
+    _messages.add(_asTyped[text] ?? text);
     setState(() => _part = _Part.messages);
   }
 
@@ -847,7 +914,10 @@ class _ComposePageState extends State<ComposePage> {
                   padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10 - _menuEdge)),
                   backgroundColor: m == method ? WidgetStatePropertyAll(p.raised) : null,
                 ),
-                onPressed: () => _method.text = m,
+                onPressed: () => setState(() {
+                  _asSocket = false;
+                  _method.text = m;
+                }),
                 child: Text(m, maxLines: 1, overflow: TextOverflow.ellipsis, style: Type.small),
               ),
             ),
@@ -1147,7 +1217,7 @@ class _ComposePageState extends State<ComposePage> {
             _headers.text.isEmpty &&
             _body.text.isEmpty &&
             _messages.rows.isEmpty &&
-            const {'GET', socketMethod}.contains(_method.text),
+            _method.text == 'GET',
         changed: _saved != null && !_saved!.same(_now),
       );
       final now = _written;
@@ -1238,8 +1308,15 @@ class _ComposePageState extends State<ComposePage> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  if (_connected)
-                    OutlinedButton(onPressed: () => run(_disconnect(_sent!)), child: Text(t.disconnect))
+                  if (_open)
+                    OutlinedButton(
+                      onPressed: () {
+                        // The record of one that is given up may take longer to end.
+                        setState(() => _sentSocket = false);
+                        run(_disconnect(_sent!));
+                      },
+                      child: Text(t.disconnect),
+                    )
                   else
                     FilledButton(
                       onPressed: _sending ? null : () => run(_send()),
@@ -1286,7 +1363,11 @@ class _ComposePageState extends State<ComposePage> {
                                   key: ValueKey(sent),
                                   session: widget.session,
                                   id: sent,
-                                  tools: MessageTools(ready: _readyMessage, keep: _keepMessage),
+                                  tools: MessageTools(
+                                    text: _message,
+                                    ready: _readyMessage,
+                                    keep: _socket ? _keepMessage : null,
+                                  ),
                                   onAnswer: (d) {
                                     if (!mounted || d.id != _sent) return;
                                     setState(() => _answer = d);

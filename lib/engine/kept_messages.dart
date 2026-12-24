@@ -34,7 +34,9 @@ List<KeptMessage> messagesIn(String body) {
     lines.clear();
   }
 
-  for (final l in body.split('\n')) {
+  // A file whose lines do not all end alike leaves the odd ones their end.
+  for (final line in body.split('\n')) {
+    final l = line.endsWith('\r') ? line.substring(0, line.length - 1) : line;
     if (_line.firstMatch(l) case final m?) {
       end();
       mark = (m[1] ?? '').trim();

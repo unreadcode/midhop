@@ -22,6 +22,9 @@ func echoSocket(t *testing.T) http.HandlerFunc {
 			http.Error(w, "who are you?", http.StatusUnauthorized)
 			return
 		}
+		if r.URL.Path == "/slow" {
+			time.Sleep(200 * time.Millisecond)
+		}
 		h := r.Header
 		if r.Method != "GET" || h.Get("Sec-WebSocket-Version") != "13" || len(h.Get("Sec-WebSocket-Key")) != 24 ||
 			h.Get("Sec-WebSocket-Extensions") != "" || h.Get("Sec-WebSocket-Protocol") != "chat" || h.Get("X-A") != "1" {
@@ -165,6 +168,15 @@ func testOpenSocket(t *testing.T, tls bool) {
 		t.Fatal(err)
 	}
 	wait("end without an answer", done(id))
+
+	id = open("/slow")
+	if l.e.Writable(id) || !errors.Is(l.e.SendMessage(id, "early"), ErrNoSocket) {
+		t.Error("open without an answer")
+	}
+	if err := l.e.CloseSocket(id); err != nil {
+		t.Fatal(err)
+	}
+	wait("given up", done(id))
 
 	id = open("/no")
 	wait("refused", done(id))
