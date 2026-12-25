@@ -166,6 +166,8 @@ Captured requests contain cookies and tokens. They stay on your machine, readabl
 
 The app deletes what it captured when you quit, unless you choose in the settings to keep it. The last sessions of the command line are kept, up to 2 GB.
 
+When it starts and once a day, the app asks GitHub whether there is a newer version. It sends nothing about you, not even which version you have, and you can turn it off in the settings. The command line never asks.
+
 ## More
 
 - [Design](docs/architecture.md) and [progress](docs/sprint0.md), both in Chinese

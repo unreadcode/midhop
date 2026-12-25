@@ -83,6 +83,12 @@ class EngineClient {
 
   Future<EngineStatus> status() async => EngineStatus.fromJson(await _json('GET', _uri('/status')));
 
+  /// Asks GitHub for a newer release. Null if there is none.
+  Future<Release?> newer() async {
+    final j = await _json('GET', _uri('/update')), version = j['version'] as String;
+    return version.isEmpty ? null : Release(version, j['url'] as String);
+  }
+
   Map<String, String> _query(Filter filter) => {
     if (filter.where.isNotEmpty) 'where': jsonEncode(filter.where),
     if (filter.only.isNotEmpty) 'only': filter.only,

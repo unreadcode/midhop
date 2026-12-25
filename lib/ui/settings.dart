@@ -271,6 +271,8 @@ class _SettingsSheetState extends State<SettingsSheet> {
     if (mounted) closeSheet(context);
   });
 
+  String get _version => (widget.session.status?.version ?? '').replaceFirst(RegExp('^v'), '');
+
   Future<void> _trust(bool on) => _run(() async {
     final s = widget.session;
     if (on) {
@@ -521,6 +523,16 @@ class _SettingsSheetState extends State<SettingsSheet> {
                 child: OutlinedButton(onPressed: () => unawaited(_addProtos()), child: Text(t.addProtoPath)),
               ),
             ],
+            gap,
+            heading(t.updates, [if (_version.isNotEmpty) t.thisVersion(_version), t.updatesHelp].join('\n')),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Segments(
+                options: [(true, t.updatesOn), (false, t.updatesOff)],
+                selected: widget.session.updates.on,
+                onSelect: (v) => setState(() => widget.session.updates.turn(v)),
+              ),
+            ),
             gap,
             heading(
               t.certificate,

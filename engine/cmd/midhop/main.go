@@ -34,6 +34,7 @@ import (
 	"midhop/internal/rules"
 	"midhop/internal/runenv"
 	"midhop/internal/sysproxy"
+	"midhop/internal/update"
 )
 
 const usage = `Usage:
@@ -460,6 +461,7 @@ func serve(args []string) error {
 			},
 			Trusted: e.CA.Trusted, Trust: func() error { return trust(e.CA) },
 			Share: e.Share, Devices: e.Devices, Rules: e.Rules, Replay: e.Replay, Sockets: e, Holds: e,
+			Newer: (&update.Checker{Current: version, Dialer: e.Dialer}).Newer,
 			Settings: func() control.Settings {
 				s := kept.Get()
 				e.Explain(s.Reverse)
@@ -481,7 +483,7 @@ func serve(args []string) error {
 				if u := e.Dialer.Current(); u != nil {
 					up = u.Redacted()
 				}
-				return control.Status{ID: e.ID, Managed: o.managed, Addr: e.ClientAddr(), Shared: e.Shared(), Upstream: up, Down: e.Dialer.Down(), SystemProxy: t.State(), Restored: restored}
+				return control.Status{Version: version, ID: e.ID, Managed: o.managed, Addr: e.ClientAddr(), Shared: e.Shared(), Upstream: up, Down: e.Dialer.Down(), SystemProxy: t.State(), Restored: restored}
 			},
 		}
 		srv := &http.Server{Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second}

@@ -952,5 +952,25 @@
   "notAPath": "Not a path",
   "showAll": "Show all",
   "valueCount": "{n, plural, =1{1 value} other{{n} values}}",
-  "@valueCount": {"placeholders": {"n": {"type": "int"}}}
+  "@valueCount": {"placeholders": {"n": {"type": "int"}}},
+  "updates": "New versions",
+  "thisVersion": "You have version {version}.",
+  "@thisVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updatesHelp": "Midhop asks GitHub for the list of releases when it starts and once a day. It sends nothing about you or your requests.",
+  "updatesOn": "Tell me",
+  "updatesOff": "Do not check",
+  "updateFound": "Midhop {version} is available. Open its page",
+  "@updateFound": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  }
 }

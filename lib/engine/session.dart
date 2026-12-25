@@ -11,6 +11,7 @@ import 'launcher.dart';
 import 'models.dart';
 import 'prefs.dart';
 import 'protos.dart';
+import 'updates.dart';
 
 enum Phase { starting, ready, stopped }
 
@@ -26,11 +27,12 @@ class EngineSession extends ChangeNotifier {
   /// What the user arranged, kept between runs.
   final Prefs prefs;
   late final protos = Protos(prefs);
+  late final updates = Updates(prefs, () => connected.newer());
 
   /// The file with the requests that the user keeps.
   String get favorites => '${_launcher.directory}${Platform.pathSeparator}favorites.http';
 
-  static const protocol = 22;
+  static const protocol = 23;
   static const pageSize = 100;
   static const _maxPages = 40;
 
@@ -298,6 +300,7 @@ class EngineSession extends ChangeNotifier {
     unawaited(loadCertificate());
     unawaited(_startCapture());
     unawaited(_shareAgain());
+    updates.start();
   }
 
   /// Asks again whether the certificate is trusted, which can also change
@@ -648,6 +651,7 @@ class EngineSession extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     unawaited(_said.close());
+    updates.dispose();
     _drop();
     super.dispose();
   }

@@ -166,6 +166,8 @@ open build/macos/Build/Products/Debug/Midhop.app
 
 退出应用时会删除抓到的内容，除非你在设置里选择保留。命令行会保留最近的几次记录，最多 2 GB。
 
+应用在启动时和之后每天向 GitHub 查询一次有没有新版本。它不发送你的任何信息，连你用的版本也不发，可以在设置里关掉。命令行不查询。
+
 ## 更多
 
 - [需求与架构](docs/architecture.md) · [当前进度](docs/sprint0.md)

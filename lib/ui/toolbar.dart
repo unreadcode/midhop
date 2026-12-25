@@ -16,9 +16,16 @@ import 'window.dart';
 /// The top of the window: whether and where Midhop captures, and what does not
 /// need a request.
 class Toolbar extends StatelessWidget {
-  const Toolbar({super.key, required this.session});
+  const Toolbar({super.key, required this.session, this.open = openPage});
 
   final EngineSession session;
+
+  /// Shows a page in the browser.
+  final Future<bool> Function(String url) open;
+
+  Future<void> _show(String page) async {
+    if (!await open(page)) session.say(page); // to be typed, at least
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -54,6 +61,22 @@ class Toolbar extends StatelessWidget {
                     ),
                   ],
                 ),
+              ),
+              ListenableBuilder(
+                listenable: s.updates,
+                builder: (context, _) => switch (s.updates.newer) {
+                  null => const SizedBox.shrink(),
+                  final newer => Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: BarButton(
+                      tooltip: t.updateFound(newer.version),
+                      icon: CupertinoIcons.arrow_up_circle,
+                      label: newer.version,
+                      color: p.accent,
+                      onTap: () => unawaited(_show(newer.page)),
+                    ),
+                  ),
+                },
               ),
               if (hasFileDialogs) ...[
                 const SizedBox(width: 8),

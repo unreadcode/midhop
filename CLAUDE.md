@@ -41,6 +41,7 @@ FLUTTER_XCODE_ARCHS=arm64 flutter build macos --release   # 不指定单一架�
 | `engine/internal/runenv` | `midhop run` 的环境变量与证书合并 |
 | `engine/internal/rules` | 改包规则：Map Local、Map Remote、拦截、限速、禁用缓存、Header Rewrite、内容改写、脚本、断点 |
 | `engine/internal/script` | 用 goja 运行用户的 JavaScript，限制时间、内存和并发 |
+| `engine/internal/update` | 向 GitHub 查询有没有新版本，只提示，不下载 |
 | `engine/internal/proc` | 按连接端口反查来源程序，不用 cgo |
 | `engine/internal/control` | 给 UI 的本地接口（Unix socket 上的 HTTP），见架构 §3.9 |
 | `lib/engine` | UI 侧：接口客户端、拉起引擎、会话状态、格式化 |
@@ -77,7 +78,7 @@ FLUTTER_XCODE_ARCHS=arm64 flutter build macos --release   # 不指定单一架�
 
 ## 下一步
 
-v0.1 的功能已写完（“新版本提示”除外，等仓库公开后再做），v0.2 的规则、断点、条件过滤、对比也已完成，但都建立在 A 组能通过的前提上。
+v0.1 的功能已写完，v0.2 的规则、断点、条件过滤、对比也已完成，但都建立在 A 组能通过的前提上。
 
 1. 用户在 macOS 上完成 `docs/sprint0.md` 的 A1–A5，修复暴露的问题
 2. Windows 上重复 A2–A4

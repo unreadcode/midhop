@@ -627,10 +627,20 @@ class CertName {
   final String common, country, state, locality, org, unit;
 }
 
+/// A release that is newer than this app.
+class Release {
+  const Release(this.version, this.page);
+  final String version;
+
+  /// Where to read about it and download it.
+  final String page;
+}
+
 class EngineStatus {
   EngineStatus.fromJson(Map<String, dynamic> j)
     : _all = '$j',
       protocol = j['protocol'] as int,
+      version = j['version'] as String? ?? '',
       managed = j['managed'] as bool,
       address = j['addr'] as String,
       shared = j['shared'] as String? ?? '',
@@ -642,6 +652,9 @@ class EngineStatus {
       systemProxy = j['system_proxy'] as String;
 
   final int protocol;
+
+  /// The release, such as "v0.1.0", or "dev".
+  final String version;
 
   /// Started by this app, which therefore also stops it.
   final bool managed;

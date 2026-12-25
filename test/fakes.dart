@@ -43,6 +43,12 @@ class FakeClient extends EngineClient {
     return from.path.contains('bad') ? throw EngineError(400, 'this is not a HAR file') : (2, 1, '');
   }
 
+  /// A newer release.
+  Release? newest;
+
+  @override
+  Future<Release?> newer() async => gone ? throw const SocketException('gone') : newest;
+
   bool? recording;
 
   @override
@@ -334,6 +340,7 @@ class FakeSession extends EngineSession {
       'managed': true,
       'addr': '127.0.0.1:9080',
       'upstream': 'http://127.0.0.1:7890',
+      'version': 'v0.1.0',
       'system_proxy': 'lost',
     });
     unawaited(loadCertificate());

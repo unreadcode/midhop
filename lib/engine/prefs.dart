@@ -18,6 +18,7 @@ class Prefs {
       wrap.value = j['wrap'] as bool? ?? true;
       if (j['appearance'] case final String a when appearances.contains(a)) appearance.value = a;
       if (j['theme'] case final String t when themes.contains(t)) theme.value = t;
+      updates = j['updates'] as bool? ?? true;
       folded = (j['folded'] as List? ?? const []).cast<String>().toSet();
       protos = (j['protos'] as List? ?? const []).cast<String>().toList();
       protoTypes = (j['proto_types'] as Map<String, dynamic>? ?? const {}).cast<String, String>();
@@ -43,6 +44,9 @@ class Prefs {
 
   /// The colour of what is on or chosen.
   final theme = ValueNotifier('green');
+
+  /// Whether to look for newer releases.
+  bool updates = true;
 
   /// Whether the panel with the sources is open, and its width.
   bool sources = true;
@@ -103,6 +107,7 @@ class Prefs {
         jsonEncode({
           'appearance': appearance.value,
           'theme': theme.value,
+          'updates': updates,
           'sidebar': sidebar,
           'share': share,
           'request': request,

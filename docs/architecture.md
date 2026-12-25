@@ -261,7 +261,8 @@ Go 与 Dart 的标准库都不直接支持 Named Pipe，Windows 通道以 C0 的
 
 | 接口 | 用途 |
 |---|---|
-| `GET /status` | 协议版本、监听地址、上游、系统代理状态（`off` / `on` / `lost`） |
+| `GET /status` | 协议版本、引擎版本、监听地址、上游、系统代理状态（`off` / `on` / `lost`） |
+| `GET /update` | 向 GitHub 查询比当前更新的发布：`version` 和发布页 `url`，没有时都为空；查不到返回 502。见 §4.2 |
 | `GET /records?after=&offset=&limit=&where=&only=&host=&app=&marked=&sort=` | 取一页列表摘要；`only` 是逗号分隔的种类：`http` `https` `ws` `sse` `stream`、`h1` `h2`、`json` `xml` `text` `html` `js` `image` `media` `binary`、`1xx`–`5xx` `error`，同组满足其一、各组都要满足；`host`（含端口）与 `app` 须完全一致；`where` 是条件的 JSON 数组（`field`、`op`、`not`、`value`、`case`），条件有误时返回 400，它与 `sort` 见 §3.7.1。`searching` 表示正文还在查找，结果可能增加；`find=` 给出某条记录在整个列表里的位置，用来在条件变化后保持选中的行可见 |
 | `GET /groups?after=&where=&only=&host=&path=&app=&open=` | 符合过滤条件的请求按来源程序（各带自己的域名）和域名计数，按字母排序，供来源面板使用；计数忽略 `host` 和 `app`，所以每个数字就是选中它会看到的条数。没有来源程序的域名带 `alone`，下面还有路径的带 `more`。`open` 是已展开的域名和路径（JSON 数组，如 `["a.test/v1"]`），`levels` 给出它们的下一级，只统计这些，不建整棵树。`bytes` 是按 `host`、`app` 筛选后的响应总大小 |
 | `GET /stats?by=&after=&where=&only=&host=&path=&app=&marked=` | 符合过滤条件的请求的统计，过滤参数同 `/records`；`by` 是 `host`、`path`（域名加不含查询的路径）、`app` 或 `type`，其他值返回 400。`total` 是合计，`rows` 是各组：条数、失败数（与 `error` 过滤同义）、收发的 body 大小、耗时的中位数、P95 与总和。未结束的请求、WebSocket、事件流和隧道只计条数，不计耗时，`timed` 是计入耗时的条数。按条数取前 500 组，`rest` 是没列出的组数。只读内存里的索引，不等磁盘；10 万条约 9 ms，每条路径都不同时约 50 ms |
@@ -511,6 +512,9 @@ gh attestation verify <下载的文件> -R <用户>/<仓库>
 
 - 它证明“这个文件由这个仓库的构建流程产出”，**不能**消除 Gatekeeper 或 SmartScreen 警告。文案不得混淆两者。
 - 应用内更新在 v0.1 只提示新版本并跳转，不自动替换。
+  - 界面在启动时和之后每天查一次，失败则一小时后再试，不打扰用户。有新版本时，顶栏出现版本号，点击在浏览器打开发布页。设置里可以关掉。
+  - 请求由引擎经 `dial.Dialer` 发往 GitHub 的发布列表接口，不进抓包列表。它不带版本号或任何标识；GitHub 会看到来源 IP，和访问网页一样。
+  - 正式版只提示正式版，预览版两者都提示。自己构建的程序没有版本号，不查询。
 
 ### 4.3 Windows 免费签名（可选）
 

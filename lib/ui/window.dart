@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -21,6 +22,20 @@ Future<String?> _path(String method, [String? argument]) async {
     return await _channel.invokeMethod<String>(method, argument);
   } on MissingPluginException {
     return null;
+  }
+}
+
+/// Opens a page in the browser. Returns false if that did not work.
+Future<bool> openPage(String url) async {
+  final (program, arguments) = switch (defaultTargetPlatform) {
+    TargetPlatform.macOS => ('/usr/bin/open', [url]),
+    TargetPlatform.windows => ('rundll32', ['url.dll,FileProtocolHandler', url]),
+    _ => ('xdg-open', [url]),
+  };
+  try {
+    return (await Process.run(program, arguments)).exitCode == 0;
+  } on ProcessException {
+    return false;
   }
 }
 

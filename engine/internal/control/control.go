@@ -19,10 +19,11 @@ import (
 	"midhop/internal/content"
 	"midhop/internal/engine"
 	"midhop/internal/rules"
+	"midhop/internal/update"
 )
 
 // Protocol is raised when a change would confuse an older UI.
-const Protocol = 22
+const Protocol = 23
 
 // Path returns the socket file.
 func Path(dir string) string { return filepath.Join(dir, "control.sock") }
@@ -30,6 +31,7 @@ func Path(dir string) string { return filepath.Join(dir, "control.sock") }
 // Status describes the engine.
 type Status struct {
 	Protocol    int    `json:"protocol"`
+	Version     string `json:"version"` // "dev" if it is not a release
 	ID          string `json:"id"`
 	Managed     bool   `json:"managed"` // started by the UI, which also stops it
 	Addr        string `json:"addr"`
@@ -64,6 +66,7 @@ type Engine struct {
 	Certificate func() Certificate
 	Untrust     func() error
 	Holds       Holds
+	Newer       func(context.Context) (update.Release, error) // asks GitHub, see package update
 }
 
 // Holds are the messages that wait at a breakpoint.
@@ -109,6 +112,13 @@ const (
 func (e *Engine) Handler() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /status", func(w http.ResponseWriter, r *http.Request) { send(w, e.status()) })
+	m.HandleFunc("GET /update", func(w http.ResponseWriter, r *http.Request) {
+		if newer, err := e.Newer(r.Context()); err != nil {
+			fail(w, http.StatusBadGateway, err)
+		} else {
+			send(w, newer)
+		}
+	})
 	m.HandleFunc("GET /records", e.records)
 	m.HandleFunc("GET /records/{id}", e.record)
 	m.HandleFunc("GET /groups", e.groups)

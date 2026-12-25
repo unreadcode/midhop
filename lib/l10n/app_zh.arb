@@ -581,5 +581,11 @@
   "choosePath": "按路径筛选",
   "notAPath": "路径写法不对",
   "showAll": "显示全部",
-  "valueCount": "{n} 个值"
+  "valueCount": "{n} 个值",
+  "updates": "新版本",
+  "thisVersion": "当前版本 {version}。",
+  "updatesHelp": "Midhop 在启动时和之后每天向 GitHub 查询一次发布列表，不发送你和你的请求的任何信息。",
+  "updatesOn": "提醒我",
+  "updatesOff": "不检查",
+  "updateFound": "Midhop {version} 已发布，打开下载页面"
 }
