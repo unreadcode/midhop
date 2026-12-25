@@ -55,6 +55,17 @@ func TestSummariesAreSmall(t *testing.T) {
 		runtime.ReadMemStats(&m)
 		return m.HeapAlloc
 	}
+	written := func() {
+		t.Helper()
+		for i := 0; ; i++ {
+			if all := s.all(); all[len(all)-1].state.Load().tx == nil {
+				return
+			} else if i == 5000 {
+				t.Fatal("not written")
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
 	const n = 5000
 	before := heap()
 	for i := range n {
@@ -65,14 +76,12 @@ func TestSummariesAreSmall(t *testing.T) {
 			r.RespHeader = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-Long: " + strings.Repeat("x", 4000) + "\r\n\r\n"
 		})
 		tx.End(nil)
-	}
-	for i := 0; ; i++ {
-		if st := s.all()[n-1].state.Load(); st.tx == nil {
-			break
-		} else if i == 500 {
-			t.Fatal("not written")
+		// Each one that waits for the writer has a goroutine, and the runtime
+		// keeps what it needed for the most there ever were. A slow disk would
+		// count as memory of the records.
+		if i%100 == 99 {
+			written()
 		}
-		time.Sleep(10 * time.Millisecond)
 	}
 	if each := (heap() - before) / n; each > 600 {
 		t.Errorf("%d bytes for each record", each)
