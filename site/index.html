@@ -16,24 +16,17 @@
   <meta property="og:url" content="https://unreadcode.github.io/midhop/">
   <meta property="og:image" content="https://unreadcode.github.io/midhop/images/social.png">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="theme-color" content="#cfe9db" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#1f3a2d" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#181a19">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./images/touch-icon.png">
   <link rel="stylesheet" href="./style.css">
-  <script>document.documentElement.classList.add('js')</script>
   <script src="./page.js" type="module"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <header class="head"><div class="top wrap">
+  <header class="top wrap">
     <a class="name" href="./">
-      <svg viewBox="196 318 632 404" aria-hidden="true">
-        <clipPath id="n"><path d="M196 647V513.500A195.500 195.500 0 0 1 587 513.500V647A75 75 0 0 1 437 647V513.500A45.500 45.500 0 0 0 346 513.500V647A75 75 0 0 1 196 647Z"/></clipPath>
-        <path class="arch" d="M196 647V513.500A195.500 195.500 0 0 1 587 513.500V647A75 75 0 0 1 437 647V513.500A45.500 45.500 0 0 0 346 513.500V647A75 75 0 0 1 196 647Z"/>
-        <path class="arch" d="M437 647V513.500A195.500 195.500 0 0 1 828 513.500V647A75 75 0 0 1 678 647V513.500A45.500 45.500 0 0 0 587 513.500V647A75 75 0 0 1 437 647Z"/>
-        <path class="mid" clip-path="url(#n)" d="M437 647V513.500A195.500 195.500 0 0 1 828 513.500V647A75 75 0 0 1 678 647V513.500A45.500 45.500 0 0 0 587 513.500V647A75 75 0 0 1 437 647Z"/>
-      </svg>
+      <svg viewBox="196 318 632 404" aria-hidden="true"><clipPath id="m"><path d="M196 647V513.500A195.500 195.500 0 0 1 587 513.500V647A75 75 0 0 1 437 647V513.500A45.500 45.500 0 0 0 346 513.500V647A75 75 0 0 1 196 647Z"/></clipPath><path d="M196 647V513.500A195.500 195.500 0 0 1 587 513.500V647A75 75 0 0 1 437 647V513.500A45.500 45.500 0 0 0 346 513.500V647A75 75 0 0 1 196 647Z"/><path d="M437 647V513.500A195.500 195.500 0 0 1 828 513.500V647A75 75 0 0 1 678 647V513.500A45.500 45.500 0 0 0 587 513.500V647A75 75 0 0 1 437 647Z"/><path class="mid" clip-path="url(#m)" d="M437 647V513.500A195.500 195.500 0 0 1 828 513.500V647A75 75 0 0 1 678 647V513.500A45.500 45.500 0 0 0 587 513.500V647A75 75 0 0 1 437 647Z"/></svg>
       Midhop
     </a>
     <a class="part" href="#features">Features</a>
@@ -48,106 +41,182 @@
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>
       <span>Star</span><b hidden></b>
     </a>
-  </div></header>
+  </header>
 
   <main id="main">
-    <div class="hero">
-    <div class="wrap">
-      <div class="intro">
-        <h1>Read every request on its way</h1>
-        <div>
-          <p class="lead">Midhop is an open-source debugging proxy and API client. It sits between your programs and the servers they call, so you can read what passes, change it and send it again.</p>
-          <p class="actions"><a class="button" href="#download">Download the preview</a> <a href="https://github.com/unreadcode/midhop">Source on GitHub</a></p>
-          <p class="fine">For macOS 13 and later. No login, no telemetry, no Electron.</p>
-        </div>
-      </div>
+    <div class="hero wrap">
+      <h1>See every request</h1>
+      <p class="lead">Midhop is an open-source debugging proxy and API client. It shows what your programs send and receive, and lets you change it on the way.</p>
+      <p class="actions"><a class="button" href="#download">Download the preview</a> <a class="button quiet" href="https://github.com/unreadcode/midhop">Source on GitHub</a></p>
+      <p class="fine">For macOS 13 and later. No login, no telemetry, no Electron.</p>
 
-      <div class="stage" data-mode="read">
-        <div class="route">
-          <div class="drawing">
-          <svg viewBox="0 0 1068 402" role="img" aria-label="The route of a request: from curl over Midhop to the server and back">
-            <clipPath id="r"><path d="M0 360V288A288 288 0 0 1 576 288V360A42 42 0 0 1 492 360V288A204 204 0 0 0 84 288V360A42 42 0 0 1 0 360Z"/></clipPath>
-            <path class="arch" d="M0 360V288A288 288 0 0 1 576 288V360A42 42 0 0 1 492 360V288A204 204 0 0 0 84 288V360A42 42 0 0 1 0 360Z"/>
-            <path class="arch second" d="M492 360V288A288 288 0 0 1 1068 288V360A42 42 0 0 1 984 360V288A204 204 0 0 0 576 288V360A42 42 0 0 1 492 360Z"/>
-            <path class="mid" clip-path="url(#r)" d="M492 360V288A288 288 0 0 1 1068 288V360A42 42 0 0 1 984 360V288A204 204 0 0 0 576 288V360A42 42 0 0 1 492 360Z"/>
-            <path class="way" fill="none" d="M42 360V288A246 246 0 0 1 534 288V360"/>
-            <path class="way" fill="none" d="M534 360V288A246 246 0 0 1 1026 288V360"/>
-            <g class="packet" transform="translate(42 356)"><circle r="33"/><text text-anchor="middle" y="7">200</text></g>
-          </svg>
-          <div class="sides">
-            <div class="side program">
-              <p>curl asks for</p>
-              <code>GET /orders/82</code>
-              <p data-at="4">curl gets</p>
-              <code data-at="4" data-in="read">200 {"status": "paid"}</code>
-              <code data-at="4" data-in="change">200 {"status": "<mark>refunded</mark>"}</code>
-              <code data-at="4" data-in="elsewhere">200 {"status": "test"}</code>
-              <code data-at="4" data-in="file"><mark>200 {"status": "lost"}</mark></code>
-              <p data-at="4" data-in="block"><b>No answer</b></p>
-            </div>
-            <div class="side server">
-              <p data-at="2" data-in="read change elsewhere">The server is asked for</p>
-              <code data-at="2" data-in="read change elsewhere">GET /orders/82</code>
-              <p data-at="2" data-in="read change elsewhere">and answers</p>
-              <code data-at="2" data-in="read change">200 {"status": "paid"}</code>
-              <code data-at="2" data-in="elsewhere">200 {"status": "test"}</code>
-              <p data-at="2" data-in="file block">The server never hears of it.</p>
-            </div>
+      <div class="window" role="group" aria-label="Demo of the Midhop window">
+        <div class="bar" aria-hidden="true"><i></i><i></i><i></i><span class="address">127.0.0.1:9080</span><span class="pause">Pause</span></div>
+        <div class="panes">
+          <fieldset class="sources">
+            <legend>Sources</legend>
+            <label><input type="radio" name="from" value="" checked><span>All requests</span><small class="total">9</small></label>
+            <h2>App</h2>
+            <label><input type="radio" name="from" value="app:Safari"><span>Safari</span><small>3</small></label>
+            <label><input type="radio" name="from" value="app:curl"><span>curl</span><small>1</small></label>
+            <label><input type="radio" name="from" value="app:Google Chrome"><span>Google Chrome</span><small>2</small></label>
+            <label><input type="radio" name="from" value="app:node"><span>node</span><small>2</small></label>
+            <label><input type="radio" name="from" value="app:python3"><span>python3</span><small>1</small></label>
+            <h2>Host</h2>
+            <label><input type="radio" name="from" value="host:api.example.com"><span>api.example.com</span><small>6</small></label>
+            <label><input type="radio" name="from" value="host:live.example.com"><span>live.example.com</span><small>1</small></label>
+            <label><input type="radio" name="from" value="host:countries.example.com"><span>countries.example.com</span><small>1</small></label>
+            <label><input type="radio" name="from" value="host:ai.example.com"><span>ai.example.com</span><small>1</small></label>
+          </fieldset>
+          <div class="list">
+            <div class="row names" aria-hidden="true"><span>Method</span><span>Status</span><span>URL</span><span>App</span><span>Size</span><span>Time</span></div>
+            <label class="row" data-app="Safari" data-host="api.example.com"><input type="radio" name="request" value="0" checked><b class="tag get">GET</b><span class="">200</span><span class="url"><span class="base">https://<b>api.example.com</b></span><b>/orders/82</b></span><span>Safari</span><span>340 B</span><span>96 ms</span></label>
+            <label class="row" data-app="curl" data-host="api.example.com"><input type="radio" name="request" value="1"><b class="tag post">POST</b><span class="">201</span><span class="url"><span class="base">https://<b>api.example.com</b></span><b>/orders</b></span><span>curl</span><span>512 B</span><span>143 ms</span></label>
+            <label class="row" data-app="Google Chrome" data-host="live.example.com"><input type="radio" name="request" value="2"><b class="tag get">GET</b><span class="">101</span><span class="url"><span class="base">wss://<b>live.example.com</b></span><b>/feed</b></span><span>Google Chrome</span><span>48 kB</span><span class="on">Receiving</span></label>
+            <label class="row" data-app="Google Chrome" data-host="countries.example.com"><input type="radio" name="request" value="3"><b class="tag post">POST</b><span class="">200</span><span class="url"><span class="base">https://<b>countries.example.com</b></span><b>/graphql</b></span><span>Google Chrome</span><span>1.9 kB</span><span>188 ms</span></label>
+            <label class="row" data-app="Safari" data-host="api.example.com"><input type="radio" name="request" value="4"><b class="tag get">GET</b><span class="warn">404</span><span class="url"><span class="base">https://<b>api.example.com</b></span><b>/coupons/WINTER</b></span><span>Safari</span><span>96 B</span><span>52 ms</span></label>
+            <label class="row" data-app="node" data-host="api.example.com"><input type="radio" name="request" value="5"><b class="tag delete">DELETE</b><span class="">204</span><span class="url"><span class="base">https://<b>api.example.com</b></span><b>/cart/items/7</b></span><span>node</span><span>0 B</span><span>61 ms</span></label>
+            <label class="row" data-app="python3" data-host="ai.example.com"><input type="radio" name="request" value="6"><b class="tag get">GET</b><span class="">200</span><span class="url"><span class="base">https://<b>ai.example.com</b></span><b>/v1/stream</b></span><span>python3</span><span>20 kB</span><span>1.2 s</span></label>
+            <label class="row" data-app="node" data-host="api.example.com"><input type="radio" name="request" value="7"><b class="tag put">PUT</b><span class="bad">500</span><span class="url"><span class="base">https://<b>api.example.com</b></span><b>/address</b></span><span>node</span><span>211 B</span><span>402 ms</span></label>
+            <label class="row" data-app="Safari" data-host="api.example.com"><input type="radio" name="request" value="8"><b class="tag get">GET</b><span class="">200</span><span class="url"><span class="base">https://<b>api.example.com</b></span><b>/products</b></span><span>Safari</span><span>15 kB</span><span>118 ms</span></label>
           </div>
-          </div>
-          <div class="ends">
-            <div><b>curl</b><span>your program</span></div>
-            <div><b>Midhop</b><span data-in="read">reads along</span><span data-in="change">changes the answer</span><span data-in="elsewhere">sends it elsewhere</span><span data-in="file">answers from a file</span><span data-in="block">closes the connection</span></div>
-            <div><b data-in="read change file block">api.example.com</b><b data-in="elsewhere">localhost:3000</b><span data-in="read change file block">the server</span><span data-in="elsewhere">your test server</span></div>
+          <div class="info">
+            <article>
+              <h2>Overview</h2>
+              <p class="url">https://<b>api.example.com</b>/orders/82</p>
+              <dl><dt>Status code</dt><dd>200</dd><dt>Protocol</dt><dd>HTTP/2.0</dd><dt>App</dt><dd>Safari</dd><dt>Content type</dt><dd>application/json</dd><dt>Waiting</dt><dd>96 ms</dd></dl>
+              <h2>Response body</h2>
+              <pre>{
+  "order": {
+    "id": <i>"82"</i>,
+    "status": <i>"paid"</i>,
+    "total": <u>128.5</u>,
+    "currency": <i>"EUR"</i>
+  }
+}</pre>
+            </article>
+            <article hidden>
+              <h2>Overview</h2>
+              <p class="url">https://<b>api.example.com</b>/orders</p>
+              <dl><dt>Status code</dt><dd>201</dd><dt>Protocol</dt><dd>HTTP/2.0</dd><dt>App</dt><dd>curl</dd><dt>Content type</dt><dd>application/json</dd><dt>Waiting</dt><dd>143 ms</dd></dl>
+              <h2>Response body</h2>
+              <pre>{
+  "id": <i>"83"</i>,
+  "status": <i>"created"</i>,
+  "items": <u>2</u>
+}</pre>
+            </article>
+            <article hidden>
+              <h2>Overview</h2>
+              <p class="url">wss://<b>live.example.com</b>/feed</p>
+              <dl><dt>Status code</dt><dd>101</dd><dt>Protocol</dt><dd>HTTP/1.1</dd><dt>App</dt><dd>Google Chrome</dd><dt>Content type</dt><dd>WebSocket</dd><dt>Waiting</dt><dd>Receiving</dd></dl>
+              <h2>Response body</h2>
+              <pre>{
+  "event": <i>"order"</i>,
+  "id": <i>"83"</i>
+}
+{
+  "event": <i>"stock"</i>,
+  "sku": <i>"TEA-01"</i>,
+  "left": <u>14</u>
+}</pre>
+            </article>
+            <article hidden>
+              <h2>Overview</h2>
+              <p class="url">https://<b>countries.example.com</b>/graphql</p>
+              <dl><dt>Status code</dt><dd>200</dd><dt>Protocol</dt><dd>HTTP/2.0</dd><dt>App</dt><dd>Google Chrome</dd><dt>Content type</dt><dd>application/json</dd><dt>Waiting</dt><dd>188 ms</dd></dl>
+              <h2>Response body</h2>
+              <pre>{
+  "data": {
+    "country": {
+      "name": <i>"Brazil"</i>,
+      "capital": <i>"Brasília"</i>,
+      "currency": <i>"BRL"</i>
+    }
+  }
+}</pre>
+            </article>
+            <article hidden>
+              <h2>Overview</h2>
+              <p class="url">https://<b>api.example.com</b>/coupons/WINTER</p>
+              <dl><dt>Status code</dt><dd>404</dd><dt>Protocol</dt><dd>HTTP/2.0</dd><dt>App</dt><dd>Safari</dd><dt>Content type</dt><dd>application/json</dd><dt>Waiting</dt><dd>52 ms</dd></dl>
+              <h2>Response body</h2>
+              <pre>{
+  "error": <i>"No such coupon"</i>
+}</pre>
+            </article>
+            <article hidden>
+              <h2>Overview</h2>
+              <p class="url">https://<b>api.example.com</b>/cart/items/7</p>
+              <dl><dt>Status code</dt><dd>204</dd><dt>Protocol</dt><dd>HTTP/1.1</dd><dt>App</dt><dd>node</dd><dt>Content type</dt><dd>–</dd><dt>Waiting</dt><dd>61 ms</dd></dl>
+              <h2>Response body</h2>
+              <pre>–</pre>
+            </article>
+            <article hidden>
+              <h2>Overview</h2>
+              <p class="url">https://<b>ai.example.com</b>/v1/stream</p>
+              <dl><dt>Status code</dt><dd>200</dd><dt>Protocol</dt><dd>HTTP/2.0</dd><dt>App</dt><dd>python3</dd><dt>Content type</dt><dd>text/event-stream</dd><dt>Waiting</dt><dd>1.2 s</dd></dl>
+              <h2>Response body</h2>
+              <pre>data: <i>{"text": "Hello"}</i>
+
+data: <i>{"text": " there"}</i>
+
+data: <i>[DONE]</i></pre>
+            </article>
+            <article hidden>
+              <h2>Overview</h2>
+              <p class="url">https://<b>api.example.com</b>/address</p>
+              <dl><dt>Status code</dt><dd>500</dd><dt>Protocol</dt><dd>HTTP/1.1</dd><dt>App</dt><dd>node</dd><dt>Content type</dt><dd>application/json</dd><dt>Waiting</dt><dd>402 ms</dd></dl>
+              <h2>Response body</h2>
+              <pre>{
+  "error": <i>"Address service timed out"</i>,
+  "retry": <u>true</u>
+}</pre>
+            </article>
+            <article hidden>
+              <h2>Overview</h2>
+              <p class="url">https://<b>api.example.com</b>/products</p>
+              <dl><dt>Status code</dt><dd>200</dd><dt>Protocol</dt><dd>HTTP/2.0</dd><dt>App</dt><dd>Safari</dd><dt>Content type</dt><dd>application/json</dd><dt>Waiting</dt><dd>118 ms</dd></dl>
+              <h2>Response body</h2>
+              <pre>{
+  "products": [
+    {
+      "sku": <i>"TEA-01"</i>,
+      "title": <i>"Green tea"</i>
+    },
+    {
+      "sku": <i>"POT-02"</i>,
+      "title": <i>"Teapot"</i>
+    }
+  ]
+}</pre>
+            </article>
           </div>
         </div>
-        <fieldset class="choose">
-          <legend>What should Midhop do with it?</legend>
-          <label><input type="radio" name="mode" value="read" checked><span>Just read</span></label>
-          <label><input type="radio" name="mode" value="change"><span>Change the answer</span></label>
-          <label><input type="radio" name="mode" value="elsewhere"><span>Send it elsewhere</span></label>
-          <label><input type="radio" name="mode" value="file"><span>Answer from a file</span></label>
-          <label><input type="radio" name="mode" value="block"><span>Block it</span></label>
-          <button class="again" type="button">Send again</button>
-        </fieldset>
+        <div class="foot" aria-hidden="true"><span class="total">9</span> requests</div>
       </div>
-    </div>
+      <p class="fine">A small demo of the app. Choose a request to look into it.</p>
     </div>
 
     <section id="features" class="wrap">
-      <h2>See which program sent what</h2>
+      <h2>Look inside, then change it</h2>
       <p class="say">HTTP/1.1, HTTP/2, server-sent events, WebSockets and gRPC appear in one list, each request with the program behind it.</p>
-    </section>
-    <div class="ground two">
-      <div class="wrap">
-      <img class="shot" src="./images/capture-en.webp" srcset="./images/capture-en-960.webp 960w, ./images/capture-en.webp 1920w" sizes="(max-width: 73rem) 95vw, 71rem" width="1920" height="1093" alt="Captured requests, with one of them open beside the list">
-      <dl class="facts">
-        <div><dt>Phones</dt><dd>Scan a QR code and follow the steps for proxy and certificate.</dd></div>
-        <div><dt>Programs without proxy settings</dt><dd>Point them at a reverse proxy on your computer.</dd></div>
-        <div><dt>Client certificates</dt><dd>Reach servers that ask for one (mTLS).</dd></div>
-        <div><dt>HAR files</dt><dd>Open them, and export what you captured.</dd></div>
-      </dl>
-      </div>
-    </div>
-
-    <div class="ink">
-      <div class="wrap">
-        <h2>Read it in its own format</h2>
-        <p class="say">Midhop unpacks what was sent and shows it in a form you can read. Choose one:</p>
-        <div class="reader">
-          <fieldset class="views">
+      <div class="grid">
+        <div class="tile wide reader">
+          <h3>Read it in its own format</h3>
+          <fieldset class="tabs">
             <legend class="skip">Read it in its own format</legend>
             <label><input type="radio" name="view" value="json" checked><span>JSON, laid out</span></label>
             <label><input type="radio" name="view" value="table"><span>JSON as a table</span></label>
             <label><input type="radio" name="view" value="proto"><span>Protobuf with your names</span></label>
           </fieldset>
-          <div class="glass">
-            <div class="raw">
+          <div class="two">
+            <div>
               <p>As it was sent</p>
               <code class="v-json v-table">{"id":"82","status":"paid","total":128.5,"items":[{"title":"Green tea","quantity":2},{"title":"Teapot","quantity":1}]}</code>
               <code class="v-proto">0a 02 38 32 12 04 70 61 69 64 19 00 00 00 00 00 10 60 40 22 0d 0a 09 47 72 65 65 6e 20 74 65 61 10 02 22 0a 0a 06 54 65 61 70 6f 74 10 01</code>
             </div>
-            <div class="clear">
+            <div>
               <p>As you read it</p>
               <pre class="v-json">{
   "id": <i>"82"</i>,
@@ -158,13 +227,10 @@
     { "title": <i>"Teapot"</i>, "quantity": <u>1</u> }
   ]
 }</pre>
-              <div class="v-table">
-                <pre>"items": [ 2 ]</pre>
-                <table>
-                  <thead><tr><th scope="col">title</th><th scope="col">quantity</th></tr></thead>
-                  <tbody><tr><td><i>Green tea</i></td><td><u>2</u></td></tr><tr><td><i>Teapot</i></td><td><u>1</u></td></tr></tbody>
-                </table>
-              </div>
+              <table class="v-table">
+                <thead><tr><th scope="col">title</th><th scope="col">quantity</th></tr></thead>
+                <tbody><tr><td><i>Green tea</i></td><td><u>2</u></td></tr><tr><td><i>Teapot</i></td><td><u>1</u></td></tr></tbody>
+              </table>
               <pre class="v-proto">id: <i>"82"</i>
 status: <i>"paid"</i>
 total: <u>128.5</u>
@@ -179,69 +245,55 @@ items {
             </div>
           </div>
         </div>
-        <div class="pair">
-          <div>
-            <h3>Find the slow one</h3>
-            <p>Connection times, a waterfall and statistics show where a request waits.</p>
-            <ol class="fall">
-              <li><code>/app.css</code><span><b style="left:0.0%;width:3.6%"></b></span><small>18 ms</small></li>
-              <li><code>/health</code><span><b style="left:2.8%;width:4.2%"></b></span><small>21 ms</small></li>
-              <li><code>/coupons</code><span><b style="left:7.6%;width:10.4%"></b></span><small>52 ms</small></li>
-              <li><code>/hero.webp</code><span><b style="left:10.4%;width:14.8%"></b></span><small>74 ms</small></li>
-              <li class="late"><code>/address</code><span><b style="left:19.2%;width:80.4%"></b></span><small>402 ms</small></li>
-              <li><code>/orders/82</code><span><b style="left:26.0%;width:19.2%"></b></span><small>96 ms</small></li>
-            </ol>
-          </div>
-          <div>
-            <h3>You can also</h3>
-            <ul>
-              <li>Fold long JSON</li>
-              <li>View GraphQL, JSON-RPC, forms, images, HTML, CSS and JavaScript</li>
-              <li>Filter by any field, headers and content included</li>
-              <li>Mark, sort and compare requests</li>
-            </ul>
-          </div>
-        </div>
-      </div>
-    </div>
 
-    <div class="mint">
-      <div class="wrap">
-        <h2>Change what passes</h2>
-        <p class="say">Set a breakpoint, and an answer waits for you. Try it: write another status and let it go.</p>
-        <form class="hold">
-          <div class="door">
-            <p>The server answers</p>
-            <code>200 {"status": "paid"}</code>
-          </div>
-          <div class="door stop">
-            <p>Stopped here</p>
-            <label>status <input name="status" value="paid" maxlength="24" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <form class="tile hold">
+          <h3>Stop it and change it</h3>
+          <p>An answer waits at a breakpoint until you let it go. Write another status and try.</p>
+          <div class="held">
+            <p>Response at a breakpoint</p>
+            <label><code>"status":</code> <input name="status" value="paid" maxlength="24" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="status"></label>
             <button>Let it go</button>
           </div>
-          <div class="door" aria-live="polite">
-            <p>curl gets</p>
-            <code class="result" hidden>200 {"status": <mark>"paid"</mark>}</code>
-            <p class="waiting">Still waiting</p>
-          </div>
+          <p class="got" aria-live="polite">curl gets <code class="result" hidden>200 {"status": <i>"paid"</i>}</code><span class="waiting">Still waiting</span></p>
         </form>
-        <ul class="rules">
-          <li><svg viewBox="0 0 150 60" aria-hidden="true"><path class="off" d="M58 50V34A24 24 0 0 1 106 34V50"/><path d="M10 50V34A24 24 0 0 1 58 34V50"/><path class="g" d="M58 50V34"/></svg><span>Answer from a local file</span></li>
-          <li><svg viewBox="0 0 150 60" aria-hidden="true"><path class="off" d="M58 50V34A24 24 0 0 1 106 34V50"/><path d="M10 50V34A24 24 0 0 1 58 34V50"/><path d="M58 50V50A41 41 0 0 1 140 50"/><path class="g" d="M58 50V34"/></svg><span>Send it to another server</span></li>
-          <li><svg viewBox="0 0 150 60" aria-hidden="true"><path class="off" d="M58 50V34A24 24 0 0 1 106 34V50"/><path d="M10 50V34A24 24 0 0 1 58 34V50"/><path class="g" d="M58 50V2"/></svg><span>Block it</span></li>
-          <li><svg viewBox="0 0 150 60" aria-hidden="true"><path d="M10 50V34A24 24 0 0 1 58 34V50"/><path class="dots" d="M58 50V34A24 24 0 0 1 106 34V50"/><path class="g" d="M58 50V34"/></svg><span>Slow it down, or turn off caching</span></li>
-          <li><svg viewBox="0 0 150 60" aria-hidden="true"><path d="M10 50V34A24 24 0 0 1 58 34V50"/><path class="g" d="M58 50V34A24 24 0 0 1 106 34V50"/></svg><span>Edit headers and content</span></li>
-          <li><svg viewBox="0 0 150 60" aria-hidden="true"><path d="M10 50V34A24 24 0 0 1 58 34V50"/><path d="M58 50V34A24 24 0 0 1 106 34V50"/><path class="g" d="M58 50V34"/><text x="26" y="54">{</text><text x="74" y="54">}</text></svg><span>Run your own JavaScript</span></li>
-        </ul>
+
+        <div class="tile">
+          <h3>Find the slow one</h3>
+          <p>Connection times, a waterfall and statistics show where a request waits.</p>
+          <ol class="fall">
+            <li><code>/app.css</code><span><b style="left:0.0%;width:3.6%"></b></span><small>18 ms</small></li>
+            <li><code>/health</code><span><b style="left:2.8%;width:4.2%"></b></span><small>21 ms</small></li>
+            <li><code>/coupons</code><span><b style="left:7.6%;width:10.4%"></b></span><small>52 ms</small></li>
+            <li><code>/hero.webp</code><span><b style="left:10.4%;width:14.8%"></b></span><small>74 ms</small></li>
+            <li class="late"><code>/address</code><span><b style="left:19.2%;width:80.4%"></b></span><small>402 ms</small></li>
+            <li><code>/orders/82</code><span><b style="left:26.0%;width:19.2%"></b></span><small>96 ms</small></li>
+          </ol>
+        </div>
+
+        <div class="tile wide">
+          <h3>Rules for the rest</h3>
+          <p>They work on every request that matches.</p>
+          <ul class="rules">
+            <li><b>Answer from a local file</b><span class="what"><code>/orders/*</code> <span>orders.json</span></span></li>
+            <li><b>Send it to another server</b><span class="what"><code>api.example.com</code> <span>localhost:3000</span></span></li>
+            <li><b>Block it</b><span class="what"><code>ads.example.com</code></span></li>
+            <li><b>Slow it down, or turn off caching</b><span class="what"><code>/images/*</code> <span>50 KB/s</span></span></li>
+            <li><b>Edit headers and content</b><span class="what"><code>/orders/*</code> <span>X-Debug: 1</span></span></li>
+            <li><b>Run your own JavaScript</b><span class="what"><code>/cart/*</code> <span>cart.js</span></span></li>
+          </ul>
+        </div>
       </div>
-    </div>
+      <dl class="facts">
+        <div><dt>Phones</dt><dd>Scan a QR code and follow the steps for proxy and certificate.</dd></div>
+        <div><dt>Programs without proxy settings</dt><dd>Point them at a reverse proxy on your computer.</dd></div>
+        <div><dt>Client certificates</dt><dd>Reach servers that ask for one (mTLS).</dd></div>
+        <div><dt>HAR files</dt><dd>Open them, and export what you captured.</dd></div>
+      </dl>
+    </section>
 
     <section class="wrap">
       <h2>Write requests of your own</h2>
       <p class="say">Send HTTP, GraphQL and WebSocket requests. They are kept in groups as plain <code>.http</code> files, and a whole group can run in order.</p>
-    </section>
-    <div class="ground">
-      <div class="wrap">
       <img class="shot" src="./images/api-en.webp" srcset="./images/api-en-960.webp 960w, ./images/api-en.webp 1920w" sizes="(max-width: 73rem) 95vw, 71rem" width="1920" height="1093" alt="A GraphQL request with its variables and the answer" loading="lazy">
       <dl class="facts">
         <div><dt>Values that carry over</dt><dd>Take a value from one response and use it in the next request.</dd></div>
@@ -249,52 +301,35 @@ items {
         <div><dt>Import</dt><dd>Bring Postman collections, OpenAPI documents and curl commands.</dd></div>
         <div><dt>Copy as code</dt><dd>Get curl, JavaScript, Python, Go, PHP or Swift.</dd></div>
       </dl>
-      </div>
-    </div>
-
-    <section class="wrap hops">
-      <div>
-        <h2>Works next to Clash</h2>
-        <p class="say">If your computer already uses a proxy, Midhop passes requests on to it. Your old proxy setting comes back when you quit, even after a crash.</p>
-      </div>
-      <div>
-        <svg viewBox="0 0 764 204" role="img" aria-label="The route with another proxy: curl, Midhop, Clash, server">
-          <clipPath id="h"><path d="M0 182V142A142 142 0 0 1 284 142V182A22 22 0 0 1 240 182V142A98 98 0 0 0 44 142V182A22 22 0 0 1 0 182Z"/></clipPath>
-          <path class="arch" d="M0 182V142A142 142 0 0 1 284 142V182A22 22 0 0 1 240 182V142A98 98 0 0 0 44 142V182A22 22 0 0 1 0 182Z"/>
-          <path class="arch" d="M240 182V142A142 142 0 0 1 524 142V182A22 22 0 0 1 480 182V142A98 98 0 0 0 284 142V182A22 22 0 0 1 240 182Z"/>
-          <path class="arch" d="M480 182V142A142 142 0 0 1 764 142V182A22 22 0 0 1 720 182V142A98 98 0 0 0 524 142V182A22 22 0 0 1 480 182Z"/>
-          <path class="mid" clip-path="url(#h)" d="M240 182V142A142 142 0 0 1 524 142V182A22 22 0 0 1 480 182V142A98 98 0 0 0 284 142V182A22 22 0 0 1 240 182Z"/>
-        </svg>
-        <p class="four" aria-hidden="true"><span>curl</span><span>Midhop</span><span>Clash</span><span>server</span></p>
-      </div>
     </section>
 
-    <div id="cli" class="ink">
-      <div class="wrap">
-        <h2>Capture one program, leave the rest alone</h2>
-        <p class="say"><code>midhop run</code> changes no system settings and needs no trusted certificate.</p>
-        <pre tabindex="0"><b>midhop run -- curl https://example.com</b>
+    <section class="wrap">
+      <h2>Works next to Clash</h2>
+      <p class="say">If your computer already uses a proxy, Midhop passes requests on to it. Your old proxy setting comes back when you quit, even after a crash.</p>
+      <ol class="chain"><li>curl</li><li class="us">Midhop</li><li>Clash</li><li>server</li></ol>
+    </section>
+
+    <section id="cli" class="wrap cli">
+      <h2>Capture one program, leave the rest alone</h2>
+      <p class="say"><code>midhop run</code> changes no system settings and needs no trusted certificate.</p>
+      <pre tabindex="0"><b>midhop run -- curl https://example.com</b>
 
 <b>midhop ls</b>
 <span>ID  KIND  STATUS  METHOD  PROTO     REQ  RESP  TTFB     TIME     URL
 1   http  200     GET     HTTP/2.0  0    577   190.4ms  836.0ms  https://example.com/</span>
 
 <b>midhop export -o run.har --host '*.example.com' --redact</b></pre>
-        <p class="fine">Native Mac apps ignore the proxy variables this relies on. For those, use the app. Programs built with Go before 1.27 need <code>midhop ca install</code> first.</p>
-      </div>
-    </div>
+      <p class="fine">Native Mac apps ignore the proxy variables this relies on. For those, use the app. Programs built with Go before 1.27 need <code>midhop ca install</code> first.</p>
+    </section>
 
-    <section id="download" class="wrap download">
+    <section id="download" class="wrap">
       <h2>Download the preview</h2>
       <p class="say">Midhop is at an early stage. On Windows there is only the command line for now.</p>
-      <table>
-        <thead><tr><th scope="col">System</th><th scope="col">App</th><th scope="col">Command line</th></tr></thead>
-        <tbody>
-          <tr><th scope="row">macOS 13+, Apple chip</th><td><code>…-macos-arm64.dmg</code></td><td><code>…-macos-arm64-cli.tar.gz</code></td></tr>
-          <tr><th scope="row">macOS 13+, Intel</th><td><code>…-macos-x86_64.dmg</code></td><td><code>…-macos-x86_64-cli.tar.gz</code></td></tr>
-          <tr><th scope="row">Windows, x64</th><td></td><td><code>…-windows-x64-cli.zip</code></td></tr>
-        </tbody>
-      </table>
+      <div class="systems">
+        <div class="tile"><h3>macOS 13+, Apple chip</h3><dl><dt>App</dt><dd><code>…-macos-arm64.dmg</code></dd><dt>Command line</dt><dd><code>…-macos-arm64-cli.tar.gz</code></dd></dl></div>
+        <div class="tile"><h3>macOS 13+, Intel</h3><dl><dt>App</dt><dd><code>…-macos-x86_64.dmg</code></dd><dt>Command line</dt><dd><code>…-macos-x86_64-cli.tar.gz</code></dd></dl></div>
+        <div class="tile"><h3>Windows, x64</h3><dl><dt>Command line</dt><dd><code>…-windows-x64-cli.zip</code></dd></dl></div>
+      </div>
       <p class="actions"><a class="button" href="https://github.com/unreadcode/midhop/releases">Open the releases page</a></p>
       <div class="first">
         <div>
@@ -306,26 +341,24 @@ items {
             <li>Trust the Midhop certificate when asked. Without it, HTTPS cannot be read.</li>
           </ol>
         </div>
-        <div class="note">
+        <div>
           <h3>It captures as soon as it opens</h3>
           <p>The app sets the system proxy to capture all programs, and gives it back when you quit. To look around first, start it with a directory of its own:</p>
-          <pre>open --env MIDHOP_HOME="$HOME/midhop-trial" -a Midhop</pre>
-        </div>
-        <div>
+          <pre tabindex="0">open --env MIDHOP_HOME="$HOME/midhop-trial" -a Midhop</pre>
           <h3>Not tested yet</h3>
           <p>The Windows command line on a real system, a restart of the computer while capturing, and Clash in fake-ip mode.</p>
         </div>
       </div>
     </section>
 
-    <div class="mint data"><div class="wrap">
+    <section class="wrap">
       <h2>What you capture stays with you</h2>
       <p class="say">Captured requests contain cookies and tokens. They stay on your computer, readable only by you. The app deletes them when you quit, unless you choose to keep them. The command line keeps its last sessions, up to 2 GB.</p>
       <p class="say">Every download is built by GitHub Actions from the public source, and <a href="https://github.com/unreadcode/midhop#the-command-line">you can check that yourself</a>.</p>
-    </div></div>
+    </section>
   </main>
 
-  <footer class="mint"><div class="wrap">
+  <footer class="wrap">
     <a href="https://github.com/unreadcode/midhop">Source</a>
     <a href="https://github.com/unreadcode/midhop/issues">Report a problem</a>
     <a href="https://github.com/unreadcode/midhop/blob/main/LICENSE">GPL-3.0 license</a>
@@ -334,8 +367,6 @@ items {
         <a href="./zh-Hans/" hreflang="zh-Hans" lang="zh-Hans">简体中文</a>
         <a href="./zh-Hant/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a>
     </nav>
-    </div>
-    <svg class="end" viewBox="0 0 1068 330" aria-hidden="true"><path class="arch" d="M0 360V288A288 288 0 0 1 576 288V360A42 42 0 0 1 492 360V288A204 204 0 0 0 84 288V360A42 42 0 0 1 0 360Z"/><path class="arch" d="M492 360V288A288 288 0 0 1 1068 288V360A42 42 0 0 1 984 360V288A204 204 0 0 0 576 288V360A42 42 0 0 1 492 360Z"/><clipPath id="e"><path d="M0 360V288A288 288 0 0 1 576 288V360A42 42 0 0 1 492 360V288A204 204 0 0 0 84 288V360A42 42 0 0 1 0 360Z"/></clipPath><path class="mid" clip-path="url(#e)" d="M492 360V288A288 288 0 0 1 1068 288V360A42 42 0 0 1 984 360V288A204 204 0 0 0 576 288V360A42 42 0 0 1 492 360Z"/></svg>
   </footer>
 </body>
 </html>

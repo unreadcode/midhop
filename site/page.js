@@ -1,94 +1,42 @@
-// Sends one request along the route each time a way to treat it is chosen.
-// Without this script, or with reduced motion, the page shows the end result.
-const stage = document.querySelector('.stage');
-const packet = stage.querySelector('.packet');
-const says = packet.querySelector('text');
-const [first, second] = stage.querySelectorAll('.way');
-const still = matchMedia('(prefers-reduced-motion: reduce)');
-let turn = 0;
+// The window at the top: sources filter the list, a request opens beside it.
+const app = document.querySelector('.window');
+const rows = [...app.querySelectorAll('label.row')];
+const pages = [...app.querySelectorAll('.info article')];
+const totals = app.querySelectorAll('.total');
 
-// What is said beside the route appears once the request has got there.
-function reach(step) {
-  for (const el of stage.querySelectorAll('[data-at]')) {
-    el.classList.toggle('later', Number(el.dataset.at) > step);
+app.addEventListener('change', ({ target }) => {
+  if (target.name === 'request') {
+    pages.forEach((page, i) => { page.hidden = i !== Number(target.value); });
+    return;
   }
+  const [kind, name] = target.value.split(':');
+  for (const row of rows) row.hidden = kind !== '' && row.dataset[kind] !== name;
+  const open = rows.find((row) => row.control.checked);
+  if (open.hidden) rows.find((row) => !row.hidden).click();
+});
+
+// A browser may keep what was chosen over a reload.
+for (const input of app.querySelectorAll('input')) input.checked = input.defaultChecked;
+
+// The requests come in once, one after the other.
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const show = (n) => {
+    rows.forEach((row, i) => row.classList.toggle('soon', i >= n));
+    for (const total of totals) total.textContent = n;
+    if (n < rows.length) setTimeout(show, 170 + 260 * Math.random(), n + 1);
+  };
+  show(1);
 }
-
-function move(way, back, mine) {
-  const length = way.getTotalLength();
-  const start = performance.now();
-  return new Promise((done) => {
-    requestAnimationFrame(function frame(now) {
-      if (mine !== turn) return;
-      const t = Math.min(1, Math.max(0, (now - start) / 850));
-      const eased = t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t);
-      const at = way.getPointAtLength(length * (back ? 1 - eased : eased));
-      packet.setAttribute('transform', `translate(${at.x} ${at.y})`);
-      if (t < 1) requestAnimationFrame(frame);
-      else done();
-    });
-  });
-}
-
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
-
-async function send() {
-  const mine = ++turn;
-  const mode = stage.dataset.mode;
-  packet.classList.remove('ours');
-  says.textContent = still.matches ? '200' : 'GET';
-  packet.style.display = '';
-  if (still.matches) return reach(4);
-
-  reach(0);
-  await move(first, false, mine);
-  if (mode === 'read' || mode === 'change' || mode === 'elsewhere') {
-    await move(second, false, mine);
-    reach(2);
-    await wait(350);
-    if (mine !== turn) return;
-    says.textContent = '200';
-    await move(second, true, mine);
-  } else {
-    reach(2);
-    await wait(350);
-    if (mine !== turn) return;
-  }
-  if (mode === 'block') {
-    packet.style.display = 'none';
-    return reach(4);
-  }
-  if (mode !== 'read' && mode !== 'elsewhere') packet.classList.add('ours');
-  says.textContent = '200';
-  await move(first, true, mine);
-  reach(4);
-}
-
-for (const input of stage.querySelectorAll('input[name=mode]')) {
-  // A browser may keep the choice over a reload.
-  if (input.checked) stage.dataset.mode = input.value;
-  input.addEventListener('change', () => {
-    stage.dataset.mode = input.value;
-    send();
-  });
-}
-stage.querySelector('.again').addEventListener('click', send);
-
-new IntersectionObserver((entries, seen) => {
-  if (!entries.some((entry) => entry.isIntersecting)) return;
-  seen.disconnect();
-  send();
-}, { threshold: 0.4 }).observe(stage.querySelector('.route'));
 
 // The breakpoint: what is written there is what arrives.
 const hold = document.querySelector('.hold');
 const result = hold.querySelector('.result');
 const waiting = hold.querySelector('.waiting');
-const status = hold.elements.status;
+const { status } = hold.elements;
 
 hold.addEventListener('submit', (event) => {
   event.preventDefault();
-  result.querySelector('mark').textContent = JSON.stringify(status.value);
+  result.querySelector('i').textContent = JSON.stringify(status.value);
   result.hidden = false;
   waiting.hidden = true;
 });

@@ -16,24 +16,17 @@
   <meta property="og:url" content="https://unreadcode.github.io/midhop/zh-Hans/">
   <meta property="og:image" content="https://unreadcode.github.io/midhop/images/social.png">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="theme-color" content="#cfe9db" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#1f3a2d" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#181a19">
   <link rel="icon" href="../icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="../images/touch-icon.png">
   <link rel="stylesheet" href="../style.css">
-  <script>document.documentElement.classList.add('js')</script>
   <script src="../page.js" type="module"></script>
 </head>
 <body>
   <a class="skip" href="#main">跳到正文</a>
-  <header class="head"><div class="top wrap">
+  <header class="top wrap">
     <a class="name" href="./">
-      <svg viewBox="196 318 632 404" aria-hidden="true">
-        <clipPath id="n"><path d="M196 647V513.500A195.500 195.500 0 0 1 587 513.500V647A75 75 0 0 1 437 647V513.500A45.500 45.500 0 0 0 346 513.500V647A75 75 0 0 1 196 647Z"/></clipPath>
-        <path class="arch" d="M196 647V513.500A195.500 195.500 0 0 1 587 513.500V647A75 75 0 0 1 437 647V513.500A45.500 45.500 0 0 0 346 513.500V647A75 75 0 0 1 196 647Z"/>
-        <path class="arch" d="M437 647V513.500A195.500 195.500 0 0 1 828 513.500V647A75 75 0 0 1 678 647V513.500A45.500 45.500 0 0 0 587 513.500V647A75 75 0 0 1 437 647Z"/>
-        <path class="mid" clip-path="url(#n)" d="M437 647V513.500A195.500 195.500 0 0 1 828 513.500V647A75 75 0 0 1 678 647V513.500A45.500 45.500 0 0 0 587 513.500V647A75 75 0 0 1 437 647Z"/>
-      </svg>
+      <svg viewBox="196 318 632 404" aria-hidden="true"><clipPath id="m"><path d="M196 647V513.500A195.500 195.500 0 0 1 587 513.500V647A75 75 0 0 1 437 647V513.500A45.500 45.500 0 0 0 346 513.500V647A75 75 0 0 1 196 647Z"/></clipPath><path d="M196 647V513.500A195.500 195.500 0 0 1 587 513.500V647A75 75 0 0 1 437 647V513.500A45.500 45.500 0 0 0 346 513.500V647A75 75 0 0 1 196 647Z"/><path d="M437 647V513.500A195.500 195.500 0 0 1 828 513.500V647A75 75 0 0 1 678 647V513.500A45.500 45.500 0 0 0 587 513.500V647A75 75 0 0 1 437 647Z"/><path class="mid" clip-path="url(#m)" d="M437 647V513.500A195.500 195.500 0 0 1 828 513.500V647A75 75 0 0 1 678 647V513.500A45.500 45.500 0 0 0 587 513.500V647A75 75 0 0 1 437 647Z"/></svg>
       Midhop
     </a>
     <a class="part" href="#features">功能</a>
@@ -48,106 +41,182 @@
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>
       <span>Star</span><b hidden></b>
     </a>
-  </div></header>
+  </header>
 
   <main id="main">
-    <div class="hero">
-    <div class="wrap">
-      <div class="intro">
-        <h1>在半路<wbr>看清每个请求</h1>
-        <div>
-          <p class="lead">Midhop 是开源的抓包调试与接口请求工具。它站在你的程序和服务器之间，经过的内容都可以查看、修改，也可以重新发送。</p>
-          <p class="actions"><a class="button" href="#download">下载预览版</a> <a href="https://github.com/unreadcode/midhop">在 GitHub 查看源码</a></p>
-          <p class="fine">支持 macOS 13 及以上。不用登录，不收集数据，不用 Electron。</p>
-        </div>
-      </div>
+    <div class="hero wrap">
+      <h1>看清每一个请求</h1>
+      <p class="lead">Midhop 是开源的抓包调试与接口请求工具。程序发出和收到的内容都看得见，也可以在中途修改。</p>
+      <p class="actions"><a class="button" href="#download">下载预览版</a> <a class="button quiet" href="https://github.com/unreadcode/midhop">在 GitHub 查看源码</a></p>
+      <p class="fine">支持 macOS 13 及以上。不用登录，不收集数据，不用 Electron。</p>
 
-      <div class="stage" data-mode="read">
-        <div class="route">
-          <div class="drawing">
-          <svg viewBox="0 0 1068 402" role="img" aria-label="一个请求的路线：从 curl 经过 Midhop 到服务器，再返回">
-            <clipPath id="r"><path d="M0 360V288A288 288 0 0 1 576 288V360A42 42 0 0 1 492 360V288A204 204 0 0 0 84 288V360A42 42 0 0 1 0 360Z"/></clipPath>
-            <path class="arch" d="M0 360V288A288 288 0 0 1 576 288V360A42 42 0 0 1 492 360V288A204 204 0 0 0 84 288V360A42 42 0 0 1 0 360Z"/>
-            <path class="arch second" d="M492 360V288A288 288 0 0 1 1068 288V360A42 42 0 0 1 984 360V288A204 204 0 0 0 576 288V360A42 42 0 0 1 492 360Z"/>
-            <path class="mid" clip-path="url(#r)" d="M492 360V288A288 288 0 0 1 1068 288V360A42 42 0 0 1 984 360V288A204 204 0 0 0 576 288V360A42 42 0 0 1 492 360Z"/>
-            <path class="way" fill="none" d="M42 360V288A246 246 0 0 1 534 288V360"/>
-            <path class="way" fill="none" d="M534 360V288A246 246 0 0 1 1026 288V360"/>
-            <g class="packet" transform="translate(42 356)"><circle r="33"/><text text-anchor="middle" y="7">200</text></g>
-          </svg>
-          <div class="sides">
-            <div class="side program">
-              <p>curl 请求</p>
-              <code>GET /orders/82</code>
-              <p data-at="4">curl 收到</p>
-              <code data-at="4" data-in="read">200 {"status": "paid"}</code>
-              <code data-at="4" data-in="change">200 {"status": "<mark>refunded</mark>"}</code>
-              <code data-at="4" data-in="elsewhere">200 {"status": "test"}</code>
-              <code data-at="4" data-in="file"><mark>200 {"status": "lost"}</mark></code>
-              <p data-at="4" data-in="block"><b>没有响应</b></p>
-            </div>
-            <div class="side server">
-              <p data-at="2" data-in="read change elsewhere">服务器收到</p>
-              <code data-at="2" data-in="read change elsewhere">GET /orders/82</code>
-              <p data-at="2" data-in="read change elsewhere">返回</p>
-              <code data-at="2" data-in="read change">200 {"status": "paid"}</code>
-              <code data-at="2" data-in="elsewhere">200 {"status": "test"}</code>
-              <p data-at="2" data-in="file block">服务器不知道有这个请求。</p>
-            </div>
+      <div class="window" role="group" aria-label="Midhop 窗口演示">
+        <div class="bar" aria-hidden="true"><i></i><i></i><i></i><span class="address">127.0.0.1:9080</span><span class="pause">暂停</span></div>
+        <div class="panes">
+          <fieldset class="sources">
+            <legend>来源</legend>
+            <label><input type="radio" name="from" value="" checked><span>全部请求</span><small class="total">9</small></label>
+            <h2>应用程序</h2>
+            <label><input type="radio" name="from" value="app:Safari"><span>Safari</span><small>3</small></label>
+            <label><input type="radio" name="from" value="app:curl"><span>curl</span><small>1</small></label>
+            <label><input type="radio" name="from" value="app:Google Chrome"><span>Google Chrome</span><small>2</small></label>
+            <label><input type="radio" name="from" value="app:node"><span>node</span><small>2</small></label>
+            <label><input type="radio" name="from" value="app:python3"><span>python3</span><small>1</small></label>
+            <h2>域名</h2>
+            <label><input type="radio" name="from" value="host:api.example.com"><span>api.example.com</span><small>6</small></label>
+            <label><input type="radio" name="from" value="host:live.example.com"><span>live.example.com</span><small>1</small></label>
+            <label><input type="radio" name="from" value="host:countries.example.com"><span>countries.example.com</span><small>1</small></label>
+            <label><input type="radio" name="from" value="host:ai.example.com"><span>ai.example.com</span><small>1</small></label>
+          </fieldset>
+          <div class="list">
+            <div class="row names" aria-hidden="true"><span>方法</span><span>状态</span><span>URL</span><span>应用程序</span><span>大小</span><span>耗时</span></div>
+            <label class="row" data-app="Safari" data-host="api.example.com"><input type="radio" name="request" value="0" checked><b class="tag get">GET</b><span class="">200</span><span class="url"><span class="base">https://<b>api.example.com</b></span><b>/orders/82</b></span><span>Safari</span><span>340 B</span><span>96 ms</span></label>
+            <label class="row" data-app="curl" data-host="api.example.com"><input type="radio" name="request" value="1"><b class="tag post">POST</b><span class="">201</span><span class="url"><span class="base">https://<b>api.example.com</b></span><b>/orders</b></span><span>curl</span><span>512 B</span><span>143 ms</span></label>
+            <label class="row" data-app="Google Chrome" data-host="live.example.com"><input type="radio" name="request" value="2"><b class="tag get">GET</b><span class="">101</span><span class="url"><span class="base">wss://<b>live.example.com</b></span><b>/feed</b></span><span>Google Chrome</span><span>48 kB</span><span class="on">接收中</span></label>
+            <label class="row" data-app="Google Chrome" data-host="countries.example.com"><input type="radio" name="request" value="3"><b class="tag post">POST</b><span class="">200</span><span class="url"><span class="base">https://<b>countries.example.com</b></span><b>/graphql</b></span><span>Google Chrome</span><span>1.9 kB</span><span>188 ms</span></label>
+            <label class="row" data-app="Safari" data-host="api.example.com"><input type="radio" name="request" value="4"><b class="tag get">GET</b><span class="warn">404</span><span class="url"><span class="base">https://<b>api.example.com</b></span><b>/coupons/WINTER</b></span><span>Safari</span><span>96 B</span><span>52 ms</span></label>
+            <label class="row" data-app="node" data-host="api.example.com"><input type="radio" name="request" value="5"><b class="tag delete">DELETE</b><span class="">204</span><span class="url"><span class="base">https://<b>api.example.com</b></span><b>/cart/items/7</b></span><span>node</span><span>0 B</span><span>61 ms</span></label>
+            <label class="row" data-app="python3" data-host="ai.example.com"><input type="radio" name="request" value="6"><b class="tag get">GET</b><span class="">200</span><span class="url"><span class="base">https://<b>ai.example.com</b></span><b>/v1/stream</b></span><span>python3</span><span>20 kB</span><span>1.2 s</span></label>
+            <label class="row" data-app="node" data-host="api.example.com"><input type="radio" name="request" value="7"><b class="tag put">PUT</b><span class="bad">500</span><span class="url"><span class="base">https://<b>api.example.com</b></span><b>/address</b></span><span>node</span><span>211 B</span><span>402 ms</span></label>
+            <label class="row" data-app="Safari" data-host="api.example.com"><input type="radio" name="request" value="8"><b class="tag get">GET</b><span class="">200</span><span class="url"><span class="base">https://<b>api.example.com</b></span><b>/products</b></span><span>Safari</span><span>15 kB</span><span>118 ms</span></label>
           </div>
-          </div>
-          <div class="ends">
-            <div><b>curl</b><span>你的程序</span></div>
-            <div><b>Midhop</b><span data-in="read">只看，不改</span><span data-in="change">修改响应</span><span data-in="elsewhere">转到别处</span><span data-in="file">用文件应答</span><span data-in="block">断开连接</span></div>
-            <div><b data-in="read change file block">api.example.com</b><b data-in="elsewhere">localhost:3000</b><span data-in="read change file block">服务器</span><span data-in="elsewhere">你的测试服务器</span></div>
+          <div class="info">
+            <article>
+              <h2>总览</h2>
+              <p class="url">https://<b>api.example.com</b>/orders/82</p>
+              <dl><dt>状态码</dt><dd>200</dd><dt>协议</dt><dd>HTTP/2.0</dd><dt>应用程序</dt><dd>Safari</dd><dt>内容类型</dt><dd>application/json</dd><dt>等待</dt><dd>96 ms</dd></dl>
+              <h2>响应体</h2>
+              <pre>{
+  "order": {
+    "id": <i>"82"</i>,
+    "status": <i>"paid"</i>,
+    "total": <u>128.5</u>,
+    "currency": <i>"EUR"</i>
+  }
+}</pre>
+            </article>
+            <article hidden>
+              <h2>总览</h2>
+              <p class="url">https://<b>api.example.com</b>/orders</p>
+              <dl><dt>状态码</dt><dd>201</dd><dt>协议</dt><dd>HTTP/2.0</dd><dt>应用程序</dt><dd>curl</dd><dt>内容类型</dt><dd>application/json</dd><dt>等待</dt><dd>143 ms</dd></dl>
+              <h2>响应体</h2>
+              <pre>{
+  "id": <i>"83"</i>,
+  "status": <i>"created"</i>,
+  "items": <u>2</u>
+}</pre>
+            </article>
+            <article hidden>
+              <h2>总览</h2>
+              <p class="url">wss://<b>live.example.com</b>/feed</p>
+              <dl><dt>状态码</dt><dd>101</dd><dt>协议</dt><dd>HTTP/1.1</dd><dt>应用程序</dt><dd>Google Chrome</dd><dt>内容类型</dt><dd>WebSocket</dd><dt>等待</dt><dd>接收中</dd></dl>
+              <h2>响应体</h2>
+              <pre>{
+  "event": <i>"order"</i>,
+  "id": <i>"83"</i>
+}
+{
+  "event": <i>"stock"</i>,
+  "sku": <i>"TEA-01"</i>,
+  "left": <u>14</u>
+}</pre>
+            </article>
+            <article hidden>
+              <h2>总览</h2>
+              <p class="url">https://<b>countries.example.com</b>/graphql</p>
+              <dl><dt>状态码</dt><dd>200</dd><dt>协议</dt><dd>HTTP/2.0</dd><dt>应用程序</dt><dd>Google Chrome</dd><dt>内容类型</dt><dd>application/json</dd><dt>等待</dt><dd>188 ms</dd></dl>
+              <h2>响应体</h2>
+              <pre>{
+  "data": {
+    "country": {
+      "name": <i>"Brazil"</i>,
+      "capital": <i>"Brasília"</i>,
+      "currency": <i>"BRL"</i>
+    }
+  }
+}</pre>
+            </article>
+            <article hidden>
+              <h2>总览</h2>
+              <p class="url">https://<b>api.example.com</b>/coupons/WINTER</p>
+              <dl><dt>状态码</dt><dd>404</dd><dt>协议</dt><dd>HTTP/2.0</dd><dt>应用程序</dt><dd>Safari</dd><dt>内容类型</dt><dd>application/json</dd><dt>等待</dt><dd>52 ms</dd></dl>
+              <h2>响应体</h2>
+              <pre>{
+  "error": <i>"No such coupon"</i>
+}</pre>
+            </article>
+            <article hidden>
+              <h2>总览</h2>
+              <p class="url">https://<b>api.example.com</b>/cart/items/7</p>
+              <dl><dt>状态码</dt><dd>204</dd><dt>协议</dt><dd>HTTP/1.1</dd><dt>应用程序</dt><dd>node</dd><dt>内容类型</dt><dd>–</dd><dt>等待</dt><dd>61 ms</dd></dl>
+              <h2>响应体</h2>
+              <pre>–</pre>
+            </article>
+            <article hidden>
+              <h2>总览</h2>
+              <p class="url">https://<b>ai.example.com</b>/v1/stream</p>
+              <dl><dt>状态码</dt><dd>200</dd><dt>协议</dt><dd>HTTP/2.0</dd><dt>应用程序</dt><dd>python3</dd><dt>内容类型</dt><dd>text/event-stream</dd><dt>等待</dt><dd>1.2 s</dd></dl>
+              <h2>响应体</h2>
+              <pre>data: <i>{"text": "Hello"}</i>
+
+data: <i>{"text": " there"}</i>
+
+data: <i>[DONE]</i></pre>
+            </article>
+            <article hidden>
+              <h2>总览</h2>
+              <p class="url">https://<b>api.example.com</b>/address</p>
+              <dl><dt>状态码</dt><dd>500</dd><dt>协议</dt><dd>HTTP/1.1</dd><dt>应用程序</dt><dd>node</dd><dt>内容类型</dt><dd>application/json</dd><dt>等待</dt><dd>402 ms</dd></dl>
+              <h2>响应体</h2>
+              <pre>{
+  "error": <i>"Address service timed out"</i>,
+  "retry": <u>true</u>
+}</pre>
+            </article>
+            <article hidden>
+              <h2>总览</h2>
+              <p class="url">https://<b>api.example.com</b>/products</p>
+              <dl><dt>状态码</dt><dd>200</dd><dt>协议</dt><dd>HTTP/2.0</dd><dt>应用程序</dt><dd>Safari</dd><dt>内容类型</dt><dd>application/json</dd><dt>等待</dt><dd>118 ms</dd></dl>
+              <h2>响应体</h2>
+              <pre>{
+  "products": [
+    {
+      "sku": <i>"TEA-01"</i>,
+      "title": <i>"Green tea"</i>
+    },
+    {
+      "sku": <i>"POT-02"</i>,
+      "title": <i>"Teapot"</i>
+    }
+  ]
+}</pre>
+            </article>
           </div>
         </div>
-        <fieldset class="choose">
-          <legend>让 Midhop 怎么处理它？</legend>
-          <label><input type="radio" name="mode" value="read" checked><span>只查看</span></label>
-          <label><input type="radio" name="mode" value="change"><span>修改响应</span></label>
-          <label><input type="radio" name="mode" value="elsewhere"><span>转到别处</span></label>
-          <label><input type="radio" name="mode" value="file"><span>用文件应答</span></label>
-          <label><input type="radio" name="mode" value="block"><span>拦截</span></label>
-          <button class="again" type="button">再发一次</button>
-        </fieldset>
+        <div class="foot" aria-hidden="true"><span class="total">9</span> 条请求</div>
       </div>
-    </div>
+      <p class="fine">这是应用的小演示，点一条请求看看里面有什么。</p>
     </div>
 
     <section id="features" class="wrap">
-      <h2>哪个程序发了什么，一目了然</h2>
+      <h2>看得清，也改得动</h2>
       <p class="say">HTTP/1.1、HTTP/2、SSE、WebSocket 和 gRPC 都在同一个列表里，每条请求都标明来自哪个程序。</p>
-    </section>
-    <div class="ground two">
-      <div class="wrap">
-      <img class="shot" src="../images/capture-zh.webp" srcset="../images/capture-zh-960.webp 960w, ../images/capture-zh.webp 1920w" sizes="(max-width: 73rem) 95vw, 71rem" width="1920" height="1093" alt="抓到的请求列表，旁边是其中一条的详情">
-      <dl class="facts">
-        <div><dt>手机</dt><dd>扫二维码，按步骤设置代理和证书。</dd></div>
-        <div><dt>不能设置代理的程序</dt><dd>让它连接本机的反向代理。</dd></div>
-        <div><dt>客户端证书</dt><dd>可以访问要求客户端证书（mTLS）的服务器。</dd></div>
-        <div><dt>HAR 文件</dt><dd>可以打开，也可以把抓到的内容导出。</dd></div>
-      </dl>
-      </div>
-    </div>
-
-    <div class="ink">
-      <div class="wrap">
-        <h2>按内容本来的格式查看</h2>
-        <p class="say">Midhop 会解开传输的内容，用看得懂的样子显示。选一种看看：</p>
-        <div class="reader">
-          <fieldset class="views">
+      <div class="grid">
+        <div class="tile wide reader">
+          <h3>按内容本来的格式查看</h3>
+          <fieldset class="tabs">
             <legend class="skip">按内容本来的格式查看</legend>
             <label><input type="radio" name="view" value="json" checked><span>排好版的 JSON</span></label>
             <label><input type="radio" name="view" value="table"><span>JSON 显示为表格</span></label>
             <label><input type="radio" name="view" value="proto"><span>Protobuf 显示字段名</span></label>
           </fieldset>
-          <div class="glass">
-            <div class="raw">
+          <div class="two">
+            <div>
               <p>传输时的样子</p>
               <code class="v-json v-table">{"id":"82","status":"paid","total":128.5,"items":[{"title":"Green tea","quantity":2},{"title":"Teapot","quantity":1}]}</code>
               <code class="v-proto">0a 02 38 32 12 04 70 61 69 64 19 00 00 00 00 00 10 60 40 22 0d 0a 09 47 72 65 65 6e 20 74 65 61 10 02 22 0a 0a 06 54 65 61 70 6f 74 10 01</code>
             </div>
-            <div class="clear">
+            <div>
               <p>你看到的样子</p>
               <pre class="v-json">{
   "id": <i>"82"</i>,
@@ -158,13 +227,10 @@
     { "title": <i>"Teapot"</i>, "quantity": <u>1</u> }
   ]
 }</pre>
-              <div class="v-table">
-                <pre>"items": [ 2 ]</pre>
-                <table>
-                  <thead><tr><th scope="col">title</th><th scope="col">quantity</th></tr></thead>
-                  <tbody><tr><td><i>Green tea</i></td><td><u>2</u></td></tr><tr><td><i>Teapot</i></td><td><u>1</u></td></tr></tbody>
-                </table>
-              </div>
+              <table class="v-table">
+                <thead><tr><th scope="col">title</th><th scope="col">quantity</th></tr></thead>
+                <tbody><tr><td><i>Green tea</i></td><td><u>2</u></td></tr><tr><td><i>Teapot</i></td><td><u>1</u></td></tr></tbody>
+              </table>
               <pre class="v-proto">id: <i>"82"</i>
 status: <i>"paid"</i>
 total: <u>128.5</u>
@@ -179,69 +245,55 @@ items {
             </div>
           </div>
         </div>
-        <div class="pair">
-          <div>
-            <h3>找出慢的那一个</h3>
-            <p>连接耗时、瀑布图和统计会告诉你请求在哪里等待。</p>
-            <ol class="fall">
-              <li><code>/app.css</code><span><b style="left:0.0%;width:3.6%"></b></span><small>18 ms</small></li>
-              <li><code>/health</code><span><b style="left:2.8%;width:4.2%"></b></span><small>21 ms</small></li>
-              <li><code>/coupons</code><span><b style="left:7.6%;width:10.4%"></b></span><small>52 ms</small></li>
-              <li><code>/hero.webp</code><span><b style="left:10.4%;width:14.8%"></b></span><small>74 ms</small></li>
-              <li class="late"><code>/address</code><span><b style="left:19.2%;width:80.4%"></b></span><small>402 ms</small></li>
-              <li><code>/orders/82</code><span><b style="left:26.0%;width:19.2%"></b></span><small>96 ms</small></li>
-            </ol>
-          </div>
-          <div>
-            <h3>还可以</h3>
-            <ul>
-              <li>折叠很长的 JSON</li>
-              <li>查看 GraphQL、JSON-RPC、表单、图片、HTML、CSS 和 JavaScript</li>
-              <li>按任意字段过滤，包括头信息和正文</li>
-              <li>标记、排序和对比请求</li>
-            </ul>
-          </div>
-        </div>
-      </div>
-    </div>
 
-    <div class="mint">
-      <div class="wrap">
-        <h2>修改经过的内容</h2>
-        <p class="say">设一个断点，响应就会停下来等你。试一下：改掉 status，再放行。</p>
-        <form class="hold">
-          <div class="door">
-            <p>服务器返回</p>
-            <code>200 {"status": "paid"}</code>
-          </div>
-          <div class="door stop">
-            <p>停在这里</p>
-            <label>status <input name="status" value="paid" maxlength="24" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <form class="tile hold">
+          <h3>停下来，改完再走</h3>
+          <p>响应会在断点处等你放行。改一下 status 试试。</p>
+          <div class="held">
+            <p>响应停在断点</p>
+            <label><code>"status":</code> <input name="status" value="paid" maxlength="24" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="status"></label>
             <button>放行</button>
           </div>
-          <div class="door" aria-live="polite">
-            <p>curl 收到</p>
-            <code class="result" hidden>200 {"status": <mark>"paid"</mark>}</code>
-            <p class="waiting">还在等</p>
-          </div>
+          <p class="got" aria-live="polite">curl 收到 <code class="result" hidden>200 {"status": <i>"paid"</i>}</code><span class="waiting">还在等</span></p>
         </form>
-        <ul class="rules">
-          <li><svg viewBox="0 0 150 60" aria-hidden="true"><path class="off" d="M58 50V34A24 24 0 0 1 106 34V50"/><path d="M10 50V34A24 24 0 0 1 58 34V50"/><path class="g" d="M58 50V34"/></svg><span>用本地文件应答</span></li>
-          <li><svg viewBox="0 0 150 60" aria-hidden="true"><path class="off" d="M58 50V34A24 24 0 0 1 106 34V50"/><path d="M10 50V34A24 24 0 0 1 58 34V50"/><path d="M58 50V50A41 41 0 0 1 140 50"/><path class="g" d="M58 50V34"/></svg><span>转到别的服务器</span></li>
-          <li><svg viewBox="0 0 150 60" aria-hidden="true"><path class="off" d="M58 50V34A24 24 0 0 1 106 34V50"/><path d="M10 50V34A24 24 0 0 1 58 34V50"/><path class="g" d="M58 50V2"/></svg><span>直接拦截</span></li>
-          <li><svg viewBox="0 0 150 60" aria-hidden="true"><path d="M10 50V34A24 24 0 0 1 58 34V50"/><path class="dots" d="M58 50V34A24 24 0 0 1 106 34V50"/><path class="g" d="M58 50V34"/></svg><span>限速，或禁用缓存</span></li>
-          <li><svg viewBox="0 0 150 60" aria-hidden="true"><path d="M10 50V34A24 24 0 0 1 58 34V50"/><path class="g" d="M58 50V34A24 24 0 0 1 106 34V50"/></svg><span>修改头信息和内容</span></li>
-          <li><svg viewBox="0 0 150 60" aria-hidden="true"><path d="M10 50V34A24 24 0 0 1 58 34V50"/><path d="M58 50V34A24 24 0 0 1 106 34V50"/><path class="g" d="M58 50V34"/><text x="26" y="54">{</text><text x="74" y="54">}</text></svg><span>运行自己的 JavaScript</span></li>
-        </ul>
+
+        <div class="tile">
+          <h3>找出慢的那一个</h3>
+          <p>连接耗时、瀑布图和统计会告诉你请求在哪里等待。</p>
+          <ol class="fall">
+            <li><code>/app.css</code><span><b style="left:0.0%;width:3.6%"></b></span><small>18 ms</small></li>
+            <li><code>/health</code><span><b style="left:2.8%;width:4.2%"></b></span><small>21 ms</small></li>
+            <li><code>/coupons</code><span><b style="left:7.6%;width:10.4%"></b></span><small>52 ms</small></li>
+            <li><code>/hero.webp</code><span><b style="left:10.4%;width:14.8%"></b></span><small>74 ms</small></li>
+            <li class="late"><code>/address</code><span><b style="left:19.2%;width:80.4%"></b></span><small>402 ms</small></li>
+            <li><code>/orders/82</code><span><b style="left:26.0%;width:19.2%"></b></span><small>96 ms</small></li>
+          </ol>
+        </div>
+
+        <div class="tile wide">
+          <h3>其余的交给规则</h3>
+          <p>符合条件的每条请求都会照着处理。</p>
+          <ul class="rules">
+            <li><b>用本地文件应答</b><span class="what"><code>/orders/*</code> <span>orders.json</span></span></li>
+            <li><b>转到别的服务器</b><span class="what"><code>api.example.com</code> <span>localhost:3000</span></span></li>
+            <li><b>直接拦截</b><span class="what"><code>ads.example.com</code></span></li>
+            <li><b>限速，或禁用缓存</b><span class="what"><code>/images/*</code> <span>50 KB/s</span></span></li>
+            <li><b>修改头信息和内容</b><span class="what"><code>/orders/*</code> <span>X-Debug: 1</span></span></li>
+            <li><b>运行自己的 JavaScript</b><span class="what"><code>/cart/*</code> <span>cart.js</span></span></li>
+          </ul>
+        </div>
       </div>
-    </div>
+      <dl class="facts">
+        <div><dt>手机</dt><dd>扫二维码，按步骤设置代理和证书。</dd></div>
+        <div><dt>不能设置代理的程序</dt><dd>让它连接本机的反向代理。</dd></div>
+        <div><dt>客户端证书</dt><dd>可以访问要求客户端证书（mTLS）的服务器。</dd></div>
+        <div><dt>HAR 文件</dt><dd>可以打开，也可以把抓到的内容导出。</dd></div>
+      </dl>
+    </section>
 
     <section class="wrap">
       <h2>自己写请求</h2>
       <p class="say">发送 HTTP、GraphQL 和 WebSocket 请求。它们分组保存为普通的 <code>.http</code> 文件，整个分组可以按顺序运行。</p>
-    </section>
-    <div class="ground">
-      <div class="wrap">
       <img class="shot" src="../images/api-zh.webp" srcset="../images/api-zh-960.webp 960w, ../images/api-zh.webp 1920w" sizes="(max-width: 73rem) 95vw, 71rem" width="1920" height="1093" alt="一条 GraphQL 请求，包括变量和响应" loading="lazy">
       <dl class="facts">
         <div><dt>前后传值</dt><dd>从一个响应里取值，用在下一个请求里。</dd></div>
@@ -249,52 +301,35 @@ items {
         <div><dt>导入</dt><dd>支持 Postman 集合、OpenAPI 文档和 curl 命令。</dd></div>
         <div><dt>复制为代码</dt><dd>支持 curl、JavaScript、Python、Go、PHP 和 Swift。</dd></div>
       </dl>
-      </div>
-    </div>
-
-    <section class="wrap hops">
-      <div>
-        <h2>与 Clash 同时使用</h2>
-        <p class="say">电脑上已经有代理时，Midhop 会把请求继续交给它。退出后会还原原来的代理设置，崩溃了也一样。</p>
-      </div>
-      <div>
-        <svg viewBox="0 0 764 204" role="img" aria-label="有另一个代理时的路线：curl、Midhop、Clash、服务器">
-          <clipPath id="h"><path d="M0 182V142A142 142 0 0 1 284 142V182A22 22 0 0 1 240 182V142A98 98 0 0 0 44 142V182A22 22 0 0 1 0 182Z"/></clipPath>
-          <path class="arch" d="M0 182V142A142 142 0 0 1 284 142V182A22 22 0 0 1 240 182V142A98 98 0 0 0 44 142V182A22 22 0 0 1 0 182Z"/>
-          <path class="arch" d="M240 182V142A142 142 0 0 1 524 142V182A22 22 0 0 1 480 182V142A98 98 0 0 0 284 142V182A22 22 0 0 1 240 182Z"/>
-          <path class="arch" d="M480 182V142A142 142 0 0 1 764 142V182A22 22 0 0 1 720 182V142A98 98 0 0 0 524 142V182A22 22 0 0 1 480 182Z"/>
-          <path class="mid" clip-path="url(#h)" d="M240 182V142A142 142 0 0 1 524 142V182A22 22 0 0 1 480 182V142A98 98 0 0 0 284 142V182A22 22 0 0 1 240 182Z"/>
-        </svg>
-        <p class="four" aria-hidden="true"><span>curl</span><span>Midhop</span><span>Clash</span><span>服务器</span></p>
-      </div>
     </section>
 
-    <div id="cli" class="ink">
-      <div class="wrap">
-        <h2>只抓一个程序，其他都不动</h2>
-        <p class="say"><code>midhop run</code> 不改系统设置，也不需要信任证书。</p>
-        <pre tabindex="0"><b>midhop run -- curl https://example.com</b>
+    <section class="wrap">
+      <h2>与 Clash 同时使用</h2>
+      <p class="say">电脑上已经有代理时，Midhop 会把请求继续交给它。退出后会还原原来的代理设置，崩溃了也一样。</p>
+      <ol class="chain"><li>curl</li><li class="us">Midhop</li><li>Clash</li><li>服务器</li></ol>
+    </section>
+
+    <section id="cli" class="wrap cli">
+      <h2>只抓一个程序，其他都不动</h2>
+      <p class="say"><code>midhop run</code> 不改系统设置，也不需要信任证书。</p>
+      <pre tabindex="0"><b>midhop run -- curl https://example.com</b>
 
 <b>midhop ls</b>
 <span>ID  KIND  STATUS  METHOD  PROTO     REQ  RESP  TTFB     TIME     URL
 1   http  200     GET     HTTP/2.0  0    577   190.4ms  836.0ms  https://example.com/</span>
 
 <b>midhop export -o run.har --host '*.example.com' --redact</b></pre>
-        <p class="fine">macOS 原生应用不读取它依赖的代理变量，请用应用来抓。用 Go 1.27 之前的版本构建的程序，需要先运行 <code>midhop ca install</code>。</p>
-      </div>
-    </div>
+      <p class="fine">macOS 原生应用不读取它依赖的代理变量，请用应用来抓。用 Go 1.27 之前的版本构建的程序，需要先运行 <code>midhop ca install</code>。</p>
+    </section>
 
-    <section id="download" class="wrap download">
+    <section id="download" class="wrap">
       <h2>下载预览版</h2>
       <p class="say">Midhop 还在早期阶段。Windows 目前只有命令行。</p>
-      <table>
-        <thead><tr><th scope="col">系统</th><th scope="col">应用</th><th scope="col">命令行</th></tr></thead>
-        <tbody>
-          <tr><th scope="row">macOS 13 及以上，Apple 芯片</th><td><code>…-macos-arm64.dmg</code></td><td><code>…-macos-arm64-cli.tar.gz</code></td></tr>
-          <tr><th scope="row">macOS 13 及以上，Intel</th><td><code>…-macos-x86_64.dmg</code></td><td><code>…-macos-x86_64-cli.tar.gz</code></td></tr>
-          <tr><th scope="row">Windows，x64</th><td></td><td><code>…-windows-x64-cli.zip</code></td></tr>
-        </tbody>
-      </table>
+      <div class="systems">
+        <div class="tile"><h3>macOS 13 及以上，Apple 芯片</h3><dl><dt>应用</dt><dd><code>…-macos-arm64.dmg</code></dd><dt>命令行</dt><dd><code>…-macos-arm64-cli.tar.gz</code></dd></dl></div>
+        <div class="tile"><h3>macOS 13 及以上，Intel</h3><dl><dt>应用</dt><dd><code>…-macos-x86_64.dmg</code></dd><dt>命令行</dt><dd><code>…-macos-x86_64-cli.tar.gz</code></dd></dl></div>
+        <div class="tile"><h3>Windows，x64</h3><dl><dt>命令行</dt><dd><code>…-windows-x64-cli.zip</code></dd></dl></div>
+      </div>
       <p class="actions"><a class="button" href="https://github.com/unreadcode/midhop/releases">打开发布页面</a></p>
       <div class="first">
         <div>
@@ -306,26 +341,24 @@ items {
             <li>按提示信任 Midhop 的证书，否则看不到 HTTPS 的内容。</li>
           </ol>
         </div>
-        <div class="note">
+        <div>
           <h3>一打开就会开始抓取</h3>
           <p>应用会设置系统代理来抓取所有程序，退出时还原。如果想先看看，可以用单独的目录启动它：</p>
-          <pre>open --env MIDHOP_HOME="$HOME/midhop-trial" -a Midhop</pre>
-        </div>
-        <div>
+          <pre tabindex="0">open --env MIDHOP_HOME="$HOME/midhop-trial" -a Midhop</pre>
           <h3>还没有测过的</h3>
           <p>Windows 真实系统上的命令行、抓取时重启电脑，以及 Clash 的 fake-ip 模式。</p>
         </div>
       </div>
     </section>
 
-    <div class="mint data"><div class="wrap">
+    <section class="wrap">
       <h2>抓到的内容只属于你</h2>
       <p class="say">抓到的请求里有 Cookie 和令牌。它们只留在你的电脑上，只有你能读取。退出应用时会删除，除非你选择保留。命令行会保留最近的几次记录，最多 2 GB。</p>
       <p class="say">所有下载文件都由 GitHub Actions 从公开的源码构建，<a href="https://github.com/unreadcode/midhop/blob/main/README.zh-CN.md#命令行">你可以自己验证</a>。</p>
-    </div></div>
+    </section>
   </main>
 
-  <footer class="mint"><div class="wrap">
+  <footer class="wrap">
     <a href="https://github.com/unreadcode/midhop">源码</a>
     <a href="https://github.com/unreadcode/midhop/issues">反馈问题</a>
     <a href="https://github.com/unreadcode/midhop/blob/main/LICENSE">GPL-3.0 许可证</a>
@@ -334,8 +367,6 @@ items {
         <a href="../zh-Hans/" hreflang="zh-Hans" lang="zh-Hans" aria-current="page">简体中文</a>
         <a href="../zh-Hant/" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a>
     </nav>
-    </div>
-    <svg class="end" viewBox="0 0 1068 330" aria-hidden="true"><path class="arch" d="M0 360V288A288 288 0 0 1 576 288V360A42 42 0 0 1 492 360V288A204 204 0 0 0 84 288V360A42 42 0 0 1 0 360Z"/><path class="arch" d="M492 360V288A288 288 0 0 1 1068 288V360A42 42 0 0 1 984 360V288A204 204 0 0 0 576 288V360A42 42 0 0 1 492 360Z"/><clipPath id="e"><path d="M0 360V288A288 288 0 0 1 576 288V360A42 42 0 0 1 492 360V288A204 204 0 0 0 84 288V360A42 42 0 0 1 0 360Z"/></clipPath><path class="mid" clip-path="url(#e)" d="M492 360V288A288 288 0 0 1 1068 288V360A42 42 0 0 1 984 360V288A204 204 0 0 0 576 288V360A42 42 0 0 1 492 360Z"/></svg>
   </footer>
 </body>
 </html>
