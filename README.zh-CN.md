@@ -20,7 +20,7 @@
 [![Go 1.27](https://img.shields.io/badge/Go-1.27-00add8?logo=go&logoColor=white)](engine/go.mod)
 [![Flutter 3.44](https://img.shields.io/badge/Flutter-3.44-02569b?logo=flutter&logoColor=white)](pubspec.yaml)
 
-[English](README.md) · **简体中文**
+[官网](https://unreadcode.github.io/midhop/zh-Hans/) · [English](README.md) · **简体中文**
 
 </div>
 
