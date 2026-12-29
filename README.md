@@ -29,7 +29,7 @@ No login, no telemetry, no Electron.
 </p>
 
 > [!NOTE]
-> Midhop is at an early stage. What you can download is a preview. The app runs on macOS; on Windows there is only the command line, which has not been tried on a real system. On macOS, giving the system proxy back after a crash has been tested, a restart of the computer and Clash in fake-ip mode have not.
+> Midhop is at an early stage. The app runs on macOS; on Windows there is only the command line, which has not been tried on a real system. On macOS, giving the system proxy back after a crash has been tested, a restart of the computer and Clash in fake-ip mode have not.
 
 ## Features
 

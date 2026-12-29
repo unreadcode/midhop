@@ -29,7 +29,7 @@
 </p>
 
 > [!NOTE]
-> Midhop 还在早期阶段，目前提供的是预览版。应用在 macOS 上运行；Windows 只有命令行，且还没在真实系统上试过。在 macOS 上，崩溃后还原系统代理已经测过，重启电脑和 Clash 的 fake-ip 模式还没有测。
+> Midhop 还在早期阶段。应用在 macOS 上运行；Windows 只有命令行，且还没在真实系统上试过。在 macOS 上，崩溃后还原系统代理已经测过，重启电脑和 Clash 的 fake-ip 模式还没有测。
 
 ## 功能
 
